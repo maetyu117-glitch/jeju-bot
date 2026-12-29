@@ -244,6 +244,20 @@ def _gift(d):
     return html.escape(d["gift"]) or _short(d["prize"])
 
 
+def _prize(rest):
+    """'1경' → (금액, '') · '배민쿠폰 2만원' → (0, 글) · 너무 크면 None"""
+    n = None if rest.endswith("원") else G.parse_amount("".join(rest.split()), 0)
+    if n is not None and not 0 < n <= 100 * 10**16:
+        return None
+    return (n, "") if n else (0, rest[:30])
+
+
+def _default():
+    """.OX 만 쳤을 때 상품 (.OX상품 으로 정한 것)"""
+    r = G.db.execute("SELECT v FROM kv WHERE k='ox_prize'").fetchone()
+    return tuple(json.loads(r[0])) if r else (PRIZE, "")
+
+
 def _kb(d, n=0):
     return InlineKeyboardMarkup([[InlineKeyboardButton("⭕ 맞다", callback_data=f"ox:{d['id']}:{d['no']}:1", api_kwargs={"style": "primary"}),
                                   InlineKeyboardButton("❌ 아니다", callback_data=f"ox:{d['id']}:{d['no']}:0", api_kwargs={"style": "danger"})]]
@@ -468,10 +482,10 @@ async def handle(msg, user, cmd, bot) -> bool:
     c = "".join(t).lower()
     if d and c in ("퀴즈그만", "퀴즈중지", "퀴즈끝"):
         c = "ox그만"
-    m = re.fullmatch(r"(?:ox|오엑스)(?:퀴즈)?(그만|중지|취소|마감|끝)?", c)
+    m = re.fullmatch(r"(?:ox|오엑스)(?:퀴즈)?(그만|중지|취소|마감|끝|상품)?", c)
     rest = ""
     if not m:
-        k = re.fullmatch(r"(?:ox|오엑스)(?:\s*퀴즈)?\s+(.+)", " ".join(t), re.I)
+        k = re.fullmatch(r"(?:ox|오엑스)(?:\s*퀴즈)?(?:\s+|(?=상품\s))(.+)", " ".join(t), re.I)
         if not k:
             return False
         rest = k[1]
@@ -481,6 +495,20 @@ async def handle(msg, user, cmd, bot) -> bool:
             await G.say(msg, "⭕❌ OX 퀴즈는 방장이 시작해요. 문제가 나오면 버튼을 눌러 참가해 주세요!")
         return home
     act = m[1] if m else None
+    k = re.fullmatch(r"(?:ox|오엑스)(?:\s*퀴즈)?\s*상품(?:\s+(.+))?", " ".join(t), re.I)
+    if k:   # 상품 바꾸기: 열려 있는 퀴즈와 다음부터 모두
+        p = _prize(k[1]) if k[1] else _default()
+        if not p:
+            await G.say(msg, "⚠️ 상금은 100경까지 정할 수 있어요.")
+            return True
+        if k[1]:
+            G.db.execute("INSERT OR REPLACE INTO kv(k, v) VALUES('ox_prize', ?)", (json.dumps(p, ensure_ascii=False),))
+            if d:
+                d["prize"], d["gift"] = p
+                _put(GROUP, d)
+            G.db.commit()
+        await G.say(msg, f"🎁 OX 퀴즈 최후의 1인 상품은 <b>{_gift({'prize': p[0], 'gift': p[1]})}</b>" + ("(으)로 정했어요!" if k[1] else " 이에요."))
+        return True
     if act in ("마감", "끝"):
         if not d:
             await G.say(msg, "⭕❌ 지금 하는 OX 퀴즈가 없어요.")
@@ -501,11 +529,11 @@ async def handle(msg, user, cmd, bot) -> bool:
     if d or quiz._get(GROUP):
         await G.say(msg, "⏳ 지금 퀴즈가 진행 중이에요. 멈추려면 <b>.퀴즈그만</b>")
         return True
-    n = PRIZE if not rest else None if rest.endswith("원") else G.parse_amount("".join(rest.split()), 0)
-    if n is not None and not 0 < n <= 100 * 10**16:
+    p = _prize(rest) if rest else _default()
+    if not p:
         await G.say(msg, "⚠️ 상금은 100경까지 정할 수 있어요.")
         return True
-    d = {"id": int(time.time()), "prize": n or 0, "gift": "" if n else rest[:30], "no": 0, "queue": [], "cur": None, "alive": {}, "joined": 0, "started": False, "phase": "wait", "at": time.time()}
+    d = {"id": int(time.time()), "prize": p[0], "gift": p[1], "no": 0, "queue": [], "cur": None, "alive": {}, "joined": 0, "started": False, "phase": "wait", "at": time.time()}
     _put(GROUP, d)
     if not await _tell(bot, f"⭕❌ <b>OX 퀴즈를 열었어요!</b> 상품 <b>{_gift(d)}</b>\n\n{HELP}"):
         _put(GROUP, None)

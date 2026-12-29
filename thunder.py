@@ -13,7 +13,7 @@ ORB_CHANCE = 0.006
 ORB_VALUES = [2, 3, 4, 8, 10, 15, 25, 50, 100, 250, 500, 1000, 2000, 2500]
 ORB_W = [30, 24, 18, 12, 8, 5, 3, 1.2, 0.4, 0.06, 0.02, 0.006, 0.002, 0.0015]
 MAX_MULT = 25000
-PAY_SCALE = 0.4176  # 환수율 맞추는 값 (simulate 로 조정)
+PAY_SCALE = 0.1399  # 환수율 50% (simulate 로 확인, 0.4176 이면 약 149%)
 
 _id = [0]
 
@@ -84,7 +84,7 @@ FREE_SPINS = 15
 FREE_ORB_CHANCE = 0.018  # 프리스핀 중 번개 구슬이 더 자주 나옴
 
 
-FREE_SCALE = 0.3415       # 프리스핀 당첨금 비율: 환수율 50% (1.0 이면 약 146%, simulate_free 로 확인)
+FREE_SCALE = 1.0194       # 프리스핀 당첨금 비율: PAY_SCALE 에 곱해서 환수율 50% (simulate_free 로 확인)
 
 
 def _cell_free(rng):

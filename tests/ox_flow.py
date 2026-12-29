@@ -57,5 +57,7 @@ async def main():
     p, q = pts(5), pts(6); await cmd("OX마감", 1, 1); ok("마감하면 나눔", not st() and pts(5) == p + 10**16 and pts(6) == q + 10**16 and "공동 우승" in room[-1])
     await cmd("OX 1조"); await cmd("퀴즈그만"); ok("멈추기", not st() and "멈췄" in room[-1]); await cmd("OX 200경"); ok("상금 한도", not st())
     await cmd("OX"); await later(4 * 3600); ok("오래 두면 닫힘", not st() and "닫았어요" in dm[-1])
+    await cmd("OX상품 배민쿠폰 2만원"); ok("상품 저장", "배민쿠폰 2만원" in room[-1]); await cmd("OX"); ok("다음 OX 에 적용", st()["gift"] == "배민쿠폰 2만원"); await cmd("ox 상품 3경"); ok("열려 있는 판도 바뀜", st()["prize"] == 3 * 10**16 and not st()["gift"])
+    await cmd("OX상품", 5); ok("남은 못 바꿈", "방장이" in room[-1]); await cmd("OX상품"); ok("지금 상품 보기", "3경" in room[-1]); await cmd("OX그만")
     print("문제", bad)
 asyncio.run(main())
