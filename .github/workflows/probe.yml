@@ -1,0 +1,27 @@
+name: probe
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: macos-15
+    timeout-minutes: 12
+    env:
+      BOT_TOKEN: "1:probe"
+      GROUP_ID: "-100"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q -r requirements.txt
+      - run: which ffmpeg || HOMEBREW_NO_AUTO_UPDATE=1 brew install -q ffmpeg
+      - run: swiftc -O fx3d/podium.swift -o fx3d/podium
+      - run: python deploy/probe.py
+      - run: time python tests/cmds.py "바카라 플 1억" "슬롯 1억" "명령어" "쇼핑"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe
+          path: probe_out
+          retention-days: 1

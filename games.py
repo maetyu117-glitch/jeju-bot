@@ -1,0 +1,959 @@
+"""제주유흥도감 포인트 게임 (현금 아님: 방 안에서만 쓰는 재미용 포인트).
+
+채팅창에 . 이나 / 를 붙여서 칩니다 (예: .지갑). 금액을 안 쓰면 1,000P.
+  지갑 · 돈받기 · 부자랭킹 · 선물 금액(답장으로) · 로또
+  홀/짝 금액 · 바카라 플/뱅/타이 금액 · 룰렛 빨강/검정/숫자 금액
+  슬롯 금액 · 주사위 금액 · 가위/바위/보 금액
+"""
+import logging
+_glog = logging.getLogger("jejubot")
+import random
+import io
+import re
+import time
+
+START_POINTS = 10_000
+DEFAULT_BET = 1_000
+CLAIM_AMOUNT = 3_000
+CLAIM_COOLDOWN = 60 * 60  # 돈받기: 1시간에 한 번
+PLAY_COOLDOWN = 4.0       # 같은 사람 연속 베팅 간격(초) - 텔레그램 전송 제한 때문에
+
+db = None
+say = None
+prem_fn = lambda t: t  # bot.prem (프리미엄 이모지)
+mention = None
+_last_play: dict = {}
+
+GAME_HELP = ("🎰 <b>제주유흥도감 포인트 게임</b>\n"
+             "<i>앞에 <b>.</b> 이나 <b>/</b> 를 붙여 주세요 · 금액 안 쓰면 1,000P · 올인 가능 · 현금 아님</i>\n\n"
+             "💰 <b>.지갑</b> (남의 글에 답장하면 그 사람 지갑) · <b>.돈받기</b>(1시간마다 3,000P) · <b>.부자랭킹</b>\n"
+             "🎁 <b>.송금 금액</b> · <b>.선물 금액</b> (받을 사람 글에 답장)\n"
+             "🎟 <b>.로또</b> (하루 한 번 무료)\n\n"
+             "<blockquote>🎲 .홀 1000 · .짝 1000  (x1.95)\n"
+             "🃏 .플 1000 · .뱅 1000 · .타이 1000  (x2 / x1.95 / x8)\n"
+             "🎡 .룰렛 빨강 1000 · .룰렛 검정 · .룰렛 7  (x2 / 숫자 x36)\n"
+             "🎰 .슬롯 1000  (최대 x50)\n"
+             "🃏 .그림장  (바카라 본매·빅로드·통계)\n"
+             "💥 .올인  (마지막 게임 같은 선택으로 전 재산) · .올인 플 · .올인 번개\n"
+             "⚡ .번개 1000  (번개신전: 같은 그림 5~8개↑ 당첨·연쇄·번개 배수, 최대 x25,000)\n"
+             "🌩 .프리스핀 10만  (번개신전 프리스핀 15회 구매 · 가격=1회 베팅의 100배 · 번개 배수 계속 쌓임)\n"
+             "🎲 .주사위 1000  (봇이랑 대결 x1.95)\n"
+             "✊ .가위 1000 · .바위 · .보  (x1.95)\n"
+             "🏇 .경마 3 1000  (1~5번 말, x4.7)\n"
+             "🂡 .블랙잭 1000  (히트·스탠드·더블·스플릿 버튼, 블랙잭 x2.5)\n"
+             "🪜 .사다리 좌 1000 · 우 · 3줄 · 4줄 · 홀 · 짝  (x1.95)\n"
+             "     .사다리 좌3 1000 · 좌4 · 우3 · 우4  (x3.8)</blockquote>\n"
+             "⚔️ <b>.대결 1조</b> · <b>.대결 카드 1조</b> (겨룰 사람 글에 답장 · 상대가 수락하면 시작)\n"
+             "🌋 <b>.한라산</b> (채팅으로 용암을 채우면 분화, 먼저 줍는 10명이 상금!)\n"
+             "👑 <b>.채팅왕</b> (하루·일주일 채팅 1등에게 상품!)\n"
+             "📺 <b>9시 뉴스</b> (매일 밤 9시, 오늘 방에서 있었던 일)\n"
+             "🎣 <b>.낚시</b> (5분마다 무료, 다금바리 2만P!)\n"
+             "📈 <b>.주식</b> 시세 · <b>.매수 감귤 5</b> · <b>.매도 감귤 5</b> · <b>.내주식</b>\n"
+             "\n🛍 <b>상점</b> · 포인트로 사고팔기\n"
+             "<blockquote>🛍 .쇼핑  (전부 모아 보기)\n"
+             "🏠 .부동산 · .분양 · .땅 · .랜드마크  (사 두면 월세)\n"
+             "🌍 .우주 · .신의영역  (로켓·행성 / 그리스 신화)\n"
+             "🚗 .자동차 · .오토바이 · .명품관 · .가방 · .시계보석 · .요트비행기\n"
+             "🛒 .구매 롤렉스 · .로켓  (이름만 쳐도 구매 화면)\n"
+             "💸 .판매 · .판매 롤렉스 · .판매 전부\n"
+             "💵 .월세 · .내재산 · .명품랭킹</blockquote>\n"
+             "🎬 <b>산 물건 영상으로 보기</b>\n"
+             "<blockquote>🎬 .자랑  (내 물건 이어서 보기) · .자랑 화성  (하나만)\n"
+             "🚀 .발사  (로켓이 우주로)\n"
+             "⚡ .신의권능  (신의 영역 보유자 전용 · 남의 글에 답장하면 천벌)\n"
+             "🚗 .주차  (내 차고) · 🛥 .정박  (요트) · ✈️ .착륙  (비행기)</blockquote>")
+
+
+def setup(_db, _say, _mention, _prem=None) -> None:
+    global db, say, mention, prem_fn
+    db, say, mention = _db, _say, _mention
+    if _prem:
+        prem_fn = _prem
+    db.executescript("""
+    CREATE TABLE IF NOT EXISTS wallet(
+      chat_id INTEGER, user_id INTEGER, name TEXT, points INTEGER,
+      last_claim REAL DEFAULT 0, last_lotto TEXT, PRIMARY KEY(chat_id, user_id));
+    CREATE TABLE IF NOT EXISTS fishing(chat_id INTEGER, user_id INTEGER, last REAL, caught INTEGER DEFAULT 0,
+      best TEXT, best_pts INTEGER DEFAULT 0, PRIMARY KEY(chat_id, user_id));
+    CREATE TABLE IF NOT EXISTS stocks(name TEXT PRIMARY KEY, price INTEGER, prev INTEGER, updated REAL);
+    CREATE TABLE IF NOT EXISTS holdings(chat_id INTEGER, user_id INTEGER, name TEXT, qty INTEGER, cost INTEGER,
+      PRIMARY KEY(chat_id, user_id, name));
+    """)
+    for name, price in STOCK_START.items():
+        db.execute("INSERT OR IGNORE INTO stocks VALUES(?,?,?,?)", (name, price, price, time.time()))
+    db.commit()
+
+
+# ---------------------------------------------------------------- 영상 붙이기
+async def clip(msg, key, fn, args, text, pending=None, reveal=0.0, **kw) -> None:
+    """영상 + 글. key 가 같으면 전에 올린 영상을 다시 씀. pending 이 있으면 결과 장면까지 글을 숨김. 실패하면 글만 보냄."""
+    import asyncio, shop
+    plan = (fn, args, key)
+    try:
+        media = await shop.busy(lambda _m: shop._make(plan))(msg)
+        m = await msg.reply_animation(io.BytesIO(media) if isinstance(media, bytes) else media, filename="clip.mp4", width=960, height=640,
+                                      caption=prem_fn(pending or text), parse_mode="HTML", **kw)
+    except Exception as e:
+        shop._parked.pop(key, None)
+        _glog.warning("clip failed: %r", e)
+        await say(msg, text, **kw)
+        return
+    if getattr(m, "animation", None):
+        shop._parked[key] = m.animation.file_id
+    if pending:
+        _reveal_save(m.chat_id, m.message_id, text, time.time() + reveal + REVEAL_LAG)
+        asyncio.ensure_future(_reveal_caption(m, text, reveal))
+
+
+# ---------------------------------------------------------------- 지갑
+def balance(chat_id: int, user) -> int:
+    db.execute("INSERT OR IGNORE INTO wallet(chat_id,user_id,name,points) VALUES(?,?,?,?)",
+               (chat_id, user.id, user.full_name, START_POINTS))
+    db.execute("UPDATE wallet SET name=? WHERE chat_id=? AND user_id=?", (user.full_name, chat_id, user.id))
+    db.commit()
+    return db.execute("SELECT points FROM wallet WHERE chat_id=? AND user_id=?", (chat_id, user.id)).fetchone()[0]
+
+
+WALLET_MAX = 900 * 10**16  # 900경: SQLite 정수 한도(약 922경)를 넘으면 게임이 멈추므로 여기서 멈춤
+
+
+def add_points(chat_id: int, user_id: int, delta: int) -> None:
+    """지갑에 더하기·빼기 (commit 은 부르는 쪽에서). 상한을 넘으면 900경에서 멈춤."""
+    delta = max(-WALLET_MAX, min(WALLET_MAX, int(delta)))
+    db.execute("UPDATE wallet SET points=CASE WHEN points>? THEN ? ELSE points+? END WHERE chat_id=? AND user_id=?",
+               (WALLET_MAX - max(0, delta), WALLET_MAX + min(0, delta), delta, chat_id, user_id))
+
+
+def change(chat_id: int, user_id: int, delta: int) -> int:
+    add_points(chat_id, user_id, delta)
+    db.commit()
+    return db.execute("SELECT points FROM wallet WHERE chat_id=? AND user_id=?", (chat_id, user_id)).fetchone()[0]
+
+
+def fmt(n: int) -> str:
+    return f"{n:,}P"
+
+
+UNIT_BIG = {"조": 10**12, "억": 10**8, "만": 10**4}
+UNIT_SMALL = {"천": 1000, "백": 100}
+
+
+_last_game = {}  # (방, 사람) → (게임 함수, 선택, 이름): .올인 용
+
+
+def parse_amount(tok, bal: int):
+    """'1000', '1,000', '5만', '5억', '1조', '1억5천만', '올인' → 정수. 없으면 기본값, 잘못되면 None."""
+    if tok is None:
+        return DEFAULT_BET
+    t = tok.replace(",", "").replace("P", "").replace("p", "").replace("원", "")
+    if t in ("올인", "올", "all", "ALL", "전부"):
+        return bal
+    head = 0
+    if "경" in t:
+        m = re.fullmatch(r"([\d천백만]*)경(.*)", t)
+        g = parse_amount(m[1] or "1", bal) if m else None
+        if g is None:
+            return None
+        head, t = g * 10**16, m[2]
+        if not t:
+            return head
+    if not t or not re.fullmatch(r"(\d+(조|억|만|천|백)?|(조|억|만|천|백))+", t):
+        return None
+    total = section = 0
+    for num, unit in re.findall(r"(\d*)(조|억|만|천|백)?", t):
+        if not num and not unit:
+            continue
+        n = int(num) if num else 0
+        if not unit:
+            section += n
+        elif unit in UNIT_SMALL:
+            section += (n or 1) * UNIT_SMALL[unit]
+        else:
+            total += (section + n or 1) * UNIT_BIG[unit]
+            section = 0
+    return head + total + section
+
+
+# ---------------------------------------------------------------- 게임 판정
+def g_oddeven(pick: str):
+    d1, d2 = random.randint(1, 6), random.randint(1, 6)
+    s = d1 + d2
+    res = "홀" if s % 2 else "짝"
+    mult = 1.95 if res == pick else 0
+    line = f"🎲 {d1} + {d2} = <b>{s}</b> → <b>{res}</b>"
+    try:
+        import cards
+        txt, col = ("적중!", (200, 30, 50)) if mult else ("꽝", (60, 60, 70))
+        return mult, line, cards.oddeven_gif(d1, d2, res, txt, col)
+    except Exception as e:
+        import logging
+        logging.getLogger("jejubot").warning("gif build failed: %r", e)
+        return mult, line
+
+
+CARD_NAMES = {1: "A", 11: "J", 12: "Q", 13: "K"}
+
+
+def _card():
+    r = random.randint(1, 13)
+    return r, CARD_NAMES.get(r, str(r)), (0 if r >= 10 else r), random.choice("♠♥♦♣")
+
+
+def g_baccarat(pick: str):
+    p = [_card(), _card()]
+    b = [_card(), _card()]
+    pv = sum(c[2] for c in p) % 10
+    bv = sum(c[2] for c in b) % 10
+    if pv < 8 and bv < 8:
+        p3 = None
+        if pv <= 5:
+            p3 = _card()
+            p.append(p3)
+            pv = sum(c[2] for c in p) % 10
+        if p3 is None:
+            if bv <= 5:
+                b.append(_card())
+        else:
+            t = p3[2]
+            draw = (bv <= 2 or (bv == 3 and t != 8) or (bv == 4 and 2 <= t <= 7)
+                    or (bv == 5 and 4 <= t <= 7) or (bv == 6 and t in (6, 7)))
+            if draw:
+                b.append(_card())
+        bv = sum(c[2] for c in b) % 10
+    res = "플" if pv > bv else "뱅" if bv > pv else "타이"
+    mult = {"플": 2, "뱅": 1.95, "타이": 8}[pick] if pick == res else 0
+    if res == "타이" and pick in ("플", "뱅"):
+        mult = 1  # 타이면 플·뱅은 원금 돌려줌
+    name = {"플": "플레이어", "뱅": "뱅커", "타이": "타이"}
+    line = (f"🔵 플레이어 [{' '.join(c[3] + c[1] for c in p)}] = <b>{pv}</b>\n"
+            f"🔴 뱅커 [{' '.join(c[3] + c[1] for c in b)}] = <b>{bv}</b>\n"
+            f"→ <b>{name[res]}</b> 승")
+    pc, bc = [(c[1], c[3]) for c in p], [(c[1], c[3]) for c in b]
+    pv_, bv_ = [c[2] for c in p], [c[2] for c in b]
+
+    def render(top, footer_res, chat_id=0, bet=0, payout=0):  # 고급 영상 (소리·딜러·쪼기·칩·그림장)
+        import fx_bac
+        rk = f"bacroad:{chat_id}"
+        row = db.execute("SELECT v FROM kv WHERE k=?", (rk,)).fetchone()
+        road = list(row[0]) if row else []
+        video = fx_bac.baccarat_video(pc, bc, pv_, bv_, res, top, footer_res,
+                                      pick=pick, bet=bet, payout=payout, road=road)
+        return video, rk, "".join(road + [{"플": "P", "뱅": "B", "타이": "T"}[res]])[-120:]
+    return mult, line, render
+
+
+def g_thunder(_pick):
+    import thunder
+    res = thunder.spin()
+    mult = res["total"]
+    if res["steps"]:
+        chain = len(res["steps"])
+        line = (f"⚡ <b>번개신전</b> · 연쇄 {chain}번 · 당첨 x{res['base']:.2f}"
+                + (f" × 번개 x{res['orb_sum']}" if res["orb_sum"] and res["base"] else "") + f"\n→ <b>x{mult:,.2f}</b>")
+    else:
+        line = "⚡ <b>번개신전</b> · 같은 그림 8개가 안 모였어요"
+
+    def render(top, footer_res, chat_id=0, bet=0, payout=0):
+        import fx_thunder
+        return fx_thunder.thunder_video(res, bet, top, footer_res)
+    return mult, line, render
+
+
+def g_freespin(_pick):
+    """번개신전 프리스핀 구매: 적은 금액이 구매 가격(= 1회 베팅의 100배), 15회 무료 스핀."""
+    import thunder
+    fs = thunder.free_spins()
+    mult = fs["total"] / thunder.BUY_COST
+    wins = sum(1 for s in fs["spins"] if s["win"] > 0)
+    line = (f"⚡ <b>번개 프리스핀 15회</b> · 당첨 {wins}번 · 번개 배수 x{fs['total_mult']}\n"
+            f"→ 1회 베팅의 <b>x{fs['total']:,.1f}</b> (구매가의 x{mult:,.2f})")
+
+    def render(top, footer_res, chat_id=0, bet=0, payout=0):
+        import fx_thunder
+        return fx_thunder.freespin_video(fs, bet / thunder.BUY_COST, top.replace("베팅", "구매"), footer_res)
+    return mult, line, render
+
+
+RED = {1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36}
+
+
+def g_roulette(pick: str):
+    n = random.randint(0, 36)
+    color = "초록" if n == 0 else "빨강" if n in RED else "검정"
+    dot = {"빨강": "🔴", "검정": "⚫", "초록": "🟢"}[color]
+    if pick.isdigit():
+        mult = 36 if int(pick) == n else 0
+    else:
+        mult = 2 if pick == color else 0
+    try:
+        import cards
+        gif = cards.roulette_gif(n)
+    except Exception as e:
+        import logging
+        logging.getLogger("jejubot").warning("gif build failed: %r", e)
+        gif = None
+    return mult, f"🎡 {dot} <b>{n}</b> ({color})", gif
+
+
+SLOT = ["🍒", "🍋", "🍊", "🍉", "⭐", "💎", "7️⃣"]
+SLOT_W = [26, 22, 20, 14, 9, 6, 3]
+
+
+def g_slot(_pick):
+    r = random.choices(SLOT, SLOT_W, k=3)
+    if r[0] == r[1] == r[2]:
+        mult = {"7️⃣": 50, "💎": 20, "⭐": 10}.get(r[0], 5)
+    elif r[0] == r[1] or r[1] == r[2] or r[0] == r[2]:
+        mult = 1.5
+    else:
+        mult = 0
+    def render(top, footer_res, chat_id=0, bet=0, payout=0):  # 고급 영상 (한 번만 돌고 결과에서 멈춤)
+        import fx_slot
+        return fx_slot.slot_video(r, mult, top, footer_res)
+    return mult, f"🎰 [ {' | '.join(r)} ]", render
+
+
+def g_dice(_pick):
+    me, bot = random.randint(1, 6), random.randint(1, 6)
+    mult = 1.95 if me > bot else 1 if me == bot else 0
+    line = f"🎲 나 <b>{me}</b> vs 수빈이 <b>{bot}</b>"
+    try:
+        import cards
+        txt, col = (("승리!", (200, 30, 50)) if me > bot else ("무승부", (120, 90, 20)) if me == bot
+                    else ("패배", (60, 60, 70)))
+        return mult, line, cards.dice_gif(me, bot, result_text=txt, result_color=col)
+    except Exception as e:
+        import logging
+        logging.getLogger("jejubot").warning("gif build failed: %r", e)
+        return mult, line
+
+
+RPS_BEATS = {"가위": "보", "바위": "가위", "보": "바위"}
+RPS_ICON = {"가위": "✌️", "바위": "✊", "보": "🖐"}
+
+
+def g_rps(pick: str):
+    bot = random.choice(list(RPS_BEATS))
+    mult = 1 if bot == pick else 1.95 if RPS_BEATS[pick] == bot else 0
+    line = f"{RPS_ICON[pick]} 나 <b>{pick}</b> vs 수빈이 <b>{bot}</b> {RPS_ICON[bot]}"
+    try:
+        import cards
+        txt, col = (("승리!", (200, 30, 50)) if mult > 1 else ("비김", (120, 90, 20)) if mult == 1
+                    else ("패배", (60, 60, 70)))
+        return mult, line, cards.rps_gif(pick, bot, txt, col)
+    except Exception as e:
+        import logging
+        logging.getLogger("jejubot").warning("gif build failed: %r", e)
+        return mult, line
+
+
+HORSES = ["🐎", "🏇", "🐴", "🦄", "🐆"]
+
+
+def g_horse(pick: str):
+    # 1~5번 말이 무작위 속도로 달림. 결승 순서를 보여줌.
+    speed = {i: random.random() for i in range(1, 6)}
+    order = sorted(speed, key=speed.get, reverse=True)
+    lanes = []
+    for i in range(1, 6):
+        pos = 10 - order.index(i) * 2
+        lanes.append(f"{i}번 {'·' * pos}{HORSES[i - 1]}{' 🏁' if order[0] == i else ''}")
+    mult = 4.7 if order[0] == int(pick) else 0
+    try:
+        import cards
+        gif = cards.horse_gif(order, int(pick))
+        return mult, f"🏁 순위: " + " → ".join(f"{h}번" for h in order) + f"\n→ <b>{order[0]}번 말</b> 우승!", gif
+    except Exception:
+        return mult, "\n".join(lanes) + f"\n→ <b>{order[0]}번 말</b> 우승!"
+
+
+def g_ladder(pick: str):
+    start = random.choice(["좌", "우"])
+    lines = random.choice([3, 4])
+    end = "짝" if (start == "좌") == (lines == 3) else "홀"  # 좌3짝 좌4홀 우3홀 우4짝
+    combo = f"{start}{lines}"
+    if pick in ("좌3", "좌4", "우3", "우4"):
+        mult = 3.8 if pick == combo else 0
+    else:
+        mult = 1.95 if pick in (start, f"{lines}줄", end) else 0
+    line = f"🪜 출발 <b>{start}</b> → <b>{lines}줄</b> → 도착 <b>{end}</b>"
+    try:
+        import cards
+        return mult, line, cards.ladder_gif(start, lines, end)
+    except Exception as e:
+        import logging
+        logging.getLogger("jejubot").warning("gif build failed: %r", e)
+        return mult, line
+
+
+PICK_LABEL = {"플": "플레이어", "뱅": "뱅커", "타이": "타이"}
+
+
+def _result_word(detail: str) -> str:
+    """바카라는 '뱅커 승 · ' 처럼 결과를 앞에 붙임."""
+    m = re.search(r"→ <b>(플레이어|뱅커|타이)</b>", detail)
+    return f"{m.group(1)}{' 승' if m.group(1) != '타이' else ''} · " if m else ""
+
+
+# ---------------------------------------------------------------- 명령 해석
+def parse(text: str):
+    """(게임함수, 선택, 금액토큰, 게임이름) 또는 None."""
+    t = text.split()
+    if not t:
+        return None
+    m = re.fullmatch(r"([가-힣]+)(\d[\d,]*(?:조|억|만|천|백)?.*)", t[0])
+    if m and m.group(1) in GAME_WORDS:  # '슬롯500만' 처럼 붙여 써도 됨
+        t = [m.group(1), m.group(2)] + t[1:]
+    # 사다리는 '사다리' 없이 '.좌 1만', '.우4짝 500만' 처럼 써도 됨
+    t[0] = BAC_ALIAS.get(t[0], t[0])  # '.플레이어 5억', '.뱅커 1만' 도 됨
+    if t[0] in LADDER_ALIAS or t[0] in LADDER_PICKS:
+        t = ["사다리"] + t
+    w = t[0]
+    if w in ("홀", "짝") and len(t) <= 2:
+        return g_oddeven, w, (t[1] if len(t) > 1 else None), "홀짝"
+    if w in ("플", "뱅", "타이") and len(t) <= 2:
+        return g_baccarat, w, (t[1] if len(t) > 1 else None), "바카라"
+    if w == "바카라" and len(t) in (2, 3):
+        pick = BAC_ALIAS.get(t[1], t[1])
+        if pick in ("플", "뱅", "타이"):
+            return g_baccarat, pick, (t[2] if len(t) > 2 else None), "바카라"
+    if w == "룰렛" and len(t) in (2, 3):
+        pick = {"빨": "빨강", "레드": "빨강", "검": "검정", "블랙": "검정"}.get(t[1], t[1])
+        if pick in ("빨강", "검정") or (pick.isdigit() and 0 <= int(pick) <= 36):
+            return g_roulette, pick, (t[2] if len(t) > 2 else None), "룰렛"
+    if w in FREESPIN_WORDS and len(t) <= 2:
+        return g_freespin, None, (t[1] if len(t) > 1 else None), "번개 프리스핀"
+    if w in THUNDER_WORDS and len(t) == 3 and t[1] in ("구매", "프리스핀", "프리"):
+        return g_freespin, None, t[2], "번개 프리스핀"
+    if w in THUNDER_WORDS and len(t) <= 2:
+        return g_thunder, None, (t[1] if len(t) > 1 else None), "번개신전"
+    if w == "슬롯" and len(t) <= 2:
+        return g_slot, None, (t[1] if len(t) > 1 else None), "슬롯"
+    if w == "주사위" and len(t) <= 2:
+        return g_dice, None, (t[1] if len(t) > 1 else None), "주사위"
+    if w in RPS_BEATS and len(t) <= 2:
+        return g_rps, w, (t[1] if len(t) > 1 else None), "가위바위보"
+    if w == "경마" and len(t) in (2, 3):
+        pick = t[1].replace("번", "")
+        if pick in ("1", "2", "3", "4", "5"):
+            return g_horse, pick, (t[2] if len(t) > 2 else None), "경마"
+    if w == "사다리" and len(t) in (2, 3):
+        pick = LADDER_ALIAS.get(t[1], t[1])
+        if pick in LADDER_PICKS or pick in ("홀", "짝"):
+            return g_ladder, pick, (t[2] if len(t) > 2 else None), "사다리"
+    return None
+
+
+FREESPIN_WORDS = {"프리스핀", "프리", "번개구매", "프리구매", "보너스구매"}
+THUNDER_WORDS = {"번개", "번개신전", "신전", "제우스", "올림포스"}
+BAC_ALIAS = {"플레이어": "플", "플레": "플", "뱅커": "뱅", "무승부": "타이", "타": "타이"}
+GAME_WORDS = {"프리스핀", "프리", "번개구매", "프리구매", "보너스구매", "번개", "번개신전", "신전", "제우스", "올림포스", "홀", "짝", "플", "뱅", "타이", "플레이어", "뱅커", "바카라", "룰렛", "슬롯", "주사위", "가위", "바위", "보", "경마", "사다리"}
+LADDER_PICKS = {"좌", "우", "3줄", "4줄", "좌3", "좌4", "우3", "우4"}
+# 좌3짝 좌4홀 우3홀 우4짝 은 조합(좌3 등)과 같은 뜻
+LADDER_ALIAS = {"왼": "좌", "왼쪽": "좌", "오": "우", "오른쪽": "우", "3": "3줄", "4": "4줄",
+                "좌3짝": "좌3", "좌4홀": "좌4", "우3홀": "우3", "우4짝": "우4",
+                "좌삼짝": "좌3", "좌사홀": "좌4", "우삼홀": "우3", "우사짝": "우4"}
+
+
+async def play(msg, user, parsed) -> None:
+    fn, pick, amt_tok, name = parsed
+    bal = balance(msg.chat_id, user)
+    bet = parse_amount(amt_tok, bal)
+    if bet is None:
+        return  # 금액이 아닌 말이면 그냥 대화로 둠
+    key = (msg.chat_id, user.id)
+    now = time.time()
+    if now - _last_play.get(key, 0) < PLAY_COOLDOWN:
+        return
+    _last_play[key] = now
+    if bet <= 0:
+        await say(msg, "💸 걸 금액이 없어요! <b>.돈받기</b>로 충전하세요.")
+        return
+    if bet > bal:
+        await say(msg, f"💸 잔액이 부족해요. (지갑 {fmt(bal)})\n<b>.돈받기</b>로 충전하거나 금액을 줄여 보세요.")
+        return
+    out = fn(pick)
+    mult, detail = out[0], out[1]
+    media = out[2] if len(out) > 2 else None
+    win = int(bet * mult)
+    new = change(msg.chat_id, user.id, win - bet)
+    _glog.info("game %s %s bet=%d mult=%.3f net=%+d bal=%d", user.id, name, bet, mult, win - bet, new)
+    import news9
+    news9.note(msg.chat_id, user.id, "game", name, win - bet)
+    if mult > 1:
+        head = f"🎉 <b>승리!</b> +{fmt(win - bet)}"
+    elif mult == 1:
+        head = "🤝 <b>무승부</b> · 원금 돌려받음"
+    else:
+        head = f"💀 <b>패배</b> -{fmt(bet - win)}" + (f" (일부 당첨 {fmt(win)})" if win else "")
+    pick_txt = f" · {pick}" if pick else ""
+    text = f"[{name}{pick_txt} · {fmt(bet)}] {mention(user)}\n{detail}\n\n{head}\n💰 지갑 <b>{fmt(new)}</b>"
+    ext = "gif"
+    if media:
+        try:
+            import cards
+            label = PICK_LABEL.get(pick, pick) if pick else ""
+            top = f"{user.full_name[:10]} · {name}{(' ' + label) if label else ''} · 베팅 {fmt(bet)}"
+            if mult > 1:
+                res_txt, res_col = f"{_result_word(detail)}승리  +{fmt(win - bet)}", (255, 215, 90)
+            elif mult == 1:
+                res_txt, res_col = f"{_result_word(detail)}무승부  ±0P", (200, 200, 200)
+            else:
+                res_txt, res_col = f"{_result_word(detail)}패배  -{fmt(bet - win)}", (255, 110, 110)
+            import asyncio
+            if callable(media):  # 고화질 MP4
+                made = await asyncio.to_thread(media, top, (res_txt, res_col, mult > 1), msg.chat_id, bet, win)
+                if isinstance(made, tuple):  # 바카라는 그림장 기록도 같이 돌려줌
+                    media, rk, road = made
+                    db.execute("INSERT OR REPLACE INTO kv(k, v) VALUES(?, ?)", (rk, road))
+                    db.commit()
+                else:
+                    media = made
+                ext = "mp4"
+            else:  # 움짤은 텔레그램이 계속 반복 재생하니, 한 번만 재생되고 결과에서 멈추는 동영상으로 바꿈
+                gif = await asyncio.to_thread(cards.add_bet_footer, media, top, res_txt, res_col)
+                reveal_gif = _reveal_time(gif, "gif")
+                import fx, fx_bac
+                media = fx_bac.Video(await asyncio.to_thread(fx.gif_to_video, gif))
+                media.reveal = reveal_gif
+                ext = "mp4"
+        except Exception as e:
+            import logging
+            logging.getLogger("jejubot").warning("footer failed: %r", e)
+            media = None
+    if media:
+        import asyncio, io
+        # 영상과 결과를 맞추려고 처음엔 건 곳·금액만 보여 주고, 결과 장면에 맞춰 설명글을 바꿈
+        where = PICK_LABEL.get(pick, pick) if pick else ""
+        bet_line = f"<b>{where}</b>에 <b>{fmt(bet)}</b>" if where else f"<b>{fmt(bet)}</b> 베팅"
+        pending = (f"{'🃏' if name == '바카라' else '🎰'} [{name}] {mention(user)}\n{bet_line}\n"
+                   f"{'🂠 딜링 중…' if name == '바카라' else '⏳ 결과 공개 중…'}")
+        reveal = _reveal_time(media, ext)
+        from telegram.error import RetryAfter
+        try:
+            for attempt in range(3):  # 텔레그램 전송 제한에 걸리면 기다렸다가 다시 보냄
+                try:
+                    if ext == "mp4":  # 소리가 있으니 동영상으로 (애니메이션으로 보내면 소리가 지워짐)
+                        sent = await msg.reply_video(io.BytesIO(media), filename=f"{name}.mp4", caption=prem_fn(pending),
+                                                     parse_mode="HTML", supports_streaming=True)
+                    else:
+                        sent = await msg.reply_animation(io.BytesIO(media), filename=f"{name}.{ext}",
+                                                         caption=prem_fn(pending), parse_mode="HTML")
+                    _reveal_save(sent.chat_id, sent.message_id, text, time.time() + reveal + REVEAL_LAG)
+                    asyncio.ensure_future(_reveal_caption(sent, text, reveal))
+                    return
+                except RetryAfter as e:
+                    wait = e.retry_after.total_seconds() if hasattr(e.retry_after, "total_seconds") else e.retry_after
+                    await asyncio.sleep(float(wait) + 1)
+            raise RuntimeError("flood retries exhausted")
+        except Exception as e:
+            import logging
+            logging.getLogger("jejubot").warning("gif send failed: %r", e)
+    await say(msg, text)
+
+
+REVEAL_LAG = 1.2  # 받아서 재생이 시작되기까지 걸리는 시간 여유(초)
+
+
+def _reveal_time(media, ext) -> float:
+    """영상/움짤에서 결과가 보이는 시각."""
+    if ext == "mp4":
+        return float(getattr(media, "reveal", 0) or 8)
+    try:
+        from PIL import Image
+        im = Image.open(io.BytesIO(media))
+        durs = []
+        for i in range(getattr(im, "n_frames", 1)):
+            im.seek(i)
+            durs.append(im.info.get("duration", 100))
+        return max(0.0, (sum(durs) - durs[-1]) / 1000)
+    except Exception:
+        return 3.0
+
+
+def _reveal_save(chat_id, mid, text, due) -> None:
+    """봇이 재시작돼도 결과 설명글로 바꿀 수 있게 저장."""
+    import json
+    db.execute("INSERT OR REPLACE INTO kv(k, v) VALUES(?, ?)",
+               (f"reveal:{chat_id}:{mid}", json.dumps({"text": text, "due": due}, ensure_ascii=False)))
+    db.commit()
+
+
+def _reveal_done(chat_id, mid) -> None:
+    db.execute("DELETE FROM kv WHERE k=?", (f"reveal:{chat_id}:{mid}",))
+    db.commit()
+
+
+async def resume_reveals(bot) -> None:
+    """재시작 전에 못 바꾼 결과 설명글을 이어서 바꿈."""
+    import asyncio, json
+    for k, v in db.execute("SELECT k, v FROM kv WHERE k LIKE 'reveal:%'").fetchall():
+        _, chat_id, mid = k.split(":")
+        d = json.loads(v)
+
+        async def run(chat_id=int(chat_id), mid=int(mid), d=d):
+            await asyncio.sleep(max(0.0, d["due"] - time.time()))
+            try:
+                await bot.edit_message_caption(chat_id=chat_id, message_id=mid, caption=prem_fn(d["text"]),
+                                               parse_mode="HTML")
+            except Exception as e:
+                import logging
+                logging.getLogger("jejubot").warning("resume reveal %s failed: %r", mid, e)
+            _reveal_done(chat_id, mid)
+        asyncio.ensure_future(run())
+
+
+async def _reveal_caption(sent, text, delay) -> None:
+    import asyncio
+    await asyncio.sleep(delay + REVEAL_LAG)
+    for _ in range(3):
+        try:
+            await sent.edit_caption(prem_fn(text), parse_mode="HTML")
+            _reveal_done(sent.chat_id, sent.message_id)
+            return
+        except Exception as e:
+            from telegram.error import RetryAfter
+            if isinstance(e, RetryAfter):
+                wait = e.retry_after.total_seconds() if hasattr(e.retry_after, "total_seconds") else e.retry_after
+                await asyncio.sleep(float(wait) + 1)
+                continue
+            import logging
+            logging.getLogger("jejubot").warning("reveal caption failed: %r", e)
+            _reveal_done(sent.chat_id, sent.message_id)
+            return
+
+
+async def do_wallet(msg, user) -> None:
+    r = msg.reply_to_message
+    if r and r.from_user and not r.from_user.is_bot and r.from_user.id != user.id:  # 답장하면 그 사람 지갑
+        user = r.from_user
+    bal = balance(msg.chat_id, user)
+    await say(msg, f"💰 {mention(user)} 님 지갑: <b>{fmt(bal)}</b>\n<i>'.게임' 치면 게임 목록이 나와요</i>")
+
+
+async def do_claim(msg, user) -> None:
+    balance(msg.chat_id, user)
+    last = db.execute("SELECT last_claim FROM wallet WHERE chat_id=? AND user_id=?",
+                      (msg.chat_id, user.id)).fetchone()[0] or 0
+    left = CLAIM_COOLDOWN - (time.time() - last)
+    if left > 0:
+        await say(msg, f"⏳ 다음 돈받기까지 <b>{int(left // 60) + 1}분</b> 남았어요.")
+        return
+    db.execute("UPDATE wallet SET last_claim=? WHERE chat_id=? AND user_id=?", (time.time(), msg.chat_id, user.id))
+    new = change(msg.chat_id, user.id, CLAIM_AMOUNT)
+    import fx_misc
+    who = fx_misc.clean(user.full_name)
+    await clip(msg, ("claim", who), fx_misc.money, (f"{who}님 돈받기", CLAIM_AMOUNT, "1시간 뒤에 또 받아요"),
+               f"💵 {mention(user)} 님 <b>+{fmt(CLAIM_AMOUNT)}</b> 지급!\n💰 지갑 <b>{fmt(new)}</b>")
+
+
+async def do_rich(msg, user) -> None:
+    rows = db.execute("SELECT name, points FROM wallet WHERE chat_id=? ORDER BY points DESC LIMIT 10",
+                      (msg.chat_id,)).fetchall()
+    if not rows:
+        await say(msg, "아직 게임한 사람이 없어요! '.게임'을 쳐 보세요 🎰")
+        return
+    medal = ["🥇", "🥈", "🥉"] + ["🏅"] * 7
+    import html
+    lines = [f"{medal[i]} {html.escape(n or '?')} · <b>{fmt(p)}</b>" for i, (n, p) in enumerate(rows)]
+    import fx_misc, shop
+    top = tuple((fx_misc.clean(n), shop.short(p)) for n, p in rows[:3])
+    await clip(msg, ("rich3d", top), fx_misc.podium, ("부자 랭킹", top), "💰 <b>부자 랭킹 TOP 10</b>\n" + "\n".join(lines))
+
+
+async def do_lotto(msg, user) -> None:
+    import datetime as dt
+    balance(msg.chat_id, user)
+    today = dt.date.today().isoformat()
+    last = db.execute("SELECT last_lotto FROM wallet WHERE chat_id=? AND user_id=?",
+                      (msg.chat_id, user.id)).fetchone()[0]
+    if last == today:
+        await say(msg, "🎟 로또는 하루 한 번! 내일 다시 도전하세요 🌙")
+        return
+    db.execute("UPDATE wallet SET last_lotto=? WHERE chat_id=? AND user_id=?", (today, msg.chat_id, user.id))
+    mine = sorted(random.sample(range(1, 46), 6))
+    draw = set(random.sample(range(1, 46), 6))
+    hit = len(draw & set(mine))
+    prize = {6: 1_000_000, 5: 100_000, 4: 30_000, 3: 5_000}.get(hit, 0)
+    new = change(msg.chat_id, user.id, prize)
+    nums = " ".join(f"<b>{n}</b>" if n in draw else str(n) for n in mine)
+    res = f"🎉 <b>{hit}개 적중! +{fmt(prize)}</b>" if prize else f"😢 {hit}개 적중 · 꽝"
+    import fx_misc
+    await clip(msg, ("lotto", msg.chat_id, user.id, today), fx_misc.lotto, (f"{fx_misc.clean(user.full_name)}님의 로또", mine, sorted(draw), prize),
+               f"🎟 <b>오늘의 로또</b> {mention(user)}\n내 번호: {nums}\n당첨 번호: {' '.join(map(str, sorted(draw)))}\n\n"
+               f"{res}\n💰 지갑 <b>{fmt(new)}</b>",
+               pending=f"🎟 <b>오늘의 로또</b> {mention(user)}\n내 번호: {' '.join(map(str, mine))}\n⏳ 추첨 중…", reveal=fx_misc.LOTTO_REVEAL)
+
+
+async def do_gift(msg, user, amt_tok) -> None:
+    target = msg.reply_to_message.from_user if msg.reply_to_message else None
+    if target is None or target.is_bot or target.id == user.id:
+        await say(msg, "🎁 받을 사람의 글에 <b>답장</b>으로 <b>.송금 금액</b> 을 보내 주세요.\n예) <b>.송금 1경</b> · <b>.1경 송금</b> · <b>.송금 5000조</b>")
+        return
+    bal = balance(msg.chat_id, user)
+    amt = parse_amount(amt_tok, bal)
+    if not amt or amt <= 0 or amt > bal:
+        await say(msg, f"💸 잔액이 부족해요. (지갑 {fmt(bal)})" if amt and amt > bal else
+                  f"💸 보낼 금액을 확인해 주세요. 예) <b>.송금 1경</b> · <b>.송금 5000조</b> (지갑 {fmt(bal)})")
+        return
+    balance(msg.chat_id, target)
+    change(msg.chat_id, user.id, -amt)
+    change(msg.chat_id, target.id, amt)
+    import fx_misc
+    a, b = fx_misc.clean(user.full_name), fx_misc.clean(target.full_name)
+    await clip(msg, ("send", a, b, amt), fx_misc.send, (a, b, amt), f"🎁 {mention(user)} 님이 {mention(target)} 님에게 <b>{fmt(amt)}</b> 선물! 💝")
+
+
+# ---------------------------------------------------------------- 낚시
+FISH_COOLDOWN = 5 * 60
+FISH = [  # (이름, 이모지, 포인트, 가중치)
+    ("꽝", "💨", 0, 25), ("낡은 장화", "👢", 0, 8), ("멸치", "🐟", 100, 20), ("자리돔", "🐠", 300, 14),
+    ("고등어", "🐟", 600, 12), ("한치", "🦑", 1000, 8), ("옥돔", "🐡", 1800, 6), ("은갈치", "🗡", 3000, 4),
+    ("참돔", "🎏", 6000, 2), ("돌문어", "🐙", 8000, 0.7), ("다금바리", "👑", 20000, 0.3),
+]
+
+
+async def do_fish(msg, user) -> None:
+    balance(msg.chat_id, user)
+    db.execute("INSERT OR IGNORE INTO fishing(chat_id,user_id,last) VALUES(?,?,0)", (msg.chat_id, user.id))
+    last, caught, best, best_pts = db.execute(
+        "SELECT last, caught, best, best_pts FROM fishing WHERE chat_id=? AND user_id=?",
+        (msg.chat_id, user.id)).fetchone()
+    left = FISH_COOLDOWN - (time.time() - (last or 0))
+    if left > 0:
+        await say(msg, f"🎣 아직 미끼를 끼우는 중… <b>{int(left // 60)}분 {int(left % 60)}초</b> 뒤에 다시!")
+        return
+    name, emo, pts, _ = random.choices(FISH, [f[3] for f in FISH])[0]
+    newbest = pts > (best_pts or 0)
+    db.execute("UPDATE fishing SET last=?, caught=caught+?, best=CASE WHEN ? THEN ? ELSE best END, "
+               "best_pts=MAX(best_pts, ?) WHERE chat_id=? AND user_id=?",
+               (time.time(), 1 if pts else 0, newbest, name, pts, msg.chat_id, user.id))
+    new = change(msg.chat_id, user.id, pts)
+    if pts == 0:
+        body = f"{emo} <b>{name}</b>… 아쉽네요 😢"
+    else:
+        body = f"{emo} <b>{name}</b> 낚았다! <b>+{fmt(pts)}</b>"
+        if name == "다금바리":
+            body = f"🎉🎉 <b>전설의 다금바리!!</b> 🎉🎉\n{body}"
+        if newbest:
+            body += "\n🏆 개인 최고 기록!"
+    import fx_misc
+    who = fx_misc.clean(user.full_name)
+    await clip(msg, ("fish", who, name), fx_misc.fishing, (f"{who}님의 낚시", name, pts), f"🎣 {mention(user)} 님의 낚시\n{body}\n💰 지갑 <b>{fmt(new)}</b>",
+               pending=f"🎣 {mention(user)} 님의 낚시\n🌊 찌를 보는 중…", reveal=fx_misc.FISH_REVEAL)
+
+
+# ---------------------------------------------------------------- 주식
+STOCK_START = {"한라봉전자": 3200, "감귤바이오": 1200, "흑돼지푸드": 2100, "해녀수산": 700, "돌하르방건설": 350}
+STOCK_STEP = 5 * 60  # 5분마다 시세가 움직임
+
+
+def _tick_stocks() -> None:
+    now = time.time()
+    for name, price, prev, upd in db.execute("SELECT name, price, prev, updated FROM stocks").fetchall():
+        steps = int((now - upd) // STOCK_STEP)
+        if steps <= 0:
+            continue
+        p = price
+        for _ in range(min(steps, 288)):
+            move = random.gauss(0, 0.025)
+            if random.random() < 0.03:  # 가끔 호재·악재
+                move += random.choice([-1, 1]) * random.uniform(0.08, 0.2)
+            move += (STOCK_START[name] - p) / STOCK_START[name] * 0.02  # 너무 멀리 가면 천천히 제자리로
+            p = max(100, int(p * (1 + move)))
+        db.execute("UPDATE stocks SET prev=?, price=?, updated=? WHERE name=?",
+                   (price, p, upd + steps * STOCK_STEP, name))
+    db.commit()
+
+
+def _find_stock(word: str):
+    names = [n for n in STOCK_START if n.startswith(word) or word in n]
+    return names[0] if len(names) == 1 else None
+
+
+def _pct(now: int, before: int) -> str:
+    if not before:
+        return ""
+    r = (now - before) / before * 100
+    return f"🔺{r:.1f}%" if r > 0 else f"🔻{-r:.1f}%" if r < 0 else "➖0.0%"
+
+
+async def do_market(msg, user) -> None:
+    _tick_stocks()
+    rows = db.execute("SELECT name, price, prev FROM stocks").fetchall()
+    lines = [f"{'📈' if p >= pv else '📉'} {n} <b>{fmt(p)}</b> {_pct(p, pv)}" for n, p, pv in rows]
+    left = STOCK_STEP - (time.time() % STOCK_STEP)
+    import fx_misc
+    await clip(msg, ("market", tuple(rows)), fx_misc.market, (rows,), "📊 <b>제주 증권 시세</b>\n" + "\n".join(lines) +
+              f"\n\n<i>5분마다 변동 · .매수 감귤 5 · .매도 감귤 5 · .내주식</i>")
+
+
+async def do_trade(msg, user, side: str, word: str, qty_tok) -> None:
+    _tick_stocks()
+    name = _find_stock(word)
+    if not name:
+        await say(msg, "🤔 종목을 못 찾았어요. '.주식'을 쳐서 이름을 확인하세요.")
+        return
+    price, prev = db.execute("SELECT price, prev FROM stocks WHERE name=?", (name,)).fetchone()
+    import fx_misc
+    who = fx_misc.clean(user.full_name)
+    bal = balance(msg.chat_id, user)
+    row = db.execute("SELECT qty, cost FROM holdings WHERE chat_id=? AND user_id=? AND name=?",
+                     (msg.chat_id, user.id, name)).fetchone()
+    have, cost = (row or (0, 0))
+    if qty_tok in (None, "올인", "전부", "다", "풀매수", "전량"):
+        qty = (bal // price) if side == "매수" else have
+    elif qty_tok.replace(",", "").rstrip("주").isdigit():
+        qty = int(qty_tok.replace(",", "").rstrip("주"))
+    else:
+        return
+    if qty <= 0:
+        await say(msg, "💸 살 돈이 부족해요." if side == "매수" else f"📭 {name} 주식이 없어요.")
+        return
+    total = qty * price
+    if side == "매수":
+        if total > bal:
+            await say(msg, f"💸 잔액 부족! {name} {qty}주 = {fmt(total)} (지갑 {fmt(bal)})")
+            return
+        change(msg.chat_id, user.id, -total)
+        db.execute("INSERT INTO holdings VALUES(?,?,?,?,?) ON CONFLICT(chat_id,user_id,name) "
+                   "DO UPDATE SET qty=qty+excluded.qty, cost=cost+excluded.cost",
+                   (msg.chat_id, user.id, name, qty, total))
+        db.commit()
+        await clip(msg, ("trade", who, name, side, qty, price, prev), fx_misc.trade, (f"{who}님", name, side, qty, price, prev, total),
+                       f"🟥 <b>매수 체결</b> {mention(user)}\n{name} {qty}주 × {fmt(price)} = <b>{fmt(total)}</b>\n"
+                       f"💰 지갑 <b>{fmt(balance(msg.chat_id, user))}</b>")
+    else:
+        if qty > have:
+            await say(msg, f"📭 {name} 보유 {have}주라서 {qty}주는 못 팔아요.")
+            return
+        buy_cost = cost * qty // have
+        profit = total - buy_cost
+        change(msg.chat_id, user.id, total)
+        if qty == have:
+            db.execute("DELETE FROM holdings WHERE chat_id=? AND user_id=? AND name=?", (msg.chat_id, user.id, name))
+        else:
+            db.execute("UPDATE holdings SET qty=qty-?, cost=cost-? WHERE chat_id=? AND user_id=? AND name=?",
+                       (qty, buy_cost, msg.chat_id, user.id, name))
+        db.commit()
+        pl = f"🎉 수익 +{fmt(profit)}" if profit > 0 else f"😭 손실 -{fmt(-profit)}" if profit < 0 else "본전"
+        await clip(msg, ("trade", who, name, side, qty, price, prev, profit), fx_misc.trade, (f"{who}님", name, side, qty, price, prev, total, profit),
+                       f"🟦 <b>매도 체결</b> {mention(user)}\n{name} {qty}주 × {fmt(price)} = <b>{fmt(total)}</b>\n"
+                       f"{pl}\n💰 지갑 <b>{fmt(balance(msg.chat_id, user))}</b>")
+
+
+def portfolio_view(chat, user):
+    """내 주식 글과 팔기 버튼. 반환: (글, 버튼|None)"""
+    import shop
+    _tick_stocks()
+    rows = db.execute("SELECT h.name, h.qty, h.cost, s.price FROM holdings h JOIN stocks s ON s.name=h.name "
+                      "WHERE h.chat_id=? AND h.user_id=? AND h.qty>0", (chat, user.id)).fetchall()
+    if not rows:
+        return "📭 보유 주식이 없어요. '.주식'으로 시세를 보고 '.매수 감귤 5'처럼 사 보세요!", None
+    lines, tv, tc = [], 0, 0
+    for n, q, c, p in rows:
+        v = q * p
+        tv, tc = tv + v, tc + c
+        lines.append(f"• {n} {q:,}주 · 평가 <b>{fmt(v)}</b> {_pct(v, c)}")
+    return (f"💼 <b>{mention(user)} 님 주식</b>\n" + "\n".join(lines) +
+            f"\n\n총 평가 <b>{fmt(tv)}</b> ({_pct(tv, tc)})"), shop.stock_kb(chat, user)
+
+
+async def do_portfolio(msg, user) -> None:
+    text, kb = portfolio_view(msg.chat_id, user)
+    await say(msg, text, **({"reply_markup": kb} if kb else {}))
+
+
+async def do_help(msg, user) -> None:
+    await say(msg, GAME_HELP)
+
+
+async def do_road(msg, user):
+    """바카라 그림장 (본매·빅로드·통계)."""
+    import asyncio
+    import fx_bac
+    row = db.execute("SELECT v FROM kv WHERE k=?", (f"bacroad:{msg.chat_id}",)).fetchone()
+    hist = list(row[0]) if row else []
+    png = await asyncio.to_thread(fx_bac.road_board, hist)
+    cap = (f"🃏 <b>바카라 그림장</b> · 최근 {len(hist)}판\n"
+           f"🔵 플 {hist.count('P')} · 🔴 뱅 {hist.count('B')} · 🟢 타이 {hist.count('T')}") if hist else \
+        "🃏 아직 바카라 기록이 없어요. <b>.플 1만</b> 으로 시작해 보세요!"
+    await msg.reply_photo(png, caption=prem_fn(cap) if prem_fn else cap, parse_mode="HTML")
+
+
+SIMPLE = {"그림장": do_road, "출목표": do_road, "본매": do_road, "빅로드": do_road, "바카라그림": do_road,
+          "지갑": do_wallet, "포인트": do_wallet, "잔고": do_wallet, "돈받기": do_claim,
+          "부자랭킹": do_rich, "포인트랭킹": do_rich, "로또": do_lotto, "게임": do_help, "명령어": do_help, "명령": do_help, "도움말": do_help,
+          "낚시": do_fish, "주식": do_market, "시세": do_market, "주식시세": do_market,
+          "내주식": do_portfolio, "포트폴리오": do_portfolio}
+
+
+async def handle(msg, user, text=None) -> bool:
+    """게임 명령이면 처리하고 True. text 는 앞의 . / 를 뗀 명령."""
+    text = (text if text is not None else (msg.text or "")).strip()
+    if not text or len(text) > 30:
+        return False
+    if text in SIMPLE:
+        await SIMPLE[text](msg, user)
+        return True
+    t = text.split()
+    if t[0] in ("매수", "매도") and len(t) in (2, 3):
+        qty = t[2] if len(t) > 2 else None
+        if qty is None or qty in ("올인", "전부", "다", "풀매수", "전량") or qty.replace(",", "").rstrip("주").isdigit():
+            await do_trade(msg, user, t[0], t[1], qty)
+            return True
+    amt = r"((?:[\d,]|경|조|억|만|천|백)+[Pp원]?|올인|전부)"
+    word = "(?:선물|송금|이체|보내기)"
+    one = "".join(t)  # '송금 1경' · '1경 송금' · '송금 1경 5000조' · '1경송금' 모두 됨 (답장한 사람에게 포인트 보내기)
+    m = re.fullmatch(f"{word}{amt}?", one) or re.fullmatch(f"{amt}{word}", one)
+    if m:
+        await do_gift(msg, user, m[1])
+        return True
+    if t[0] in ("선물", "송금", "이체", "보내기") and len(t) <= 2:
+        await say(msg, "🎁 금액을 이해하지 못했어요. 받을 사람 글에 <b>답장</b>으로 이렇게 써 주세요.\n"
+                       "<b>.송금 1경</b> · <b>.송금 5000조</b> · <b>.송금 1경 5000조</b> · <b>.송금 전부</b>")
+        return True
+    import duel
+    m = duel.parse(text)  # 멤버끼리 1:1 대결
+    if m:
+        await duel.start(msg, user, *m)
+        return True
+    unit = r"(?:[\d,]|천|백)*(?:경|조|억|만)(?:[\d,]|경|조|억|만|천|백)*"  # 단위가 붙은 금액
+    if len(t) > 1 and re.fullmatch(unit, t[0]) and not re.fullmatch(unit, t[1]):  # '1경 플' → '플 1경'
+        t = t[1:] + t[:1]
+    while len(t) > 2 and re.fullmatch(unit, t[-2]) and re.fullmatch(r"(?:[\d,]|경|조|억|만|천|백)+", t[-1]):  # '플 1경 5000조' → '플 1경5000조'
+        t = t[:-2] + [t[-2] + t[-1]]
+    text = " ".join(t)
+    m = re.match(r"^(블랙잭|블잭|bj)\s*(\S*)$", text, re.I)
+    if m:
+        import bj
+        await bj.start(msg, user, m.group(2) or None)
+        return True
+    import shop
+    if await shop.handle(msg, user, t):  # 부동산 · 자동차 · 명품관
+        return True
+    if t[0] in ("올인", "올") and len(t) <= 3:  # .올인 = 마지막 게임 같은 선택으로 전 재산 / .올인 플 = 플에 전 재산
+        if len(t) > 1:
+            parsed = parse(" ".join(t[1:]) + " 올인")
+        else:
+            last = _last_game.get((msg.chat_id, user.id))
+            parsed = (last[0], last[1], "올인", last[2]) if last else None
+        if not parsed:
+            await say(msg, "💥 <b>.올인</b> 은 마지막에 한 게임을 같은 선택으로 전 재산 걸어요.\n"
+                           "먼저 게임을 한 번 하거나, <b>.올인 플</b> · <b>.올인 번개</b> · <b>.올인 홀</b> 처럼 써 주세요.")
+            return True
+        await play(msg, user, parsed)
+        return True
+    parsed = parse(text)
+    if not parsed and t[0] == "사다리":
+        await say(msg, "🪜 사다리는 이렇게 걸어요\n<b>.사다리 좌 1만</b> · 우 · 3줄 · 4줄 · 홀 · 짝 (x1.95)\n"
+                       "<b>.사다리 좌3 1만</b> · 좌4 · 우3 · 우4 (x3.8)\n<i>좌3=짝, 좌4=홀, 우3=홀, 우4=짝 이라 우4홀 같은 조합은 없어요</i>")
+        return True
+    if parsed:
+        if parse_amount(parsed[2], 0) is None:
+            await say(msg, "🤔 금액을 이해하지 못했어요. 예) <b>.슬롯 1000</b> · <b>.플 5만</b> · <b>.뱅 1경</b> · <b>.홀 올인</b>")
+            return True
+        _last_game[(msg.chat_id, user.id)] = (parsed[0], parsed[1], parsed[3])
+        await play(msg, user, parsed)
+        return True
+    return False
