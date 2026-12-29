@@ -126,7 +126,7 @@ def main():
     if bot.poll() is None:
         bot.terminate()
         try:
-            bot.wait(25)
+            bot.wait(4 if stop else 25)  # 취소되면 10초 안에 저장까지 끝내야 함
         except subprocess.TimeoutExpired:
             bot.kill()
             bot.wait()
