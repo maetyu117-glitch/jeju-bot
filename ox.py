@@ -16,7 +16,8 @@ import games as G
 log = logging.getLogger("jejubot")
 OWNER = GROUP = 0
 PRIZE = 100 * 10**12
-ASK, GAP, IDLE = 20, 7, 3 * 3600   # 고르는 시간, 다음 문제까지, 문제가 없으면 저절로 끝나는 시간 (초)
+ASK, GAP, IDLE = 180, 7, 3 * 3600   # 고르는 시간, 다음 문제까지, 문제가 없으면 저절로 끝나는 시간 (초)
+TIME = f"{ASK // 60}분" if ASK % 60 == 0 else f"{ASK}초"
 # 방장이 1:1 에서 '랜덤' 이라고 보내면 나가는 문제
 # 어려운 정도 | 정답 | 문제 | 풀이
 BANK = [(int(a), b == "O", q, w) for a, b, q, w in (ln.split("|") for ln in """
@@ -267,7 +268,7 @@ async def _ask(bot, chat, d) -> None:
     who = f"🙋 생존자 <b>{len(d['alive'])}명</b>만 누를 수 있어요" if d["started"] else "🙋 <b>누구나 버튼만 누르면 참가!</b> (무료)"
     m = await _photo(bot, chat, (f"OX 퀴즈  {d['no']}번 문제", q[0]),
                      f"⭕❌ <b>서바이벌 OX 퀴즈</b> · {d['no']}번\n\n<b>{html.escape(q[0])}</b>\n\n{who}\n🎁 최후의 1인에게 <b>{_gift(d)}</b>\n"
-                     f"⏰ <b>{ASK}초</b> · 틀리거나 안 누르면 탈락!", reply_markup=_kb(d))
+                     f"⏰ <b>{TIME}</b> · 틀리거나 안 누르면 탈락!", reply_markup=_kb(d))
     now = _get(chat)   # 글이 올라간 때부터 시간을 잼
     if now and now["id"] == d["id"] and now["no"] == d["no"] and now["phase"] == "ask":
         now.update(at=time.time(), mid=m.message_id)
@@ -511,6 +512,6 @@ async def handle(msg, user, cmd, bot) -> bool:
         await G.say(msg, "📩 봇과의 1:1 대화를 먼저 열어 주세요. 봇 프로필에서 '시작'을 누르시면 돼요.")
         return True
     log.info("ox open prize=%s", d["gift"] or d["prize"])
-    await bot.send_message(GROUP, G.prem_fn(f"⭕❌ <b>서바이벌 OX 퀴즈가 곧 시작돼요!</b>\n\n🎁 최후의 1인에게 <b>{_gift(d)}</b>\n🙋 첫 문제가 나오면 <b>버튼만 누르면 참가</b> (무료)\n💀 틀리거나 {ASK}초 안에 안 누르면 탈락\n"
+    await bot.send_message(GROUP, G.prem_fn(f"⭕❌ <b>서바이벌 OX 퀴즈가 곧 시작돼요!</b>\n\n🎁 최후의 1인에게 <b>{_gift(d)}</b>\n🙋 첫 문제가 나오면 <b>버튼만 누르면 참가</b> (무료)\n💀 틀리거나 {TIME} 안에 안 누르면 탈락\n"
                                             "👑 <b>마지막 한 명이 남을 때까지!</b>"), parse_mode="HTML")
     return True
