@@ -203,7 +203,7 @@ def busy():
     """진행 중인 판이 있으면 True."""
     try:
         c = sqlite3.connect(DB, timeout=5)
-        r = c.execute("SELECT 1 FROM kv WHERE k LIKE 'bj:%' OR k LIKE 'reveal:%'").fetchone()
+        r = c.execute("SELECT 1 FROM kv WHERE k LIKE 'bj:%' OR k LIKE 'reveal:%' OR k LIKE 'fight:%'").fetchone()
         c.close()
         return bool(r)
     except sqlite3.Error:

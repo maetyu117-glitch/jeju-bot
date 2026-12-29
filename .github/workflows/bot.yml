@@ -48,7 +48,7 @@ jobs:
           mkdir -p ~/.local/bin
           ln -sf "$(python -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')" ~/.local/bin/ffmpeg
           ~/.local/bin/ffmpeg -hide_banner -encoders 2>/dev/null | grep -c libx264
-      - run: swiftc -O fx3d/podium.swift -o fx3d/podium
+      - run: swiftc -O fx3d/podium.swift -o fx3d/podium && swiftc -O fx3d/fight.swift -o fx3d/fight
       - name: 봇 실행
         env:
           DOTENV: ${{ secrets.DOTENV }}

@@ -16,6 +16,7 @@ import give
 import talk
 import quiz
 import volcano
+import fight
 import hashlib
 import json
 import socket
@@ -783,7 +784,7 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     text = (msg.text or "").strip()
     if len(text) > 1 and text[0] in "./":  # 명령은 앞에 . 이나 / 를 붙여야 작동 (일반 채팅과 구분)
         cmd = text[1:].strip()
-        if await boss.handle(msg, user, cmd, context.bot) or await give.handle(msg, user, cmd, context.bot) or await leave.handle(msg, user, cmd, context.bot) or await event.handle(msg, user, cmd, context.bot) or await volcano.handle(msg, user, cmd) or await news9.handle(msg, user, cmd) or await talk.handle(msg, user, cmd) or await quiz.handle(msg, user, cmd, context.bot):
+        if await boss.handle(msg, user, cmd, context.bot) or await give.handle(msg, user, cmd, context.bot) or await leave.handle(msg, user, cmd, context.bot) or await event.handle(msg, user, cmd, context.bot) or await volcano.handle(msg, user, cmd) or await fight.handle(msg, user, cmd, context.bot) or await news9.handle(msg, user, cmd) or await talk.handle(msg, user, cmd) or await quiz.handle(msg, user, cmd, context.bot):
             return
         if cmd in KEYWORDS:
             await KEYWORDS[cmd](msg, user)
@@ -872,6 +873,7 @@ async def on_channel_post(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 # ---------------------------------------------------------------- 시작
 async def post_init(app: Application) -> None:
     games.setup(db, say, mention, prem)
+    fight.resume(app.bot)  # 열려 있던 격투 경기 이어서
     await games.resume_reveals(app.bot)  # 재시작 전에 못 바꾼 게임 결과 설명글 마저 바꾸기
     await app.bot.set_my_commands([
         BotCommand("attend", "출석 체크"), BotCommand("fortune", "오늘의 운세"),
@@ -953,6 +955,7 @@ def main() -> None:
         app.job_queue.run_repeating(quiz.tick, interval=3, first=5, data=GROUP_ID)
     games.setup(db, say, mention, prem)
     volcano.setup(shop.OWNER_ID)
+    fight.setup(shop.OWNER_ID)
     news9.setup(shop.OWNER_ID)
     talk.setup(shop.OWNER_ID, GROUP_ID)
     give.setup(shop.OWNER_ID, GROUP_ID)

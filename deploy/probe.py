@@ -19,6 +19,10 @@ rows = [["가나다", "123회"], ["라마바", "98회"], ["사아자", "77회"]]
 print("ffmpeg", fx.FFMPEG, "· 글꼴", os.path.exists(fx.KO), os.path.exists(fx.SERIF), os.path.exists(fx.SANS))
 run("podium3d", lambda: fx_misc._podium3d("오늘의 채팅왕", rows))
 run("podium2d", lambda: fx_misc._podium2d("오늘의 채팅왕", rows))
+import fx_fight
+run("fight_poster", lambda: fx_fight.poster("돌하르방", "우도 땅콩"), "jpg")
+for k, (w, e) in enumerate(((0, "KO"), (1, "SUB"), (0, "DEC"))):
+    run(f"fight_{e}", lambda: fx_fight.video("한라산 불주먹", "성산포 회오리", w, e, k))
 run("power", lambda: fx_power.video("시험이", "상대방"))
 run("money", lambda: fx_misc.money("시험", 100000000, "제주유흥도감"))
 print("Yuna", [l for l in subprocess.run(["say", "-v", "?"], capture_output=True, text=True).stdout.splitlines() if "ko_KR" in l])
