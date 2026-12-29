@@ -4,6 +4,7 @@ import io
 import json
 import math
 import os
+import platform
 import random
 import subprocess
 import tempfile
@@ -32,6 +33,7 @@ MEN = {
 MOVES = {"spin720": "720도 돌려차기!!", "spin": "회오리 뒤차기!!", "super": "슈퍼 점프 펀치!!", "knee": "번개 플라잉 니킥!!", "rise": "승천 어퍼컷!!", "high": "초승달 하이킥!!"}
 SOUND = {"jab": "팍!", "cross": "퍽!", "hook": "빡!", "upper": "뻐억!", "high": "빠악!", "body": "퍼억!", "low": "탁!", "rush": "두두두두두!!"}
 WAY = {"KO": "KO", "SUB": "서브미션", "DEC": "판정"}
+SLOW = platform.machine() == "x86_64"   # 인텔 맥은 느려서 조금 가볍게 그림
 T = 6.3        # 승부가 나는 순간 (장면 속 시간)
 
 
@@ -312,7 +314,7 @@ def _frames(raw, pos, tl, hits, hp, a, b, win, end, fin):
 
 def poster(a, b) -> bytes:
     """베팅 글에 붙는 VS 그림"""
-    ask = dict(men=[{**MEN[a][2], "color": [.90, .06, .07]}, {**MEN[b][2], "color": [.05, .20, .88]}], hits=[], end="DEC", win=0, at=T, times=[.47], w=W, h=H, ss=2)
+    ask = dict(men=[{**MEN[a][2], "color": [.90, .06, .07]}, {**MEN[b][2], "color": [.05, .20, .88]}], hits=[], end="DEC", win=0, at=T, times=[.47], w=W, h=H, ss=1 if SLOW else 2)
     with tempfile.TemporaryFile() as f:
         f.write(json.dumps(ask).encode())
         f.seek(0)
@@ -333,7 +335,7 @@ def video(a, b, win, end, seed) -> bytes:
     cover = 14   # 첫 장면 = 표지 (VS). 결과는 안 보이게
     order = [cover] + list(range(1, len(tl)))
     ask = json.dumps(dict(men=[{**MEN[a][2], "color": [.90, .06, .07]}, {**MEN[b][2], "color": [.05, .20, .88]}], hits=hits, end=end, win=win, at=T,
-                          times=[tl[j][0] for j in order], w=W, h=H, ss=1.5))
+                          times=[tl[j][0] for j in order], w=W, h=H, ss=1 if SLOW else 1.5))
     with tempfile.TemporaryDirectory() as td:
         out, src = os.path.join(td, "p.mp4"), os.path.join(td, "in.json")
         with open(src, "w") as f:
@@ -341,7 +343,7 @@ def video(a, b, win, end, seed) -> bytes:
         with open(src) as f:
             p = subprocess.Popen([os.path.join(HERE, "fx3d", "fight")], stdin=f, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         q = subprocess.Popen([fx.FFMPEG, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-an",
-                              "-vf", "tpad=stop_mode=clone:stop_duration=20", "-c:v", "libx264", "-preset", "fast", "-crf", "27", "-pix_fmt", "yuv420p", "-movflags", "+faststart", out],
+                              "-vf", "tpad=stop_mode=clone:stop_duration=20", "-c:v", "libx264", "-preset", "veryfast" if SLOW else "fast", "-crf", "27", "-pix_fmt", "yuv420p", "-movflags", "+faststart", out],
                              stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
         where, got = [], threading.Condition()
 

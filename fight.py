@@ -95,7 +95,7 @@ def post(f) -> str:
     elif f["state"] == "void":
         t += "🚫 <b>취소된 경기</b> · 건 포인트는 모두 돌려드렸어요\n"
     else:
-        t += "🔒 <b>베팅 마감!</b>\n"
+        t += "🔒 <b>베팅 마감!</b> 선수 입장 중… 곧 영상이 올라와요 🎬\n"
     if bets:
         s = {k: sum(b[3] for b in bets if b[2].startswith(k)) for k in "AB"}
         t += f"\n🔴 {short(s['A'])}  🆚  🔵 {short(s['B'])} · {len({b[0] for b in bets})}명 참여\n"
