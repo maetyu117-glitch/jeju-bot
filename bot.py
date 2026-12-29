@@ -467,7 +467,7 @@ async def on_private(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         return
     if msg is None or not GROUP_ID or not await is_admin(context, GROUP_ID, user.id):
         return
-    ents = [e for e in (msg.entities or []) + (msg.caption_entities or []) if e.type == "custom_emoji"]
+    ents = [e for e in [*(msg.entities or []), *(msg.caption_entities or [])] if e.type == "custom_emoji"]
     if not ents:
         await msg.reply_text("프리미엄 이모지를 보내 주시면 봇 글에 쓰도록 등록해 드려요.\n"
                              "예) 🌴🍊🌊 처럼 원하는 프리미엄 이모지를 보내기\n"

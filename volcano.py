@@ -12,7 +12,8 @@ import games as G
 
 log = logging.getLogger("jejubot")
 OWNER = 0
-PRIZE, GOAL = 10**16, 100  # 상금 1경 · 가득 차는 채팅 수 (.한라산 상금 / .한라산 목표 로 바꿈)
+PRIZE, GOAL = 2 * 10**14, 2000  # 상금 200조 · 가득 차는 채팅 수 (.한라산 상금 / .한라산 목표 로 바꿈)
+GAP_H = 12                 # 저절로 터지는 최소 간격(시간). 그 전에 가득 차면 기다렸다가 터짐 (.한라산 텀)
 ONE_MAX = .30              # 한 사람이 채울 수 있는 최대 몫 → 적어도 4명이 떠들어야 참
 COOL = 15                  # 같은 사람 글은 이 초에 한 번만 셈
 SHARE = (30, 20, 13, 10, 8, 6, 5, 4, 2, 2)  # 줍는 순서대로 상금의 %
@@ -28,16 +29,36 @@ def setup(owner) -> None:
     CREATE TABLE IF NOT EXISTS volcano(id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER, prize INTEGER, ts REAL);
     CREATE TABLE IF NOT EXISTS volcano_pick(vid INTEGER, user_id INTEGER, name TEXT, amt INTEGER, PRIMARY KEY(vid, user_id));
     """)
+    # 2026-12-29 방장 요청: 채팅 2000번 · 12시간 간격 · 상금 200조 (한 번만)
+    if not G.db.execute("SELECT 1 FROM kv WHERE k='volcano_set:1229'").fetchone():
+        for k, v in G.db.execute("SELECT k, v FROM kv WHERE k LIKE 'volcano:%'").fetchall():
+            d = {**json.loads(v), "goal": GOAL, "gap": GAP_H}
+            if d.get("prize") == 2 * 10**16:
+                d["prize"] = PRIZE
+            G.db.execute("UPDATE kv SET v=? WHERE k=?", (json.dumps(d), k))
+        G.db.execute("INSERT INTO kv(k, v) VALUES('volcano_set:1229', '1')")
+        G.db.commit()
 
 
 def _get(chat):
     r = G.db.execute("SELECT v FROM kv WHERE k=?", (f"volcano:{chat}",)).fetchone()
-    return {"heat": {}, "said": 0, "prize": PRIZE, "goal": GOAL, **(json.loads(r[0]) if r else {})}
+    return {"heat": {}, "said": 0, "prize": PRIZE, "goal": GOAL, "gap": GAP_H, **(json.loads(r[0]) if r else {})}
 
 
 def _put(chat, d):
     G.db.execute("INSERT OR REPLACE INTO kv(k, v) VALUES(?, ?)", (f"volcano:{chat}", json.dumps(d)))
     G.db.commit()
+
+
+def _wait(chat, d):
+    """저절로 터질 수 있을 때까지 남은 초 (0이면 지금 가능)."""
+    last = G.db.execute("SELECT MAX(ts) FROM volcano WHERE chat_id=?", (chat,)).fetchone()[0] or 0
+    return max(0, last + d["gap"] * 3600 - time.time())
+
+
+def _left(sec):
+    m = int(sec // 60) + 1
+    return f"{m // 60}시간 {m % 60}분" if m >= 60 else f"{m}분"
 
 
 def _pct(d):
@@ -66,19 +87,21 @@ async def on_chat(msg, user) -> None:
     _seen[key] = (now, text)
     d = _get(msg.chat_id)
     u = str(user.id)
-    if d["heat"].get(u, 0) >= max(1, int(d["goal"] * ONE_MAX)):
+    full = d["heat"].get(u, 0) >= max(1, int(d["goal"] * ONE_MAX))
+    if full and _pct(d) < 100:
         return
-    d["heat"][u] = d["heat"].get(u, 0) + 1
-    p = _pct(d)
-    if p >= 100:
+    if not full:
+        d["heat"][u] = d["heat"].get(u, 0) + 1
+    p, wait = _pct(d), _wait(msg.chat_id, d)
+    if p >= 100 and not wait:
         n = len(d["heat"])
         d["heat"], d["said"] = {}, 0
         _put(msg.chat_id, d)  # 먼저 비워서 두 번 터지지 않게
         await erupt(msg.get_bot(), msg.chat_id, d["prize"], n)
         return
     step = 80 if p >= 80 else 50 if p >= 50 else 0
-    say = step > d["said"]
-    d["said"] = max(step, d["said"])
+    say = step > d["said"] and not (step == 80 and wait)  # 아직 못 터지는데 '곧 터진다'고 하지 않음
+    d["said"] = step if say else d["said"]
     _put(msg.chat_id, d)
     if say:
         await msg.get_bot().send_message(msg.chat_id, G.prem_fn(
@@ -188,16 +211,20 @@ async def handle(msg, user, cmd) -> bool:
             d["prize"] = n
         elif t[1] == "목표" and val.isdigit() and 10 <= int(val) <= 5000:
             d["goal"] = int(val)
+        elif t[1] in ("텀", "간격") and val.removesuffix("시간").isdigit() and int(val.removesuffix("시간")) <= 168:
+            d["gap"] = int(val.removesuffix("시간"))
         elif t[1] in ("분화", "터트려", "터뜨려") and not val:
             d["heat"], d["said"] = {}, 0
             _put(msg.chat_id, d)
             await erupt(msg.get_bot(), msg.chat_id, d["prize"])
             return True
         else:
-            await G.say(msg, "🌋 이렇게 써 주세요\n<b>.한라산 상금 2경</b> (100경까지) · <b>.한라산 목표 200</b> (채팅 수 10~5000) · <b>.한라산 분화</b> (바로 터뜨리기)")
+            await G.say(msg, "🌋 이렇게 써 주세요\n<b>.한라산 상금 2경</b> (100경까지) · <b>.한라산 목표 200</b> (채팅 수 10~5000) · <b>.한라산 텀 12</b> (저절로 터지는 최소 간격, 시간) · <b>.한라산 분화</b> (바로 터뜨리기)")
             return True
         _put(msg.chat_id, d)
-    p = _pct(d)
-    await G.say(msg, f"🌋 <b>한라산 용암</b>\n{_bar(min(p, 99))}\n💰 상금 <b>{_short(d['prize'])}</b> · 지금 <b>{len(d['heat'])}명</b>이 채우는 중\n\n"
-                     f"<i>채팅 {d['goal']}번이면 터져요. 한 사람은 {int(ONE_MAX * 100)}%까지만 채울 수 있어서 여럿이 떠들어야 해요. (명령어·같은 말 반복은 안 셈)</i>")
+    p, wait = _pct(d), _wait(msg.chat_id, d)
+    gap = f" ({d['gap']}시간에 한 번까지)" if d["gap"] else ""
+    await G.say(msg, f"🌋 <b>한라산 용암</b>\n{_bar(min(p, 99))}\n💰 상금 <b>{_short(d['prize'])}</b> · 지금 <b>{len(d['heat'])}명</b>이 채우는 중\n"
+                     + (f"⏳ 빨라도 <b>{_left(wait)}</b> 뒤에 터져요\n\n" if wait else "\n") +
+                     f"<i>채팅 {d['goal']:,}번이면 터져요{gap}. 한 사람은 {int(ONE_MAX * 100)}%까지만 채울 수 있어서 여럿이 떠들어야 해요. (명령어·같은 말 반복은 안 셈)</i>")
     return True
