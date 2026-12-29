@@ -84,6 +84,9 @@ FREE_SPINS = 15
 FREE_ORB_CHANCE = 0.018  # 프리스핀 중 번개 구슬이 더 자주 나옴
 
 
+FREE_SCALE = 0.3415       # 프리스핀 당첨금 비율: 환수율 50% (1.0 이면 약 146%, simulate_free 로 확인)
+
+
 def _cell_free(rng):
     _id[0] += 1
     if rng.random() < FREE_ORB_CHANCE:
@@ -94,10 +97,10 @@ def _cell_free(rng):
 def free_spins(rng=None, n=FREE_SPINS):
     """프리스핀: 당첨된 판의 번개 배수가 계속 쌓이고, 그 뒤 당첨마다 쌓인 배수를 곱함.
     반환: dict(spins=[{res, mult_before, mult_after, win}], total, total_mult)"""
-    global _cell
+    global _cell, PAY_SCALE
     rng = rng or random.Random()
-    normal = _cell
-    _cell = _cell_free
+    normal, scale = _cell, PAY_SCALE
+    _cell, PAY_SCALE = _cell_free, PAY_SCALE * FREE_SCALE
     try:
         acc_mult, total, spins = 0, 0.0, []
         for _ in range(n):
@@ -109,7 +112,7 @@ def free_spins(rng=None, n=FREE_SPINS):
             total += win
             spins.append({"res": r, "mult_before": before, "mult_after": acc_mult, "win": win})
     finally:
-        _cell = normal
+        _cell, PAY_SCALE = normal, scale
     total = min(total, MAX_MULT)
     return {"spins": spins, "total": total, "total_mult": acc_mult}
 
