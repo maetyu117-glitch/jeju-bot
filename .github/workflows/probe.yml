@@ -1,10 +1,14 @@
 name: probe
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      os:
+        default: macos-15-intel
 permissions:
   contents: read
 jobs:
   probe:
-    runs-on: macos-15
+    runs-on: ${{ inputs.os }}
     timeout-minutes: 12
     env:
       BOT_TOKEN: "1:probe"
@@ -15,7 +19,12 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install -q -r requirements.txt
-      - run: which ffmpeg || HOMEBREW_NO_AUTO_UPDATE=1 brew install -q ffmpeg
+      - name: 영상 도구 (완성된 ffmpeg)
+        run: |
+          pip install -q imageio-ffmpeg==0.6.0
+          mkdir -p ~/.local/bin
+          ln -sf "$(python -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')" ~/.local/bin/ffmpeg
+          ~/.local/bin/ffmpeg -hide_banner -encoders 2>/dev/null | grep -c libx264
       - run: swiftc -O fx3d/podium.swift -o fx3d/podium
       - run: python deploy/probe.py
       - run: time python tests/cmds.py "바카라 플 1억" "슬롯 1억" "명령어" "쇼핑"

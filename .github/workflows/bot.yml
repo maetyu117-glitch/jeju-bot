@@ -42,7 +42,12 @@ jobs:
           python-version: "3.11"
           cache: pip
       - run: pip install -q -r requirements.txt
-      - run: which ffmpeg || HOMEBREW_NO_AUTO_UPDATE=1 brew install -q ffmpeg
+      - name: 영상 도구 (완성된 ffmpeg)
+        run: |
+          pip install -q imageio-ffmpeg==0.6.0
+          mkdir -p ~/.local/bin
+          ln -sf "$(python -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')" ~/.local/bin/ffmpeg
+          ~/.local/bin/ffmpeg -hide_banner -encoders 2>/dev/null | grep -c libx264
       - run: swiftc -O fx3d/podium.swift -o fx3d/podium
       - name: 봇 실행
         env:
