@@ -1,11 +1,14 @@
-"""입장 선물: 방에 처음 들어온 사람 지갑에 포인트를 넣어 줌 (한 사람에 한 번)."""
+"""입장 선물: 방에 처음 들어온 사람 지갑에 포인트를 넣어 줌 (한 사람에 한 번).
+방장 전용 .충전 200경: 내 지갑에 넣기 (결과는 1:1 로만). 남의 글에 답장으로 치면 그 사람에게 선물."""
 import datetime as dt
+import html
 import logging
 
 import games as G
 
 log = logging.getLogger("jejubot")
 JOIN_GIFT = 20_000_000
+OWNER = 0
 
 
 def join(chat, user) -> int:
@@ -16,6 +19,52 @@ def join(chat, user) -> int:
         log.info("join gift %s %d", user.id, JOIN_GIFT)
         return JOIN_GIFT
     return 0
+
+
+async def handle(msg, user, cmd, bot) -> bool:
+    t = cmd.split()
+    if not t or not t[0].startswith("충전") or user.id != OWNER or not OWNER:  # 다른 사람이 치면 아무 반응 없음
+        return False
+    raw = "".join(t)[2:]
+    n = G.parse_amount(raw, 0) if raw else None
+    if not n or n <= 0:
+        return await _private(msg, bot, "💰 이렇게 써 주세요\n<b>.충전 200경</b>  내 지갑에 넣기\n남의 글에 답장으로 <b>.충전 1억</b>  그분 지갑에 넣기")
+    r = msg.reply_to_message
+    to = r.from_user if r else None
+    if r and (to is None or to.is_bot or r.sender_chat is not None):
+        return await _private(msg, bot, "🤔 봇이나 채널 글에는 충전할 수 없어요. 받을 분이 쓴 글에 답장해 주세요.")
+    to = to or user
+    before = G.balance(msg.chat_id, to)
+    now = G.change(msg.chat_id, to.id, n)
+    log.info("owner charge %s %d", to.id, now - before)
+    full = f"\n<i>지갑 한도 {G.fmt(G.WALLET_MAX)}까지만 들어갔어요.</i>" if now - before < n else ""
+    if to.id != OWNER:
+        await G.say(msg, f"🎁 방장님이 {G.mention(to)} 님께 <b>{G.fmt(now - before)}</b>를 선물했어요!\n💰 지갑 <b>{G.fmt(now)}</b>{full}")
+        return True
+    return await _private(msg, bot, f"💰 <b>{G.fmt(now - before)}</b> 충전했어요\n지갑 <b>{G.fmt(now)}</b>{full}")
+
+
+async def _private(msg, bot, text) -> bool:
+    """방에 쓴 명령은 지우고 방장에게 1:1 로만 알림. 1:1 이 막혀 있으면 방에 답함."""
+    try:
+        await bot.send_message(OWNER, G.prem_fn(text), parse_mode="HTML")
+    except Exception as e:
+        log.warning("charge notice failed: %r", e)
+        await G.say(msg, text)
+        return True
+    if msg.chat_id != OWNER:
+        try:
+            await msg.delete()
+        except Exception:
+            pass
+    return True
+
+
+def setup(owner, chat) -> None:
+    global OWNER
+    OWNER = owner
+    if chat:
+        undo(owner, chat)
 
 
 def undo(owner, chat) -> None:

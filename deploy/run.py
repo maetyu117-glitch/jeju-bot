@@ -10,7 +10,7 @@ import base64, datetime as dt, glob, hashlib, json, os, shutil, signal, sqlite3,
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB, LOG = os.path.join(ROOT, "jeju.db"), os.path.expanduser("~/Library/Logs/jeju-bot.log")
 ENV = lambda k, d: int(os.environ.get(k) or d)
-NEXT, HARD = ENV("NEXT_SECONDS", 17100), ENV("HARD_SECONDS", 20700)  # 다음 실행 부르기 / 아무도 안 와도 끄기
+NEXT, HARD = ENV("NEXT_SECONDS", 14400), ENV("HARD_SECONDS", 20700)  # 다음 실행 부르기 / 아무도 안 와도 끄기
 GRACE, EVERY, LOOK, POLL = ENV("GRACE_SECONDS", 300), ENV("SAVE_SECONDS", 60), ENV("LOOK_SECONDS", 10), ENV("POLL_SECONDS", 2)
 WAIT, CLAIM = ENV("WAIT_SECONDS", 2400), ENV("CLAIM_SECONDS", 60)
 ME, REPO = ENV("GITHUB_RUN_ID", 1), os.environ.get("GITHUB_REPOSITORY", "")

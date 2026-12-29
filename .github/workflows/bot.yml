@@ -12,6 +12,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       go: ${{ steps.g.outputs.go }}
+      os: ${{ steps.g.outputs.os }}
     steps:
       - id: g
         env:
@@ -23,11 +24,14 @@ jobs:
             n=$(gh api "repos/$R/actions/workflows/bot.yml/runs?per_page=30" --jq "[.workflow_runs[]|select(.status != \"completed\" and .id != $GITHUB_RUN_ID)]|length")
             if [ "$n" -gt 0 ]; then go=no; fi
           fi
-          echo "go=$go" >> "$GITHUB_OUTPUT"; echo "go=$go"
+          set -- macos-15 macos-26 macos-15-intel   # 한 종류가 모자랄 때를 대비해 번갈아 부름
+          shift $((GITHUB_RUN_NUMBER % 3))
+          echo "go=$go os=$1"
+          { echo "go=$go"; echo "os=$1"; } >> "$GITHUB_OUTPUT"
   run:
     needs: gate
     if: needs.gate.outputs.go == 'yes'
-    runs-on: macos-15
+    runs-on: ${{ needs.gate.outputs.os }}
     timeout-minutes: 358
     env:
       TZ: Asia/Seoul
