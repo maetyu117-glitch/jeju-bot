@@ -21,11 +21,11 @@ jobs:
         run: |
           go=yes
           if [ "$GITHUB_EVENT_NAME" = schedule ]; then
-            n=$(gh api "repos/$R/actions/workflows/bot.yml/runs?per_page=30" --jq "[.workflow_runs[]|select(.status != \"completed\" and .id != $GITHUB_RUN_ID)]|length")
+            n=$(gh api "repos/$R/actions/workflows/bot.yml/runs?per_page=30" --jq "[.workflow_runs[]|select(.id != $GITHUB_RUN_ID and (.status == \"in_progress\" or (.status != \"completed\" and now - (.created_at|fromdate) < 1800)))]|length")
             if [ "$n" -gt 0 ]; then go=no; fi
           fi
-          set -- macos-15 macos-26 macos-15-intel   # 한 종류가 모자랄 때를 대비해 번갈아 부름
-          shift $((GITHUB_RUN_NUMBER % 3))
+          set -- macos-15 macos-26 macos-15 macos-15-intel   # 한 종류가 모자랄 때를 대비해 번갈아 부름 (인텔은 느려서 가끔만)
+          shift $((GITHUB_RUN_NUMBER % 4))
           echo "go=$go os=$1"
           { echo "go=$go"; echo "os=$1"; } >> "$GITHUB_OUTPUT"
   run:
@@ -55,4 +55,5 @@ jobs:
           DATA_REPO: ${{ secrets.DATA_REPO }}
           DATA_DEPLOY_KEY: ${{ secrets.DATA_DEPLOY_KEY }}
           GH_TOKEN: ${{ github.token }}
+          NEXT_SECONDS: ${{ contains(needs.gate.outputs.os, 'intel') && '60' || '' }}   # 느린 맥에 걸리면 곧바로 다음 컴퓨터를 찾음
         run: exec python -u deploy/run.py

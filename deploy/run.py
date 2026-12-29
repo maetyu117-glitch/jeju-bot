@@ -55,7 +55,7 @@ def alive(rid):
 
 def going():
     """이 봇의 끝나지 않은 다른 실행 번호들. 확인이 안 되면 None."""
-    ok, out = run("gh", "api", f"repos/{REPO}/actions/workflows/bot.yml/runs?per_page=30", "--jq", '.workflow_runs[]|select(.status != "completed")|.id', t=20)
+    ok, out = run("gh", "api", f"repos/{REPO}/actions/workflows/bot.yml/runs?per_page=30", "--jq", '.workflow_runs[]|select(.status == "in_progress" or (.status != "completed" and now - (.created_at|fromdate) < 1800))|.id', t=20)  # 30분 넘게 줄만 선 것은 고장 난 것으로 봄
     return [int(x) for x in out.split() if int(x) != ME] if ok else None
 
 
