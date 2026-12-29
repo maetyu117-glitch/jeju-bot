@@ -56,7 +56,7 @@ def save():
         a.backup(b)
         a.close(), b.close()
         with open(tmp, "rb") as f:
-            h = hashlib.md5(f.read()).hexdigest()
+            h = hashlib.md5(f.read()).hexdigest() + str(os.path.getsize(LOG) if os.path.exists(LOG) else 0)
         if h == last:
             return True
         shutil.copy(tmp, os.path.join(DATA, "jeju.db"))
@@ -73,6 +73,7 @@ def save():
         git("commit", "-q", "--amend", "-m", f"data {dt.datetime.now():%m-%d %H:%M}")
         if git("push", "-q", "--force", "origin", "HEAD"):
             last = h
+            say("저장")
             return True
         say("저장 실패, 1분 뒤 다시")
     except Exception as e:
