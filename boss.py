@@ -22,7 +22,7 @@ BOOK = ("👑 <b>방장 전용 명령어집</b>\n<i>소통방에서 치시면 �
         "<code>.정답</code>  지금 문제의 정답을 1:1로 몰래 보기\n"
         "<code>.퀴즈그만</code>  멈추기</blockquote>\n"
         "⭕ <b>서바이벌 OX 퀴즈</b>\n"
-        "<blockquote><code>.OX</code>  시작 (최후의 1인이 상품, 문제는 1:1로 보내기)\n"
+        "<blockquote><code>.OX</code>  참가 신청 받기 → 첫 문제를 1:1로 보내면 마감·시작 (다시 치면 명단을 아래로)\n"
         "<code>.OX상품 배민쿠폰 2만원</code>  상품 바꾸기 (1경처럼 포인트도 됨)\n"
         "<code>.OX마감</code>  지금 남은 사람끼리 나누고 끝내기\n"
         "<code>.OX그만</code>  상품 없이 멈추기</blockquote>\n"

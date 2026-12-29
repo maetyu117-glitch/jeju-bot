@@ -1,4 +1,4 @@
-"""서바이벌 OX 퀴즈: 방장이 .OX → 1:1 로 문제를 보내면 방에 올라감 → 버튼으로 O/X → 틀리면 탈락 → 마지막 한 명이 상품을 가짐. 상태는 DB 에 있어 재시작돼도 이어짐."""
+"""서바이벌 OX 퀴즈: 방장이 .OX → 참가 버튼으로 명단 받기 → 방장이 1:1 로 첫 문제를 보내면 참가 마감 → 명단에 있는 사람만 버튼으로 O/X → 틀리면 탈락 → 마지막 한 명이 상품을 가짐. 상태는 DB 에 있어 재시작돼도 이어짐."""
 import asyncio
 import html
 import io
@@ -16,7 +16,7 @@ import games as G
 log = logging.getLogger("jejubot")
 OWNER = GROUP = 0
 PRIZE = 100 * 10**12
-ASK, GAP, IDLE = 180, 7, 3 * 3600   # 고르는 시간, 다음 문제까지, 문제가 없으면 저절로 끝나는 시간 (초)
+ASK, GAP, IDLE = 180, 7, 24 * 3600   # 고르는 시간, 다음 문제까지, 문제가 없으면 저절로 끝나는 시간 (초)
 TIME = f"{ASK // 60}분" if ASK % 60 == 0 else f"{ASK}초"
 # 방장이 1:1 에서 '랜덤' 이라고 보내면 나가는 문제
 # 어려운 정도 | 정답 | 문제 | 풀이
@@ -274,12 +274,70 @@ async def _tell(bot, text, **kw) -> bool:
         return False
 
 
+def _roster(d):
+    """참가 신청 글"""
+    p = d["players"]
+    n = [f'{i}. <a href="tg://user?id={u}">{html.escape(" ".join(v.split())[:12]) or "이름 없음"}</a>' for i, (u, v) in enumerate(p.items(), 1)]
+    t = f"⭕❌ <b>서바이벌 OX 퀴즈</b>\n\n🎁 최후의 1인에게 <b>{_gift(d)}</b>\n💀 틀리거나 {TIME} 안에 안 고르면 탈락\n👑 <b>마지막 한 명이 남을 때까지!</b>\n\n"
+    t += "🔒 <b>참가 마감!</b> 명단에 있는 분만 풀 수 있어요\n" if d["started"] else "👇 버튼을 누르면 참가돼요 <i>(무료 · 첫 문제가 나오면 마감)</i>\n"
+    t += f"\n🙋 <b>참가자 {len(p)}명</b>\n" + ("\n".join(n[:80]) or "<i>아직 없어요. 첫 번째로 참가해 보세요!</i>") + (f"\n<i>… 외 {len(n) - 80}명</i>" if len(n) > 80 else "")
+    kb = None if d["started"] else InlineKeyboardMarkup([[InlineKeyboardButton(f"🙋 참가하기 ({len(p)}명)", callback_data=f"oxj:{d['id']}", api_kwargs={"style": "success"})]])
+    return t, kb
+
+
+async def _show_roster(bot, chat, d) -> None:
+    """참가 신청 글을 지금 명단으로 고침"""
+    if not d.get("rid"):
+        return
+    t, kb = _roster(d)
+    try:
+        await bot.edit_message_text(G.prem_fn(t), chat_id=chat, message_id=d["rid"], parse_mode="HTML", reply_markup=kb)
+    except Exception as e:
+        if "not modified" not in str(e):
+            log.warning("ox roster edit failed: %r", e)
+
+
+async def _post_roster(bot, chat, d) -> None:
+    """참가 신청 글을 맨 아래에 새로 올리고 예전 글은 지움"""
+    old = d.get("rid")
+    t, kb = _roster(d)
+    m = await bot.send_message(chat, G.prem_fn(t), parse_mode="HTML", reply_markup=kb)
+    now = _get(chat)
+    if now and now["id"] == d["id"]:
+        now["rid"] = m.message_id
+        _put(chat, now)
+    if old:
+        try:
+            await bot.delete_message(chat, old)
+        except Exception:
+            pass
+
+
+async def _join(q) -> None:
+    chat, u, d = q.message.chat_id, str(q.from_user.id), _get(q.message.chat_id)
+    if not d or str(d["id"]) != q.data[4:] or d["phase"] != "join":
+        await q.answer("참가 신청이 마감됐어요 ⏰")
+    elif int(u) == OWNER:
+        await q.answer("문제를 내는 방장은 참가할 수 없어요 🙅", show_alert=True)
+    elif u in d["players"]:
+        await q.answer("이미 참가하셨어요! 첫 문제를 기다려 주세요 🙌")
+    else:
+        d["players"][u] = q.from_user.full_name[:20]
+        _put(chat, d)
+        await q.answer(f"{len(d['players'])}번째로 참가했어요! 🎉")
+
+
 async def _ask(bot, chat, d) -> None:
+    first = not d["started"]
+    if first:   # 첫 문제: 참가 마감, 명단 확정
+        d.update(started=True, alive=dict(d["players"]), joined=len(d["players"]))
     d.update(no=d["no"] + 1, phase="ask", ans={}, shown=0, mid=0, cur=d["queue"].pop(0), at=time.time() + 25)
     _put(chat, d)
     q = d["cur"]
     log.info("ox ask %s alive=%s", d["no"], len(d["alive"]))
-    who = f"🙋 생존자 <b>{len(d['alive'])}명</b>만 누를 수 있어요" if d["started"] else "🙋 <b>누구나 버튼만 누르면 참가!</b> (무료)"
+    who = f"🙋 {'참가자' if first else '생존자'} <b>{len(d['alive'])}명</b>만 누를 수 있어요"
+    if first:
+        await _show_roster(bot, chat, d)
     m = await _photo(bot, chat, (f"OX 퀴즈  {d['no']}번 문제", q[0]),
                      f"⭕❌ <b>서바이벌 OX 퀴즈</b> · {d['no']}번\n\n<b>{html.escape(q[0])}</b>\n\n{who}\n🎁 최후의 1인에게 <b>{_gift(d)}</b>\n"
                      f"⏰ <b>{TIME}</b> · 틀리거나 안 누르면 탈락!", reply_markup=_kb(d))
@@ -290,11 +348,7 @@ async def _ask(bot, chat, d) -> None:
 
 
 def judge(d):
-    """이번 문제 채점 (기다림 없이). → (맞힌 사람, 탈락 수, 상황)  go 계속 / back 전원 부활 / win 한 명 남음 / few 참가자 모자람"""
-    if not d["started"]:
-        if len(d["ans"]) < 2:
-            return {}, 0, "few"
-        d.update(started=True, alive={u: n for u, (n, _) in d["ans"].items()}, joined=len(d["ans"]))
+    """이번 문제 채점 (기다림 없이). → (맞힌 사람, 탈락 수, 상황)  go 계속 / back 전원 부활 / win 한 명 남음"""
     was = d["alive"]
     ok = {u: n for u, n in was.items() if u in d["ans"] and d["ans"][u][1] == d["cur"][1]}
     if not ok:
@@ -337,9 +391,7 @@ async def _close(bot, chat, d) -> None:
         except Exception as e:
             log.warning("ox buttons off failed: %r", e)
     t = f"정답은 <b>{'⭕ 맞다' if q[1] else '❌ 아니다'}</b>\n" + (f"💡 {html.escape(q[2])}\n" if q[2] else "") + "\n"
-    if how == "few":
-        t += "🙋 참가자가 2명은 있어야 시작돼요. 다음 문제에서 다시 참가를 받을게요!"
-    elif how == "back":
+    if how == "back":
         t += f"😱 <b>전원 오답!</b> 남아 있던 <b>{len(d['alive'])}명 모두 부활</b>해요!\n{_names(d['alive'])}"
     elif how == "go":
         t += f"✅ 생존 <b>{len(ok)}명</b> · 💀 탈락 <b>{out}명</b>\n{_names(ok)}"
@@ -351,8 +403,7 @@ async def _close(bot, chat, d) -> None:
     if win:
         await _tell(bot, f"🏁 <b>OX 퀴즈 끝!</b>\n{win}")
     else:
-        left = f"생존 <b>{len(d['alive'])}명</b>" if d["started"] else "아직 참가자가 모자라요"
-        await _tell(bot, f"📊 {d['no']}번 끝 · {left}\n" + (f"📥 준비된 문제 {len(d['queue'])}개가 이어서 나가요." if d["queue"] else NEXT))
+        await _tell(bot, f"📊 {d['no']}번 끝 · 생존 <b>{len(d['alive'])}명</b>\n" + (f"📥 준비된 문제 {len(d['queue'])}개가 이어서 나가요." if d["queue"] else NEXT))
 
 
 async def tick(context) -> None:
@@ -362,9 +413,14 @@ async def tick(context) -> None:
     if not d:
         return
     t = time.time() - d["at"]
-    if d["phase"] == "wait":
+    if d["phase"] == "join" and not d["queue"] and len(d["players"]) != d["shown"]:   # 명단은 몇 초에 한 번만 고침
+        d["shown"] = len(d["players"])
+        _put(chat, d)
+        await _show_roster(bot, chat, d)
+        return
+    if d["phase"] in ("wait", "join"):
         if d["queue"]:
-            if t >= GAP:
+            if t >= GAP or d["phase"] == "join":
                 await _ask(bot, chat, d)
         elif t >= IDLE:
             _put(chat, None)
@@ -385,6 +441,9 @@ async def on_button(update, context) -> None:
     if q.data.startswith("oxa:"):
         await _on_draft(q)
         return
+    if q.data.startswith("oxj:"):
+        await _join(q)
+        return
     _, gid, no, a = q.data.split(":")
     chat, u = q.message.chat_id, str(q.from_user.id)
     d = _get(chat)
@@ -397,8 +456,8 @@ async def on_button(update, context) -> None:
     if int(u) == OWNER:
         await q.answer("문제를 낸 방장은 참가할 수 없어요 🙅", show_alert=True)
         return
-    if d["started"] and u not in d["alive"]:
-        await q.answer("탈락했거나 처음에 참가하지 않으셨어요 💀 다음 판에 도전해 주세요!", show_alert=True)
+    if u not in d["alive"]:
+        await q.answer("탈락했거나 참가 명단에 없으세요 💀 다음 판에 도전해 주세요!", show_alert=True)
         return
     again = u in d["ans"]
     d["ans"][u] = [q.from_user.full_name[:20], a == "1"]
@@ -419,13 +478,13 @@ def parse_q(line):
     return [m[1].strip(), m[2] in O_, m[3].strip()[:120] if m.lastindex > 2 else ""]
 
 
-HELP = ("✍️ <b>문제를 여기(1:1)로 보내 주세요</b>\n\n문제만 보내시면 정답을 버튼으로 물어봐요\n<b>한라산은 백두산보다 높다</b>\n\n정답까지 한 번에 보내셔도 돼요\n<b>한라산은 백두산보다 높다 X</b>\n"
+HELP = ("1️⃣ 방에서 멤버들이 <b>참가하기</b> 버튼을 눌러요\n2️⃣ 다 모이면 <b>첫 문제를 여기(1:1)로</b> 보내 주세요. 그때 참가가 마감돼요!\n\n✍️ <b>문제 보내는 법</b>\n문제만 보내시면 정답을 버튼으로 물어봐요\n<b>한라산은 백두산보다 높다</b>\n\n정답까지 한 번에 보내셔도 돼요\n<b>한라산은 백두산보다 높다 X</b>\n"
         "<b>한라산은 백두산보다 높다, X, 백두산이 더 높아요</b>\n\n여러 줄로 보내면 차례대로 나가요\n<b>랜덤</b> 이라고 보내면 봇이 하나 내요\n\n"
         "<b>.OX마감</b>  지금 남은 사람끼리 상품 나누고 끝내기\n<b>.OX그만</b>  상품 없이 멈추기")
 
 
 async def _queued(bot, d, n) -> None:
-    now = d["phase"] == "wait" and len(d["queue"]) == n
+    now = d["phase"] != "ask" and len(d["queue"]) == n
     await _tell(bot, f"✅ 문제 {n}개 받았어요. " + ("곧 방에 올라가요!" if now else f"차례대로 나가요. (기다리는 문제 {len(d['queue'])}개)"))
 
 
@@ -436,6 +495,9 @@ async def on_private(msg, user, bot) -> bool:
     d = _get(GROUP)
     if not d:
         return False
+    if d["phase"] == "join" and len(d["players"]) < 2:
+        await _tell(bot, f"🙋 아직 참가자가 <b>{len(d['players'])}명</b>이에요. 2명 이상 모이면 첫 문제를 보내 주세요.\n<i>방에서 <b>.OX</b> 를 치면 참가 신청 글을 맨 아래로 다시 올려요.</i>")
+        return True
     if text in ("랜덤", "봇", "자동"):
         d["queue"].append(pick())
         _put(GROUP, d)
@@ -451,7 +513,7 @@ async def on_private(msg, user, bot) -> bool:
     if qs[0][1] is None:   # 정답을 버튼으로 물어봄
         d["draft"] = qs[0][0]
         _put(GROUP, d)
-        await _tell(bot, f"❓ <b>{html.escape(qs[0][0])}</b>\n\n정답이 뭐예요? <i>누르면 방에 문제가 나가요.</i>", reply_markup=InlineKeyboardMarkup([[
+        await _tell(bot, f"❓ <b>{html.escape(qs[0][0])}</b>\n\n정답이 뭐예요? <i>누르면 방에 문제가 나가요.</i>" + (f"\n🔒 첫 문제라서 참가가 마감돼요 (지금 <b>{len(d['players'])}명</b>)" if d["phase"] == "join" else ""), reply_markup=InlineKeyboardMarkup([[
             InlineKeyboardButton("⭕ 맞다", callback_data="oxa:1", api_kwargs={"style": "primary"}), InlineKeyboardButton("❌ 아니다", callback_data="oxa:0", api_kwargs={"style": "danger"})],
             [InlineKeyboardButton("🗑 안 낼래요", callback_data="oxa:n")]]))
         return True
@@ -472,7 +534,7 @@ async def _on_draft(q) -> None:
     _put(GROUP, d)
     await q.answer("문제를 버렸어요" if a == "n" else "방에 문제를 낼게요!")
     try:
-        await q.message.edit_text(G.prem_fn(f"🗑 버린 문제: {html.escape(text)}" if a == "n" else f"✅ <b>{html.escape(text)}</b>\n정답 {'⭕ 맞다' if a == '1' else '❌ 아니다'} · " + ("곧 방에 올라가요!" if d["phase"] == "wait" and len(d["queue"]) == 1 else "차례가 되면 나가요.")), parse_mode="HTML")
+        await q.message.edit_text(G.prem_fn(f"🗑 버린 문제: {html.escape(text)}" if a == "n" else f"✅ <b>{html.escape(text)}</b>\n정답 {'⭕ 맞다' if a == '1' else '❌ 아니다'} · " + ("곧 방에 올라가요!" if d["phase"] != "ask" and len(d["queue"]) == 1 else "차례가 되면 나가요.")), parse_mode="HTML")
     except Exception as e:
         log.warning("ox draft edit failed: %r", e)
 
@@ -526,6 +588,9 @@ async def handle(msg, user, cmd, bot) -> bool:
         await G.say(msg, "🛑 OX 퀴즈를 멈췄어요. (상품은 나가지 않았어요)" if d else "⭕❌ 지금 하는 OX 퀴즈가 없어요.")
         return True
     import quiz
+    if d and d["phase"] == "join" and not rest:   # 참가 신청 글을 맨 아래로
+        await _post_roster(bot, GROUP, d)
+        return True
     if d or quiz._get(GROUP):
         await G.say(msg, "⏳ 지금 퀴즈가 진행 중이에요. 멈추려면 <b>.퀴즈그만</b>")
         return True
@@ -533,13 +598,12 @@ async def handle(msg, user, cmd, bot) -> bool:
     if not p:
         await G.say(msg, "⚠️ 상금은 100경까지 정할 수 있어요.")
         return True
-    d = {"id": int(time.time()), "prize": p[0], "gift": p[1], "no": 0, "queue": [], "cur": None, "alive": {}, "joined": 0, "started": False, "phase": "wait", "at": time.time()}
+    d = {"id": int(time.time()), "prize": p[0], "gift": p[1], "no": 0, "queue": [], "cur": None, "alive": {}, "joined": 0, "started": False, "players": {}, "shown": 0, "rid": 0, "phase": "join", "at": time.time()}
     _put(GROUP, d)
     if not await _tell(bot, f"⭕❌ <b>OX 퀴즈를 열었어요!</b> 상품 <b>{_gift(d)}</b>\n\n{HELP}"):
         _put(GROUP, None)
         await G.say(msg, "📩 봇과의 1:1 대화를 먼저 열어 주세요. 봇 프로필에서 '시작'을 누르시면 돼요.")
         return True
     log.info("ox open prize=%s", d["gift"] or d["prize"])
-    await bot.send_message(GROUP, G.prem_fn(f"⭕❌ <b>서바이벌 OX 퀴즈가 곧 시작돼요!</b>\n\n🎁 최후의 1인에게 <b>{_gift(d)}</b>\n🙋 첫 문제가 나오면 <b>버튼만 누르면 참가</b> (무료)\n💀 틀리거나 {TIME} 안에 안 누르면 탈락\n"
-                                            "👑 <b>마지막 한 명이 남을 때까지!</b>"), parse_mode="HTML")
+    await _post_roster(bot, GROUP, d)
     return True

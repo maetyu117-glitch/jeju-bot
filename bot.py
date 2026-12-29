@@ -955,7 +955,7 @@ def main() -> None:
     boss.setup(prem, shop.OWNER_ID)
     quiz.setup(shop.OWNER_ID, GROUP_ID)
     ox.setup(shop.OWNER_ID, GROUP_ID)
-    app.add_handler(CallbackQueryHandler(ox.on_button, pattern=r"^oxa?:"))
+    app.add_handler(CallbackQueryHandler(ox.on_button, pattern=r"^ox[aj]?:"))
     if GROUP_ID:
         app.job_queue.run_repeating(quiz.tick, interval=3, first=5, data=GROUP_ID)
         app.job_queue.run_repeating(ox.tick, interval=3, first=6, data=GROUP_ID)
