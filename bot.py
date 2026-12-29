@@ -15,6 +15,7 @@ import news9
 import give
 import talk
 import quiz
+import ox
 import volcano
 import fight
 import hashlib
@@ -462,9 +463,11 @@ async def on_private(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     msg, user = update.message, update.effective_user
     if msg is not None and user and await boss.handle(msg, user, msg.text or "", context.bot):
         return
+    if msg is not None and user and user.id == quiz.OWNER and (msg.text or "")[:1] == "." and await ox.handle(msg, user, msg.text[1:].strip(), context.bot):
+        return
     if msg is not None and user and user.id == quiz.OWNER and (msg.text or "")[:1] == "." and await quiz.handle(msg, user, msg.text[1:].strip(), context.bot):
         return
-    if msg is not None and user and await quiz.on_private(msg, user, context.bot):
+    if msg is not None and user and (await ox.on_private(msg, user, context.bot) or await quiz.on_private(msg, user, context.bot)):
         return
     if msg is None or not GROUP_ID or not await is_admin(context, GROUP_ID, user.id):
         return
@@ -784,7 +787,7 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     text = (msg.text or "").strip()
     if len(text) > 1 and text[0] in "./":  # 명령은 앞에 . 이나 / 를 붙여야 작동 (일반 채팅과 구분)
         cmd = text[1:].strip()
-        if await boss.handle(msg, user, cmd, context.bot) or await give.handle(msg, user, cmd, context.bot) or await leave.handle(msg, user, cmd, context.bot) or await event.handle(msg, user, cmd, context.bot) or await volcano.handle(msg, user, cmd) or await fight.handle(msg, user, cmd, context.bot) or await news9.handle(msg, user, cmd) or await talk.handle(msg, user, cmd) or await quiz.handle(msg, user, cmd, context.bot):
+        if await boss.handle(msg, user, cmd, context.bot) or await give.handle(msg, user, cmd, context.bot) or await leave.handle(msg, user, cmd, context.bot) or await event.handle(msg, user, cmd, context.bot) or await volcano.handle(msg, user, cmd) or await fight.handle(msg, user, cmd, context.bot) or await news9.handle(msg, user, cmd) or await talk.handle(msg, user, cmd) or await ox.handle(msg, user, cmd, context.bot) or await quiz.handle(msg, user, cmd, context.bot):
             return
         if cmd in KEYWORDS:
             await KEYWORDS[cmd](msg, user)
@@ -951,8 +954,11 @@ def main() -> None:
     event.setup(db, say, prem, shop.OWNER_ID)
     boss.setup(prem, shop.OWNER_ID)
     quiz.setup(shop.OWNER_ID, GROUP_ID)
+    ox.setup(shop.OWNER_ID, GROUP_ID)
+    app.add_handler(CallbackQueryHandler(ox.on_button, pattern=r"^oxa?:"))
     if GROUP_ID:
         app.job_queue.run_repeating(quiz.tick, interval=3, first=5, data=GROUP_ID)
+        app.job_queue.run_repeating(ox.tick, interval=3, first=6, data=GROUP_ID)
     games.setup(db, say, mention, prem)
     volcano.setup(shop.OWNER_ID)
     fight.setup(shop.OWNER_ID)
