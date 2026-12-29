@@ -25,8 +25,6 @@ BOOK = ("👑 <b>방장 전용 명령어집</b>\n<i>소통방에서 치시면 �
         "<blockquote><code>.한라산 상금 2경</code>  상금 바꾸기 (100경까지)\n"
         "<code>.한라산 목표 200</code>  터지는 데 필요한 채팅 수\n"
         "<code>.한라산 분화</code>  지금 바로 터뜨리기</blockquote>\n"
-        "💰 <b>포인트</b>\n"
-        "<blockquote><code>.전체지급 2천만</code>  모두의 지갑에 똑같이 넣기</blockquote>\n"
         "👑 <b>채팅왕</b>\n"
         "<blockquote><code>.채팅왕 상품 하루 배민쿠폰 2만원</code>  하루 1등 상품\n"
         "<code>.채팅왕 상품 일주일 배민쿠폰 5만원 / 배민쿠폰 3만원</code>  1등 / 2등 / 3등\n"

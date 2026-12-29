@@ -239,12 +239,13 @@ COMMANDS = ("🎮 <b>놀거리</b> <i>(앞에 . 이나 / 붙이기!)</i>\n"
 ROADMAP = "🧳 → 🍊 → 🐴 → 🌊 → 🌋 → 👑"
 
 
-def welcome_text(user) -> str:
+def welcome_text(user, gift: int = 0) -> str:
+    present = f"💰 <b>입장 선물 {gift // 10000:,}만 포인트</b>를 지갑에 넣어 드렸어요! <b>.지갑</b>\n" if gift else ""
     return (f"{LINE}\n🌴 <b>WELCOME TO 제주유흥도감</b> 🌴\n{LINE}\n\n"
             f"✨ {mention(user)} 님, 반가워요! ✨\n"
             f"<blockquote>제주 밤문화 · 핫플 · 맛집\n실시간 정보를 함께 나누는 방입니다 🍹</blockquote>\n"
             f"{RULES}\n\n"
-            f"🎁 <b>지금 바로 '.출석'</b> 치고 칭호를 올려 보세요!\n{ROADMAP}\n{LINE}")
+            f"{present}🎁 <b>지금 바로 '.출석'</b> 치고 칭호를 올려 보세요!\n{ROADMAP}\n{LINE}")
 
 
 def share_url() -> str:
@@ -316,8 +317,9 @@ async def welcome(context: ContextTypes.DEFAULT_TYPE, chat_id: int, user) -> Non
         return
     news9.note(chat_id, user.id, "join")  # 여기까지 기다림(await) 없이 → 겹치지 않음
     get_user(chat_id, user)
+    gift = give.join(chat_id, user)
     # 소통방이라 환영 인사는 지우지 않고 사람마다 남김
-    m = await send_banner(context, chat_id, welcome_text(user), welcome_kb(chat_id))
+    m = await send_banner(context, chat_id, welcome_text(user, gift), welcome_kb(chat_id))
     kv_set(f"welcome_msg:{chat_id}", str(m.message_id))
     log.info("welcome sent %s", user.id)
 
@@ -781,7 +783,7 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     text = (msg.text or "").strip()
     if len(text) > 1 and text[0] in "./":  # 명령은 앞에 . 이나 / 를 붙여야 작동 (일반 채팅과 구분)
         cmd = text[1:].strip()
-        if await boss.handle(msg, user, cmd, context.bot) or await give.handle(msg, user, cmd) or await leave.handle(msg, user, cmd, context.bot) or await event.handle(msg, user, cmd, context.bot) or await volcano.handle(msg, user, cmd) or await news9.handle(msg, user, cmd) or await talk.handle(msg, user, cmd) or await quiz.handle(msg, user, cmd, context.bot):
+        if await boss.handle(msg, user, cmd, context.bot) or await leave.handle(msg, user, cmd, context.bot) or await event.handle(msg, user, cmd, context.bot) or await volcano.handle(msg, user, cmd) or await news9.handle(msg, user, cmd) or await talk.handle(msg, user, cmd) or await quiz.handle(msg, user, cmd, context.bot):
             return
         if cmd in KEYWORDS:
             await KEYWORDS[cmd](msg, user)
@@ -953,7 +955,7 @@ def main() -> None:
     volcano.setup(shop.OWNER_ID)
     news9.setup(shop.OWNER_ID)
     talk.setup(shop.OWNER_ID, GROUP_ID)
-    give.setup(shop.OWNER_ID, GROUP_ID)
+    give.undo(shop.OWNER_ID, GROUP_ID)
     if GROUP_ID:
         log.info("news9 imported %d", news9.import_log(GROUP_ID, os.path.expanduser("~/Library/Logs/jeju-bot.log")))
         app.job_queue.run_daily(news9.job, time=dt.time(21, 0, 1, tzinfo=KST), data=GROUP_ID)
