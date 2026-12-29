@@ -1,0 +1,39 @@
+name: bot
+on:
+  schedule:            # 이어 달리기가 끊겼을 때를 대비한 안전망
+    - cron: "17 * * * *"
+  workflow_dispatch:
+concurrency:
+  group: bot
+  cancel-in-progress: false  # 한 번에 하나만 (둘이 동시에 켜지면 텔레그램이 충돌)
+permissions:
+  contents: read
+  actions: write             # 다음 실행을 미리 예약하려고
+jobs:
+  run:
+    runs-on: macos-15
+    timeout-minutes: 358
+    env:
+      TZ: Asia/Seoul
+    steps:
+      - uses: actions/checkout@v4
+      - name: 다음 실행 예약
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run bot.yml -R ${{ github.repository }} --ref ${{ github.ref_name }} || true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -q -r requirements.txt
+      - run: which ffmpeg || HOMEBREW_NO_AUTO_UPDATE=1 brew install -q ffmpeg
+      - run: swiftc -O fx3d/podium.swift -o fx3d/podium
+      - name: 봇 실행
+        env:
+          DOTENV: ${{ secrets.DOTENV }}
+          DATA_REPO: ${{ secrets.DATA_REPO }}
+          DATA_DEPLOY_KEY: ${{ secrets.DATA_DEPLOY_KEY }}
+        run: exec python -u deploy/run.py
+      - name: 실패하면 잠깐 쉬기 (곧바로 되풀이하지 않게)
+        if: failure()
+        run: sleep 300
