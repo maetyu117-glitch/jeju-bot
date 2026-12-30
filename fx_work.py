@@ -1,6 +1,8 @@
 """제주 일터 영상: 물질(바닷속) · 귤따기(귤밭) · 고사리(오름). 결과는 부르는 쪽에서 정해져 들어오고 여기서는 그리기만 함."""
 import functools
+import json
 import math
+import os
 import random
 
 import numpy as np
@@ -16,6 +18,39 @@ OPEN, REVEAL = 2.5, 3.1  # 물건이 튀어나오는 때 · 이름이 뜨는 때
 LOSE = {"물질": "숨이 차서 빈손으로…", "귤따기": "벌레 먹은 귤이었다…", "고사리": "으악! 뱀이다!"}
 CITRUS = {"파치귤": ((236, 150, 40), 1.0, 0), "감귤": ((255, 150, 24), 1.0, 0), "레드향": ((244, 92, 30), 1.12, 0), "천혜향": ((255, 172, 40), 1.12, 0),
           "한라봉": ((255, 158, 30), 1.16, 1), "황금 한라봉": ((255, 208, 50), 1.22, 1), "꽝": ((206, 146, 60), 1.0, 0)}
+
+
+PHOTOS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "work")
+
+
+@functools.lru_cache(1)
+def credits():
+    try:
+        with open(os.path.join(PHOTOS, "credits.json"), encoding="utf-8") as f:
+            return json.load(f)
+    except OSError:
+        return {}
+
+
+@functools.lru_cache(40)
+def photo(name):
+    """실제 사진 오림 520×360 (흰 테두리 + 그림자). 없으면 None"""
+    c = credits().get(name)
+    if not c:
+        return None
+    im = Image.open(os.path.join(PHOTOS, c["file"] + ".webp")).convert("RGBA")
+    k = min(480 / im.width, 316 / im.height)
+    im = im.resize((max(1, int(im.width * k)), max(1, int(im.height * k))), Image.LANCZOS)
+    q = Image.new("RGBA", (520, 360))
+    q.paste(im, ((520 - im.width) // 2, (360 - im.height) // 2))
+    a = q.getchannel("A").point(lambda v: 255 if v > 110 else 0)
+    edge = a.filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.GaussianBlur(1.2))
+    out = Image.new("RGBA", q.size)
+    sh = ImageChops.offset(edge.filter(ImageFilter.GaussianBlur(7)), 5, 9).point(lambda v: v * 5 // 10)
+    out.paste((0, 0, 0, 255), (0, 0), sh)
+    out.alpha_composite(Image.merge("RGBA", (*Image.new("RGB", q.size, (255, 255, 255)).split(), edge)))
+    out.alpha_composite(q)
+    return out
 
 
 def _grad(a, b, h=H):
@@ -76,7 +111,20 @@ def _mush(d, cx, cy, s, cap, stem, dots=None):
 
 @functools.lru_cache(32)
 def item(job, name):
-    """물건 그림 520×360 RGBA."""
+    """물건 그림 520×360 RGBA. 실제 사진이 있으면 사진으로."""
+    p = photo({("귤따기", "꽝"): "파치귤", ("고사리", "꽝"): "뱀"}.get((job, name), name))
+    if p:
+        if name == "꽝" and job == "귤따기":  # 벌레만 그려 넣음
+            q = Image.new("RGBA", (1040, 720))
+            d = ImageDraw.Draw(q)
+            _blob(d, 610, 330, 50, 40, (54, 36, 22), 8)
+            _tube(d, [(612 + 90 * u, 326 - 130 * math.sin(u * 2.4)) for u in np.linspace(0, 1, 22)], 30, 34, (150, 214, 84), 8)
+            _blob(d, 706, 228, 42, 40, (166, 228, 96), 8)
+            for x in (690, 724):
+                _blob(d, x, 218, 11, 13, (255, 255, 255), 4)
+            p = p.copy()
+            p.alpha_composite(q.resize((520, 360), Image.LANCZOS))
+        return p
     if name == "돌문어":
         return _creature(name)
     q = Image.new("RGBA", (1040, 720))

@@ -930,13 +930,18 @@ def assets_text(chat, who) -> str:
     return "\n".join(out) + f"\n\n총 재산 <b>{G.fmt(total)}</b>"
 
 
-def credits_text() -> str:
+def credits_text(work=False) -> str:
     try:
         with open(os.path.join(PHOTO_DIR, "credits.json"), encoding="utf-8") as f:
             cr = json.load(f)
     except OSError:
         return "사진 출처 파일이 없어요."
-    return ("📷 <b>상점 사진 출처</b> (위키미디어 공용 · 크기 조절 · 일부 배경 바꿈 · 신의 영역은 만화풍으로 고쳐서 사용)\n<blockquote expandable>"
+    head = "상점 사진 출처</b> (위키미디어 공용 · 크기 조절 · 일부 배경 바꿈 · 신의 영역은 만화풍으로 고쳐서 사용)"
+    if work:
+        import fx_work
+        cr = fx_work.credits()
+        head = "일터 사진 출처</b> (위키미디어 공용·플리커 · 배경 지우고 크기·밝기 조절)"
+    return (f"📷 <b>{head}\n<blockquote expandable>"
             + "\n".join(f'{n}: <a href="{html.escape(c["page"])}">{html.escape(c["author"] or "작가 미상")}</a> · {html.escape(c["lic"])}'
                         for n, c in cr.items()) + "</blockquote>")
 
@@ -1105,6 +1110,8 @@ async def handle(msg, user, t) -> bool:
                 credits_text() if w == "사진출처" else None)
         if text:
             await G.say(msg, text)
+            if w == "사진출처":
+                await G.say(msg, credits_text(True))
             return True
     if w in ("재입고", "입고하기", "재고추가"):
         if user.id != OWNER_ID:

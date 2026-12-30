@@ -343,7 +343,8 @@ def fishing(title, name, pts) -> bytes:
         for dx, dy, q in ((-50, 8, 30), (-15, -8, 40), (30, 0, 34), (62, 12, 22)):
             d.ellipse((x + dx * s - q * s, y + dy * s - q * s * .8, x + dx * s + q * s, y + dy * s + q * s * .8), fill=(255, 255, 255))
     d.polygon([(500, 384), (640, 280), (720, 250), (800, 262), (900, 320), (960, 340), (960, 380), (560, 380)], fill=(74, 134, 120), outline=(24, 50, 60))  # 섬
-    body = None if name == "꽝" else _creature(name)
+    import fx_work
+    body = None if name == "꽝" else fx_work.photo(name) or _creature(name)
     legend = name == "다금바리"
     lab = _w("꽝… 물고기가 도망갔어요" if name == "꽝" else ("전설의 다금바리!!" if legend else name), 96 if len(name) < 6 else 80, GOLD if pts else WHITE)
     foot = _w(f"+{short(pts)}" if pts else ("아쉽네요" if name == "꽝" else "0P · 다음엔 꼭!"), 58, WHITE if pts else BLUE)
