@@ -65,3 +65,22 @@ x, m, d, b = go(full); want = 10**12 * round(x["total"] * 100) // 100 + min(b + 
 ok(d == want and "공동 잭팟!!" in m.cap and "승리" in m.cap, f"잭팟 {d} {want}"); print(m.cap)
 P.spin = real; asyncio.run(G.handle(M(), U, "잭팟")); ok("공동 잭팟" in said[-1], "잭팟 보기"); print(said[-1])
 asyncio.run(G.handle(M(), U, "해녀 1억")); ok(G._last_game[(5, 1)][2] == "해녀 슬롯", "올인용 기억")
+# --- 무료 스핀 구매
+q = lambda t: (lambda r: r and (r[2], r[3]))(G.parse(t))
+N = "해녀 무료스핀"
+ok(all(q(t) == ("10억", N) for t in ("무료스핀 10억", "무료스핀구매 10억", "무료 스핀 10억", "무료스핀10억", "해녀 무료스핀 10억", "해녀무료스핀 구매 10억", "해녀 프리스핀 10억", "진주구매 10억", "해녀구매 10억"))
+   and q("무료스핀") == (None, N) and q("무료스핀 올인") == ("올인", N) and q("해녀 올인") == ("올인", "해녀 슬롯"), "무료 스핀 명령")
+ok(q("프리스핀 10억")[1] == "번개 프리스핀" and q("무료나눔") is None and q("무료 쿠폰") is None and q("해녀 1조") == ("1조", "해녀 슬롯"), "다른 말은 그대로")
+g = random.Random(5); R = [P.free_spins(g) for _ in range(60000)]; T = [x["total"] / P.BUY for x in R]; full = sum(x["full"] for x in R)
+rt = sum(T) / len(T); ok(.85 < rt and rt + full / len(R) * P.FREE_POT < 1, f"환수율 {rt:.3f} · 잭팟 1/{len(R) / full:.0f} · 잭팟 포함 최대 {rt + full / len(R) * P.FREE_POT:.3f} · 본전 이상 {100 * sum(t >= 1 for t in T) / len(T):.0f}% · 최대 {max(T):.0f}배")
+for x in R[:5000]:
+    seen = dict(x["vals"]); assert len(x["spins"]) == P.FREE and len(seen) == max(P.NEED, x["pearls"]) and x["bonus"]
+    for new in x["rounds"]: assert not set(new) & set(seen); seen.update(new)
+    assert x["full"] == (len(seen) == P.CELLS) and abs(x["total"] - sum(s["base"] for s in x["spins"]) - sum(seen.values()) - P.FULL * x["full"]) < .02
+ok(True, "무료 스핀 규칙"); rf = P.free_spins
+for want_full in (False, True):
+    sd = next(s for s in range(9999) if rf(random.Random(s))["full"] == want_full); x = rf(random.Random(sd)); P.free_spins = lambda rng=None: rf(random.Random(sd))
+    put(10**14); m = M(); b = P.pot(db, 5)
+    async def f(): await G.handle(m, U, "무료스핀 10조"); await asyncio.sleep(80)
+    asyncio.run(f()); d = pt() - 10**14; w = 10**13 * round(x["total"] * 100) // 5000 + (min(b + 2 * 10**11, 3 * 10**13) if want_full else 0) - 10**13
+    ok(d == w and "진주 모으기" in m.cap and ("공동 잭팟!!" in m.cap) == want_full and len(m.cap) < 1000, f"무료 스핀 한 판 {d} {w}"); print(m.cap)

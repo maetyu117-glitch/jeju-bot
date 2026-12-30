@@ -130,21 +130,29 @@ def _pot(text):
 
 def _plan(res):
     """때 계산: 릴 멈춤, 연쇄 하나하나, 진주 모으기 한 번 한 번, 결과."""
-    stops, t, n = [], .85, 0
-    for c in range(LINES):
-        if n >= NEED - 2 and c >= 2:
-            t += .8  # 진주가 많이 나왔으면 뜸 들임
-        stops.append(t)
-        n += sum(1 for x in res["first"][c] if x["s"] == PEARL)
-        t += .32
-    t = stops[-1] + .45
-    p = {"stops": stops, "steps": [], "bonus": None, "rounds": [], "full": None}
-    for i, st in enumerate(res["steps"]):
-        k = 1 if i < 5 else .7  # 길게 이어지면 조금 빠르게
-        p["steps"].append((t, k))
-        t += (HI + POP + FALL) * k + .1
-    if res["steps"]:
-        t += .25
+    free, t, segs, won, pearls = "spins" in res, 0.0, [], 0.0, 0
+    if free:
+        t = 1.5  # 시작 알림
+    for r in res["spins"] if free else [res]:
+        g = {"t0": t, "res": r, "stops": [], "steps": [], "won": won, "pearls": pearls}
+        t, n = t + (.45 if free else .85), 0
+        for c in range(LINES):
+            if not free and n >= NEED - 2 and c >= 2:
+                t += .8  # 진주가 많이 나왔으면 뜸 들임
+            g["stops"].append(t)
+            n += sum(1 for x in r["first"][c] if x["s"] == PEARL)
+            t += .13 if free else .32
+        t = g["stops"][-1] + (.35 if free else .45)
+        for i, st in enumerate(r["steps"]):
+            k = (.8 if free else 1) if i < (2 if free else 5) else .6 if free else .7  # 길게 이어지면 조금 빠르게
+            g["steps"].append((t, k))
+            t += (HI + POP + FALL) * k + .1
+        if r["steps"] or free:
+            t += .25
+        last = r["steps"][-1]["after"] if r["steps"] else r["first"]
+        won, pearls = won + r["base"], pearls + sum(1 for col in last for x in col if x["s"] == PEARL)
+        segs.append(g)
+    p = {"free": free, "segs": segs, "bonus": None, "rounds": [], "full": None}
     if res["bonus"]:
         p["bonus"] = t
         t += 1.5
@@ -163,13 +171,13 @@ def _plan(res):
     return p
 
 
-def video(res, bet, pot, got, pay, top, footer) -> bytes:
-    """pot = 판 시작 때 보여 줄 잭팟, got = 이번에 탄 잭팟, pay = 받는 돈 전부."""
+def video(res, bet, pot, got, pay, top, footer, div=1) -> bytes:
+    """res = pearl.spin() 또는 pearl.free_spins(). div = 건 돈이 1회 베팅의 몇 배인지. pot = 판 시작 때 보여 줄 잭팟, got = 이번에 탄 잭팟, pay = 받는 돈 전부."""
     p = _plan(res)
-    amt = lambda m: X.short_amount(bet * round(m * 100) // 100)
+    amt = lambda m: X.short_amount(bet * round(m * 100) // (100 * div))
     end = p["res"] + 1.6
     good = pay > bet
-    potim, title = _pot(X.short_amount(pot)), _w("해녀 대박 슬롯", 46, AQUA)
+    potim, title = _pot(X.short_amount(pot)), _w("해녀 무료 스핀" if p["free"] else "해녀 대박 슬롯", 46, AQUA)
     final = _w(f"+{X.short_amount(pay)}" if pay else "다음 기회에…", 118 if pay else 84, GOLD if pay else WHITE)
     parts = fx.confetti(130, W, TH, 7)
     pre, posts = Image.new("RGBA", (W, fx.FOOT_H)), {}
@@ -192,31 +200,31 @@ def video(res, bet, pot, got, pay, top, footer) -> bytes:
             im = q
         _stamp(fr, im, x, y, k, alpha)
 
-    def base_board(fr, d, t):
+    def base_board(fr, d, t, g):
         """줄마다 칸 수가 다른 기본 판."""
-        cur = next(((j, ts, k) for j, (ts, k) in reversed(list(enumerate(p["steps"]))) if t >= ts), None)
+        cur = next(((j, ts, k) for j, (ts, k) in reversed(list(enumerate(g["steps"]))) if t >= ts), None)
         lay = Image.new("RGB", (W, GH))
         lay.paste(fr.crop((0, GY, W, GY + GH)))
         big = Image.new("RGB", (W, TH))  # 판 밖으로 나간 그림이 안 보이게 따로 그려서 붙임
         big.paste(lay, (0, GY))
         bd = ImageDraw.Draw(big)
         for c in range(LINES):
-            st = p["stops"][c]
+            st = g["stops"][c]
             if t < st:  # 도는 중
                 off = int((1 - ((t * 9.5 + c * .37) % 8) / 8) * CH * 8) % (CH * 8)
                 s = strip(c).crop((0, off, CW, off + GH))
                 big.paste(s.convert("RGB"), (GX + CW * c, GY), s.getchannel("A"))
                 continue
-            h = GH // len(res["first"][c])
-            top = GY + (GH - h * len(res["first"][c])) / 2
+            h = GH // len(g["res"]["first"][c])
+            top = GY + (GH - h * len(g["res"]["first"][c])) / 2
             yy = lambda r: top + h * r + h / 2
             if not cur:
                 b = t - st
-                for r, x in enumerate(res["first"][c]):
+                for r, x in enumerate(g["res"]["first"][c]):
                     put(big, x, c, yy(r) + 22 * math.exp(-b * 11) * math.cos(b * 26), h, .8 * math.exp(-b * 3) if x["s"] in (PEARL, WILD) else 0)
                 continue
             j, ts, k = cur
-            step, u = res["steps"][j], (t - ts) / k
+            step, u = g["res"]["steps"][j], (t - ts) / k
             if u < HI + POP:
                 for r, x in enumerate(step["grid"][c]):
                     if x["id"] not in step["hit"]:
@@ -239,11 +247,11 @@ def video(res, bet, pot, got, pay, top, footer) -> bytes:
                     put(big, x, c, yy(r0 + (r - r0) * q), h)
         fr.paste(big.crop((GX - 4, GY, GX + CW * LINES + 4, GY + GH)), (GX - 4, GY))
         for c in range(2, LINES):  # 진주가 많으면 테두리 번쩍
-            if p["stops"][c] - p["stops"][c - 1] > .6 and p["stops"][c - 1] < t < p["stops"][c]:
+            if g["stops"][c] - g["stops"][c - 1] > .6 and g["stops"][c - 1] < t < g["stops"][c]:
                 d.rounded_rectangle((GX + CW * c, GY - 4, GX + CW * (c + 1), GY + GH + 4), 14, outline=(255, int(150 + 100 * math.sin(t * 22)), 200), width=7)
         if cur and .4 < (t - cur[1]) / cur[2] < HI + POP:  # 당첨 설명
-            u, w = (t - cur[1]) / cur[2] - .4, max(res["steps"][cur[0]]["wins"], key=lambda q: q[4])
-            m = sum(q[4] for q in res["steps"][cur[0]]["wins"])
+            u, w = (t - cur[1]) / cur[2] - .4, max(g["res"]["steps"][cur[0]]["wins"], key=lambda q: q[4])
+            m = sum(q[4] for q in g["res"]["steps"][cur[0]]["wins"])
             e = fx.back_out(min(1, u / .25))
             _stamp(fr, _w(f"+{amt(m)}", 92 if m < 5 else 116, GOLD), W / 2, GY + GH * .44, e)
             _stamp(fr, _w(f"{w[0]} {w[1]}줄 · {w[2]}길" + (f" · 해녀 x{w[3]}" if w[3] > 1 else ""), 42, WHITE), W / 2, GY + GH * .66, e)
@@ -264,7 +272,9 @@ def video(res, bet, pot, got, pay, top, footer) -> bytes:
             _stamp(fr, potim, W - 260, 54, 1 + (.05 * math.sin(t * 14) if p["full"] and t > p["full"] else 0))
             cur = next(((ts, dd, l, nw) for (ts, dd, l), nw in zip(p["rounds"], res["rounds"]) if ts <= t < ts + dd), None)
             if not hot:
-                base_board(fr, d, t)
+                g = [q for q in p["segs"] if q["t0"] <= t][-1:] or p["segs"][:1]
+                g = g[0]
+                base_board(fr, d, t, g)
             else:
                 for i in range(CELLS):
                     x, y = xy(i)
@@ -281,21 +291,35 @@ def video(res, bet, pot, got, pay, top, footer) -> bytes:
             # 아래 안내
             yb = GY + CH * ROWS + 54
             if not hot:
-                k = max([j for j, (ts, _) in enumerate(p["steps"]) if ts <= t], default=-1)
-                won = sum(sum(w[4] for w in res["steps"][j]["wins"]) for j in range(k + 1))
+                k = max([j for j, (ts, _) in enumerate(g["steps"]) if ts <= t], default=-1)
+                won = sum(sum(w[4] for w in g["res"]["steps"][j]["wins"]) for j in range(k + 1))
                 f34 = dict(font=fx.ko(32), stroke_width=4, stroke_fill=(20, 8, 40))
-                if t < p["stops"][-1]:
+                if t < g["stops"][-1]:
                     w_ = int(random.Random(n // 2).choice((720, 1440, 2160, 960, 3600, 4320, 1800)))
                 else:
-                    w_ = res["ways"]
+                    w_ = g["res"]["ways"]
                 d.text((GX, yb), f"당첨 길 {w_:,}", fill=(190, 240, 255), anchor="lm", **f34)
-                if k >= 0:
+                if p["free"]:
+                    no = p["segs"].index(g) + 1
+                    _stamp(fr, _w(f"{no} / {len(p['segs'])}번째" + (f" · {k + 1}연쇄!" if k > 0 else ""), 44, GOLD), W / 2, yb, 1 + .4 * math.exp(-max(0, t - g["t0"]) * 7))
+                    d.text((W - GX, yb - 18), f"당첨 {amt(g['won'] + won)}", font=fx.ko(28), fill=(255, 226, 120), anchor="rm", stroke_width=4, stroke_fill=(20, 8, 40))
+                    done = [c for c in range(LINES) if t >= g["stops"][c]]
+                    grid = g["res"]["steps"][k]["after"] if k >= 0 and t >= g["steps"][k][0] + (HI + POP + FALL) * g["steps"][k][1] else g["res"]["steps"][k]["grid"] if k >= 0 else g["res"]["first"]
+                    np_ = g["pearls"] + sum(1 for c in done for x in grid[c] if x["s"] == PEARL)
+                    d.text((W - GX, yb + 20), f"모은 진주 {min(np_, CELLS)}개", font=fx.ko(28), fill=(255, 200, 230), anchor="rm", stroke_width=4, stroke_fill=(20, 8, 40))
+                elif k >= 0:
                     d.text((W - GX, yb), f"당첨 {amt(won)}", fill=(255, 226, 120), anchor="rm", **f34)
                     if k:
-                        _stamp(fr, _w(f"{k + 1}연쇄!", 48, GOLD), W / 2, yb, 1 + .5 * math.exp(-(t - p["steps"][k][0]) * 8))
+                        _stamp(fr, _w(f"{k + 1}연쇄!", 48, GOLD), W / 2, yb, 1 + .5 * math.exp(-(t - g["steps"][k][0]) * 8))
                 else:
-                    np_ = sum(1 for c in range(LINES) if t >= p["stops"][c] for x in res["first"][c] if x["s"] == PEARL)
+                    np_ = sum(1 for c in range(LINES) if t >= g["stops"][c] for x in g["res"]["first"][c] if x["s"] == PEARL)
                     d.text((W - GX, yb), f"진주 {np_} / {NEED}", fill=(255, 200, 230), anchor="rm", **f34)
+                if p["free"] and t < 1.5:  # 시작 알림
+                    fr = Image.blend(fr, Image.new("RGB", (W, TH), (6, 40, 80)), .6 * min(1, (1.5 - t) / .2))
+                    fr = ImageChops.screen(fr, _rays(W / 2, TH / 2, t * 2, (90, 210, 255), .7 * min(1, (1.5 - t) / .3)))
+                    q = min(1, (1.5 - t) / .2)
+                    _stamp(fr, _w(f"무료 스핀 {len(p['segs'])}번!", 124, GOLD), W / 2, TH * .44, fx.back_out(min(1, .3 + t / .35)) + .02 * math.sin(t * 20), q)
+                    _stamp(fr, _w("진주를 모아서 마지막에 한 방", 48, WHITE), W / 2, TH * .63, 1, q)
             else:
                 n_have = sum(1 for i in got_at if t >= got_at[i])
                 left = cur[2] - 1 if cur else CHANCES
@@ -349,14 +373,16 @@ def video(res, bet, pot, got, pay, top, footer) -> bytes:
                 out.paste(posts[k], (0, TH))
             yield out
 
-    snd = [(0, "spin", .5)] + [(s, "reel_stop", .8) for s in p["stops"]]
-    for c in range(LINES):
-        if any(x["s"] in (PEARL, WILD) for x in res["first"][c]):
-            snd.append((p["stops"][c], "f_bell", .45))
-    for (ts, k), st in zip(p["steps"], res["steps"]):
-        snd += [(ts, "chips", .7), (ts + HI * k, "flip", .8), (ts + (HI + POP) * k, "deal", .7), (ts + (HI + POP + FALL * .7) * k, "reel_stop", .6)]
-        if max(w[3] for w in st["wins"]) > 1:
-            snd.append((ts + .1, "boom", .7))
+    snd = [(0, "f_charge", .7), (.4, "f_crowd", .5)] if p["free"] else []
+    for g in p["segs"]:
+        snd += [(g["t0"], "spin", .5)] + [(q, "reel_stop", .8) for q in g["stops"]]
+        for c in range(LINES):
+            if any(x["s"] in (PEARL, WILD) for x in g["res"]["first"][c]):
+                snd.append((g["stops"][c], "f_bell", .45))
+        for (ts, k), st in zip(g["steps"], g["res"]["steps"]):
+            snd += [(ts, "chips", .7), (ts + HI * k, "flip", .8), (ts + (HI + POP) * k, "deal", .7), (ts + (HI + POP + FALL * .7) * k, "reel_stop", .6)]
+            if max(w[3] for w in st["wins"]) > 1:
+                snd.append((ts + .1, "boom", .7))
     if p["bonus"]:
         snd += [(p["bonus"], "f_charge", .8), (p["bonus"] + .5, "f_crowd", .5)]
         for (ts, dd, l), new in zip(p["rounds"], res["rounds"]):

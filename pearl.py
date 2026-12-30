@@ -21,6 +21,10 @@ VALUES, VW = (.3, .6, 1.2, 1.8, 3, 6, 15, 60), (40, 28, 14, 8, 5, 3, 1.6, .4)
 SCALE = .0125                     # 환수율 약 91% + 공동 잭팟 최대 8% (simulate 로 확인)
 MAX_BASE, MAX_CHAIN = 5000, 15
 FULL = 50                         # 다 채우면 공동 잭팟과 따로 이만큼 더 (배)
+# 무료 스핀 구매: 건 돈 = 1회 베팅의 BUY 배. FREE 번 도는 동안 나온 진주가 쌓이고 끝나면 꼭 진주 모으기 (모자라면 5개로 채움)
+BUY, FREE = 50, 7
+FREE_WILD, FREE_PEARL, FREE_MULT_W = .07, .022, (0, 34, 28, 20, 11, 5, 2)
+FREE_SCALE, FREE_POT = 1.0, 3     # 무료 스핀 당첨금 비율 · 잭팟은 건 돈의 3배까지
 POT_CUT, POT_MAX, POT_BASE = .02, 150, 100 * 10**12  # 베팅의 2%가 쌓임 · 베팅의 150배까지 가져감 · 비면 100조부터
 
 
@@ -28,13 +32,14 @@ def _v(rng):
     return rng.choices(VALUES, VW)[0]
 
 
-def _cell(rng, c, box):
+def _cell(rng, c, box, free=False):
     box[0] += 1
     u = rng.random()
-    if u < P_PEARL:
+    pp, pw = (FREE_PEARL, FREE_WILD) if free else (P_PEARL, P_WILD)
+    if u < pp:
         return {"id": box[0], "s": PEARL, "v": _v(rng)}
-    if 0 < c < 4 and u < P_PEARL + P_WILD:
-        return {"id": box[0], "s": WILD, "v": rng.choices(MULTS, MULT_W)[0]}
+    if 0 < c < 4 and u < pp + pw:
+        return {"id": box[0], "s": WILD, "v": rng.choices(MULTS, FREE_MULT_W if free else MULT_W)[0]}
     return {"id": box[0], "s": rng.choices(SYMS, WEIGHTS)[0], "v": 0}
 
 
@@ -59,10 +64,10 @@ def wins(grid):
     return out, hit
 
 
-def spin(rng=None):
-    """→ dict(first=줄마다 [칸 (위→아래)], ways, steps=[{grid, wins, hit, after}], base, vals={진주 모으기 칸: 배수}, pearls, rounds=[{칸: 배수}], full, bonus, total)"""
-    rng, box = rng or random.Random(), [0]
-    grid = [[_cell(rng, c, box) for _ in range(rng.choices(TALL, TALL_W)[0])] for c in range(LINES)]
+def _board(rng, free=False):
+    """기본 판 한 번 → dict(first=줄마다 [칸 (위→아래)], ways, steps=[{grid, wins, hit, after}], base, got=[진주 배수])"""
+    box = [0]
+    grid = [[_cell(rng, c, box, free) for _ in range(rng.choices(TALL, TALL_W)[0])] for c in range(LINES)]
     ways = 1
     for col in grid:
         ways *= len(col)
@@ -71,28 +76,50 @@ def spin(rng=None):
         w, hit = wins(grid)
         if not w:
             break
+        if free:
+            w = [x[:4] + (x[4] * FREE_SCALE,) for x in w]
         after = []
         for c, col in enumerate(grid):
             keep = [x for x in col if x["id"] not in hit]
-            after.append([_cell(rng, c, box) for _ in range(len(col) - len(keep))] + keep)
+            after.append([_cell(rng, c, box, free) for _ in range(len(col) - len(keep))] + keep)
         steps.append({"grid": grid, "wins": w, "hit": hit, "after": after})
         base += sum(x[4] for x in w)
         grid = after
-    base = round(min(base, MAX_BASE), 2)
-    got = [x["v"] for col in grid for x in col if x["s"] == PEARL][:CELLS]
-    vals, rounds, full, total = {}, [], False, 0.0
-    if len(got) >= NEED:
-        vals = dict(zip(sorted(rng.sample(range(CELLS), len(got))), got))
-        have, left = dict(vals), CHANCES
-        while left and len(have) < CELLS:
-            new = {i: _v(rng) for i in range(CELLS) if i not in have and rng.random() < P_STICK}
-            have.update(new)
-            rounds.append(new)
-            left = CHANCES if new else left - 1
-        full = len(have) == CELLS
-        total = sum(have.values()) + (FULL if full else 0)
-    return {"first": first, "ways": ways, "steps": steps, "base": base, "vals": vals, "pearls": len(got), "rounds": rounds, "full": full,
-            "bonus": len(got) >= NEED, "total": round(base + total, 2)}
+    return {"first": first, "ways": ways, "steps": steps, "base": round(min(base, MAX_BASE), 2),
+            "got": [x["v"] for col in grid for x in col if x["s"] == PEARL]}
+
+
+def _collect(rng, got):
+    """진주 모으기 → (처음 진주 {칸: 배수}, 돌린 것 [{칸: 배수}], 다 채움, 합)"""
+    vals, rounds, left = dict(zip(sorted(rng.sample(range(CELLS), len(got))), got)), [], CHANCES
+    have = dict(vals)
+    while left and len(have) < CELLS:
+        new = {i: _v(rng) for i in range(CELLS) if i not in have and rng.random() < P_STICK}
+        have.update(new)
+        rounds.append(new)
+        left = CHANCES if new else left - 1
+    full = len(have) == CELLS
+    return vals, rounds, full, sum(have.values()) + (FULL if full else 0)
+
+
+def spin(rng=None):
+    """→ _board 에 더해 dict(vals, pearls, rounds, full, bonus, total)"""
+    rng = rng or random.Random()
+    r = _board(rng)
+    got = r.pop("got")[:CELLS]
+    vals, rounds, full, total = _collect(rng, got) if len(got) >= NEED else ({}, [], False, 0.0)
+    return dict(r, vals=vals, pearls=len(got), rounds=rounds, full=full, bonus=len(got) >= NEED, total=round(r["base"] + total, 2))
+
+
+def free_spins(rng=None):
+    """무료 스핀 FREE 번 → dict(spins=[_board], base, vals, pearls, rounds, full, bonus, total) · 배수는 1회 베팅 기준"""
+    rng = rng or random.Random()
+    spins = [_board(rng, True) for _ in range(FREE)]
+    got = [v for r in spins for v in r["got"]][:CELLS]
+    n, base = len(got), round(sum(r["base"] for r in spins), 2)
+    got += [_v(rng) for _ in range(NEED - n)]
+    vals, rounds, full, total = _collect(rng, got)
+    return {"spins": spins, "base": base, "vals": vals, "pearls": n, "rounds": rounds, "full": full, "bonus": True, "total": round(base + total, 2)}
 
 
 def pot(db, chat) -> int:
@@ -100,10 +127,10 @@ def pot(db, chat) -> int:
     return int(r[0]) if r else POT_BASE
 
 
-def pot_step(db, chat, bet, full):
+def pot_step(db, chat, bet, full, most=POT_MAX):
     """이 판 몫을 쌓고, 다 채웠으면 꺼내 줌. → (받은 잭팟, 남은 잭팟)"""
     now = pot(db, chat) + int(bet * POT_CUT)
-    got = min(now, bet * POT_MAX) if full else 0
+    got = min(now, bet * most) if full else 0
     now = max(now - got, POT_BASE) if got else now
     db.execute("INSERT OR REPLACE INTO kv(k, v) VALUES(?, ?)", (f"pearlpot:{chat}", str(now)))
     db.commit()
