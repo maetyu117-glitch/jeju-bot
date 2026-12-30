@@ -700,14 +700,19 @@ def rank_text(chat) -> str:
             tot[uid] = tot.get(uid, 0) + price_of(item, mk) * q
             if uid not in best or ITEMS[item]["price"] > ITEMS[best[uid]]["price"]:
                 best[uid] = item
+    stock = {}
+    G._tick_stocks()  # 지금 시세로
+    for uid, v in G.db.execute("SELECT h.user_id, h.qty*s.price FROM holdings h JOIN stocks s ON s.name=h.name WHERE h.chat_id=? AND h.qty>0", (chat,)):
+        stock[uid] = stock.get(uid, 0) + int(v)
+        tot[uid] = tot.get(uid, 0) + int(v)
     if not tot:
         return "🏆 아직 아무도 산 사람이 없어요. 첫 주인이 되어 보세요!"
-    out, top = ["🏆 <b>부동산 · 명품 · 자동차 순위</b>"], []
+    out, top = ["🏆 <b>재산 순위</b> <i>(부동산 · 명품 · 자동차 · 주식)</i>"], []
     for i, (uid, v) in enumerate(sorted(tot.items(), key=lambda x: -x[1])[:10]):
         r = G.db.execute("SELECT name FROM wallet WHERE chat_id=? AND user_id=?", (chat, uid)).fetchone()
         nm = html.escape((r[0] if r else "") or "이름 없음")
         top.append((fx_misc.clean(r[0] if r else ""), short(v)))
-        out.append(f"{('🥇', '🥈', '🥉')[i] if i < 3 else f'{i + 1}.'} {nm} <b>{short(v)}</b> · 대표 {best[uid]}")
+        out.append(f"{('🥇', '🥈', '🥉')[i] if i < 3 else f'{i + 1}.'} {nm} <b>{short(v)}</b>" + (f" · 대표 {best[uid]}" if uid in best else "") + (f" · 📈 주식 {short(stock[uid])}" if uid in stock else ""))
     _rank_top[chat] = tuple(top[:3])
     return "\n".join(out)
 
@@ -910,6 +915,7 @@ def do_rent(chat, user) -> str:
 
 def assets_text(chat, who) -> str:
     bal, have, mk = G.balance(chat, who), owned(chat, who.id), market()[0]
+    G._tick_stocks()
     stock = G.db.execute("SELECT CAST(TOTAL(h.qty*s.price) AS INTEGER) FROM holdings h JOIN stocks s ON s.name=h.name "
                          "WHERE h.chat_id=? AND h.user_id=?", (chat, who.id)).fetchone()[0]
     out, total = [f"👑 <b>{G.mention(who)} 님 재산</b>", f"💰 지갑 <b>{G.fmt(bal)}</b>"], bal + stock
