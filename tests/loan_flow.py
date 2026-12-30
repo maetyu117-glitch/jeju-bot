@@ -43,4 +43,5 @@ now = time.time(); r = L.collect(now + 90000); ok(len(r) == 1 and "✅" in r[0][
 r = L.collect(now + 180000); ok("연체" in r[0][1] and pt(3) == 0 and pt(2) == 10 * 조, "모자라면 연체"); cmd(3, "대출 1억"); ok("연체" in said[-1], "연체 중 새 대출 금지"); cmd(2, "빌려줄게 1조", 3); ok("연체" in said[-1], "연체자에게 못 빌려줌")
 put(3, 조); ok(not L.collect(now + 180100) and pt(3) == 조, "10분 전엔 안 가져감"); L.collect(now + 180700); ok(pt(3) == 5 * 10**11, "절반만"); put(3, 10 * 조); r = L.collect(now + 181400); ok("모두 갚" in r[0][1] and pt(3) == 95 * 10**11, "다 갚으면 끝"); ok(not L._rows("1=1"), "남은 빚 없음")
 put(1, 0); cmd(1, "대출 100억"); press(1, 5); put(1, 0); L.collect(now + 10**6); ok(L._grade(C, 1) == 0, "은행 연체면 신용 떨어짐")
+put(3, 0); cmd(3, "대출 1조 20%", 2); ok("빌려 달래요" in said[-1], "답장 .대출 = 회원끼리"); cmd(3, "대출 1조 20%"); ok("답장" in said[-1], "답장 빠뜨리면 안내"); cmd(3, "은행대출 1억", 2); ok("은행 대출" in said[-1], ".은행대출 = 은행")
 ok(not cmd(1, "대결 1조") and not cmd(1, "수빈이 켜"), "다른 명령과 안 겹침")
