@@ -21,8 +21,8 @@ KST = dt.timezone(dt.timedelta(hours=9))
 H = 3600
 RATES = (0, 5, 15, 20, 30, 40)
 BANK = ((H, "1시간", 0), (6 * H, "6시간", 5), (24 * H, "1일", 15), (48 * H, "2일", 20), (72 * H, "3일", 30), (168 * H, "7일", 40))
-LIMITS = tuple(10**n for n in range(9, 17))  # 신용 1등급 10억 … 8등급 1경
-ASK_WAIT, SEIZE_GAP, MAX_OPEN, MAX_AMT = 300, 600, 5, 600 * 10**16
+ASK_WAIT, SEIZE_GAP, MAX_OPEN = 300, 600, 5
+MAX_AMT = 600 * 10**16  # 은행 한도는 없음. 이자까지 더해도 지갑 한도(900경)를 넘지 않게만 막음
 WORDS = {"대출": "bank", "은행": "bank", "은행대출": "bank", "빌려줘": "ask", "빌려주세요": "ask", "꿔줘": "ask",
          "빌려줄게": "offer", "빌려줄께": "offer", "빌려주기": "offer", "꿔줄게": "offer",
          "갚기": "pay", "상환": "pay", "갚아": "pay", "갚을게": "pay", "대출상환": "pay",
@@ -53,16 +53,6 @@ def _rows(where, *a) -> list:
 def _points(chat, uid) -> int:
     r = G.db.execute("SELECT points FROM wallet WHERE chat_id=? AND user_id=?", (chat, uid)).fetchone()
     return r[0] if r else 0
-
-
-def _grade(chat, uid, d=0) -> int:
-    k = f"credit:{chat}:{uid}"
-    r = G.db.execute("SELECT v FROM kv WHERE k=?", (k,)).fetchone()
-    g = int(r[0]) if r else 0
-    if d:
-        g = max(0, min(len(LIMITS) - 1, g + d))
-        G.db.execute("INSERT OR REPLACE INTO kv(k, v) VALUES(?,?)", (k, str(g)))
-    return g
 
 
 def _when(ts) -> str:
@@ -113,7 +103,7 @@ def lend(chat, lender, lname, uid, name, amt, rate, sec, now=None) -> dict:
 
 
 def pay(ln, n, now=None) -> int:
-    """n 만큼 갚음 → 남은 빚. 은행 돈을 제때 갚으면 신용이 오름."""
+    """n 만큼 갚음 → 남은 빚"""
     n = max(0, min(n, ln["owe"], _points(ln["chat_id"], ln["user_id"])))
     if not n:
         return ln["owe"]
@@ -122,9 +112,6 @@ def pay(ln, n, now=None) -> int:
         G.add_points(ln["chat_id"], ln["lender"], n)
     ln["owe"] -= n
     G.db.execute("UPDATE loans SET owe=?, done=? WHERE id=?", (ln["owe"], int(not ln["owe"]), ln["id"]))
-    if not ln["owe"] and not ln["lender"] and not ln["late"] and ln["rate"]:  # 이자 있는 은행 대출을 한도 절반 넘게 빌려 제때 갚음
-        if ln["amt"] * 2 >= LIMITS[_grade(ln["chat_id"], ln["user_id"])]:
-            _grade(ln["chat_id"], ln["user_id"], 1)
     G.db.commit()
     log.info("loan %d paid %d left %d", ln["id"], n, ln["owe"])
     return ln["owe"]
@@ -162,7 +149,7 @@ async def handle(msg, user, cmd) -> bool:
     if m[1] == "대출" and raw and r and r.sender_chat is None and r.from_user and not r.from_user.is_bot and r.from_user.id != user.id:
         act = "ask"  # 다른 사람 글에 답장으로 .대출 → 그 사람에게
     if act == "bank" and not raw:
-        await G.say(msg, f"{HOW}\n\n{_credit(chat, user.id)}")
+        await G.say(msg, HOW)
         return True
     try:
         tok, rate, sec = parse(raw)
@@ -209,29 +196,21 @@ async def handle(msg, user, cmd) -> bool:
     return True
 
 
-def _credit(chat, uid) -> str:
-    g = _grade(chat, uid)
-    tip = "" if g == len(LIMITS) - 1 else "\n<i>이자 있는 은행 대출을 한도 절반 넘게 빌려서 제때 갚으면 한 등급 올라요.</i>"
-    return f"⭐ 내 신용 <b>{g + 1}등급</b> (8등급이 최고) · 은행 한도 <b>{short(LIMITS[g])}</b>{tip}"
-
-
 def _bank_no(chat, uid, amt) -> str:
-    lim = LIMITS[_grade(chat, uid)]
     if _rows("chat_id=? AND user_id=? AND lender=0", chat, uid):
         return "🏦 은행 대출은 한 번에 하나만 돼요. <b>.갚기</b>로 갚고 다시 빌려 주세요."
-    return blocked(chat, uid) or (f"🏦 한도를 넘었어요. 지금 <b>{short(lim)}</b>까지 빌릴 수 있어요." if amt > lim else "")
+    return blocked(chat, uid) or (f"🏦 지갑에 다 안 들어가요. 한 번에 <b>{short(MAX_AMT)}</b>까지 빌려 주세요." if amt > MAX_AMT else "")
 
 
 async def _bank(msg, user, tok) -> None:
     chat = msg.chat_id
-    lim = LIMITS[_grade(chat, user.id)]
-    amt = lim if tok in ("최대", "한도") else G.parse_amount(tok, lim) if tok else None
+    amt = MAX_AMT if tok in ("최대", "한도") else G.parse_amount(tok, MAX_AMT) if tok else None
     if not amt or amt <= 0:
         await G.say(msg, "🤔 금액을 이해하지 못했어요. 예) <b>.은행대출 1억</b> · <b>.은행대출 최대</b>")
         return
     no = _bank_no(chat, user.id, amt)
     if no:
-        await G.say(msg, f"{no}\n\n{_credit(chat, user.id)}")
+        await G.say(msg, no)
         return
     kb = [_btn(f"{n} · 이자 {r}%", f"ln:b:{user.id}:{amt}:{i}") for i, (_, n, r) in enumerate(BANK)]
     await G.say(msg, f"🏦 <b>은행 대출</b>\n{G.mention(user)} 님 · <b>{short(amt)}</b>\n\n언제까지 갚을지 골라 주세요. 오래 빌릴수록 이자가 높아요.\n" +
@@ -254,7 +233,7 @@ async def _pay(msg, user, raw, bal) -> None:
     if bal <= 0:
         await G.say(msg, "💸 지갑이 비어 있어서 갚을 수 없어요.")
         return
-    n, out, g0 = min(n, bal), [], _grade(chat, user.id)
+    n, out = min(n, bal), []
     for x in mine:
         if n <= 0:
             break
@@ -262,8 +241,7 @@ async def _pay(msg, user, raw, bal) -> None:
         left = pay(x, n)
         n -= before - left
         out.append(f"┗ {_who(x['lender'], x['lname'])} <b>{short(before - left)}</b>" + (" ✅ 다 갚음" if not left else f" (남은 빚 {short(left)})"))
-    up = f"\n⭐ 신용이 <b>{_grade(chat, user.id) + 1}등급</b>으로 올랐어요! 은행 한도 {short(LIMITS[_grade(chat, user.id)])}" if _grade(chat, user.id) > g0 else ""
-    await G.say(msg, f"💸 {G.mention(user)} 님이 빚을 갚았어요\n" + "\n".join(out) + f"\n💰 지갑 {short(_points(chat, user.id))}{up}")
+    await G.say(msg, f"💸 {G.mention(user)} 님이 빚을 갚았어요\n" + "\n".join(out) + f"\n💰 지갑 {short(_points(chat, user.id))}")
 
 
 def board(chat, user) -> str:
@@ -272,7 +250,7 @@ def board(chat, user) -> str:
     out = [f"📋 <b>{G.mention(user)} 님의 대출</b>"]
     out.append("\n💳 <b>갚을 돈</b>\n" + ("\n".join(row(x, _who(x["lender"], x["lname"])) for x in owe) if owe else "┗ 없어요"))
     out.append("\n💵 <b>받을 돈</b>\n" + ("\n".join(row(x, _who(x["user_id"], x["name"])) for x in own[:10]) if own else "┗ 없어요"))
-    return "\n".join(out) + "\n\n" + _credit(chat, user.id)
+    return "\n".join(out)
 
 
 async def _edit(message, text) -> None:
@@ -350,8 +328,6 @@ def collect(now=None) -> list:
             continue
         G.db.execute("UPDATE loans SET late=? WHERE id=?", (now, x["id"]))
         if not late:
-            if not x["lender"]:
-                _grade(x["chat_id"], x["user_id"], -2)
             log.info("loan %d late, left %d", x["id"], left)
             out.append((x["chat_id"], f"🚨 <b>대출 연체</b>\n{who} 님이 {to}에 갚을 돈이 모자라요.\n갚은 돈 {short(before - left)} · 남은 빚 <b>{short(left)}</b>\n"
                                       "<i>다 갚을 때까지 새 대출이 막히고, 10분마다 지갑의 절반이 갚는 데 쓰여요.</i>"))
