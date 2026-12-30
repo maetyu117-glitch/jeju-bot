@@ -318,10 +318,11 @@ def _road_image(hist, highlight=False, label=""):
 
 
 # ---------------------------------------------------------------- 배경
-def _table_bg():
-    if "bg" in _static:
-        return _static["bg"]
-    bg = fx.radial_bg(W, TH, (24, 124, 78), (3, 36, 22), cy=TH * 0.42, seed=5).convert("RGBA")
+def _table_bg(table=""):
+    """table="8" = 8바카라 (보라색 판, 배당이 다름)"""
+    if "bg" + table in _static:
+        return _static["bg" + table]
+    bg = fx.radial_bg(W, TH, *(((92, 34, 128), (20, 6, 44)) if table else ((24, 124, 78), (3, 36, 22))), cy=TH * 0.42, seed=5).convert("RGBA")
     d = ImageDraw.Draw(bg)
     d.rounded_rectangle((-60, -60, W + 60, TH + 6), 80, outline=(64, 36, 16), width=58)
     d.rounded_rectangle((6, -20, W - 7, TH - 6), 50, outline=GOLD, width=3)
@@ -330,15 +331,15 @@ def _table_bg():
     # 딜러 자리 반원
     ld.ellipse((DEALER[0] - 230, DEALER[1] - 200, DEALER[0] + 230, DEALER[1] + 110), fill=(0, 0, 0, 70))
     ld.text((40, 44), "JEJU", font=font(SERIF, 26), fill=(236, 200, 110, 220), anchor="lm")
-    ld.text((40, 74), "BACCARAT", font=font(SERIF, 20), fill=(236, 200, 110, 170), anchor="lm")
-    for i, (lab, col, pay) in enumerate((("PLAYER", P_COL, "PAYS 1 : 1"), ("BANKER", B_COL, "PAYS 0.95 : 1"))):
+    ld.text((40, 74), "8 BACCARAT" if table else "BACCARAT", font=font(SERIF, 20), fill=(236, 200, 110, 170), anchor="lm")
+    for i, (lab, col, pay) in enumerate((("PLAYER", P_COL, "PAYS 1.48 : 1" if table else "PAYS 1 : 1"), ("BANKER", B_COL, "PAYS 0.62 : 1" if table else "PAYS 0.95 : 1"))):
         cx = 240 + i * 480
         ld.rounded_rectangle((cx - 214, ZONE_Y0, cx + 214, ZONE_Y1), 28, fill=col + (22,), outline=col + (170,), width=3)
         ld.text((cx, ZONE_Y0 + 28), lab, font=font(SERIF, 32), fill=col + (240,), anchor="mm")
         ld.text((cx, ZONE_Y0 + 56), pay, font=font(SANS, 14), fill=(236, 220, 180, 150), anchor="mm")
     ld.ellipse((480 - 50, 452 - 50, 480 + 50, 452 + 50), fill=T_COL + (30,), outline=T_COL + (180,), width=3)
     ld.text((480, 440), "TIE", font=font(SERIF, 24), fill=T_COL + (240,), anchor="mm")
-    ld.text((480, 468), "8 : 1", font=font(SANS, 14), fill=(236, 220, 180, 170), anchor="mm")
+    ld.text((480, 468), "9 : 1" if table else "8 : 1", font=font(SANS, 14), fill=(236, 220, 180, 170), anchor="mm")
     bg.paste(lay, (0, 0), lay)
     # 딜러
     dl = _dealer_img()
@@ -353,7 +354,13 @@ def _table_bg():
     shoe.paste(peek, (65 - peek.width // 2, 8), peek)
     sh, pad = fx.shadow(shoe, 8, (0, 6), 160)
     bg.paste(sh, (SHOE[0] - 65 - pad, SHOE[1] - 37 - pad), sh)
-    _static["bg"] = bg
+    if table:
+        ld = ImageDraw.Draw(bg)
+        ld.text((40, 104), "뱅커 첫 장은 항상 8", font=ko(18), fill=(255, 214, 240), anchor="lm")
+        for cx, t in ((240, "PAIR 11 : 1"), (720, "8 PAIR 10 : 1")):
+            ld.rounded_rectangle((cx - 204, ZONE_Y0 + 12, cx - 92, ZONE_Y0 + 42), 12, outline=(255, 220, 130), width=2, fill=(50, 14, 78))
+            ld.text((cx - 148, ZONE_Y0 + 27), t, font=font(SANS, 13), fill=(255, 226, 150), anchor="mm")
+    _static["bg" + table] = bg
     return bg
 
 
@@ -407,9 +414,9 @@ def _mix(events, dur, path):
 
 # ---------------------------------------------------------------- 영상
 def baccarat_video(p_cards, b_cards, p_vals, b_vals, winner, footer_top, footer_res,
-                   pick="플", bet=1000, payout=0, road=(), shoe=None) -> bytes:
+                   pick="플", bet=1000, payout=0, road=(), shoe=None, table="") -> bytes:
     """winner: 플/뱅/타이, pick: 건 곳, payout: 돌려받는 총액(원금 포함, 0이면 짐), road: 이전 결과 'P','B','T' 목록."""
-    bg = _table_bg()
+    bg = _table_bg(table)
     win_key = {"플": "P", "뱅": "B", "타이": "T"}[winner]
     pick_key = {"플": "P", "뱅": "B", "타이": "T"}.get(pick, "P")
     road = list(road)[-120:]
@@ -430,6 +437,8 @@ def baccarat_video(p_cards, b_cards, p_vals, b_vals, winner, footer_top, footer_
             else:
                 slot[(side, i)] = (cx + 122, CARD_Y)
     spot = {"P": (240 + 165, BADGE_Y - 4), "B": (720 + 165, BADGE_Y - 4), "T": (480, 452)}[pick_key]
+    if pick in ("플페어", "뱅페어"):
+        spot = ((240 if pick == "플페어" else 720) - 165, BADGE_Y - 4)
 
     # 시간표
     ev_snd = [(0.25, "v_nomore", 0.9)]
@@ -439,6 +448,9 @@ def baccarat_video(p_cards, b_cards, p_vals, b_vals, winner, footer_top, footer_
     t = 0.7
     for i in range(2):
         for side in (0, 1):
+            if table and (side, i) == (1, 0):  # 8바카라: 뱅커 첫 장 8은 처음부터 펼쳐져 있음
+                deal_t[(side, i)] = -1
+                continue
             deal_t[(side, i)] = t
             ev_snd.append((t + 0.05, "deal", 0.8))
             t += 0.2
@@ -446,9 +458,12 @@ def baccarat_video(p_cards, b_cards, p_vals, b_vals, winner, footer_top, footer_
     SQ = 2.4
     score_t = {}
     for side in (0, 1):
-        flip_t[(side, 0)] = t
-        ev_snd.append((t + 0.12, "flip", 0.9))
-        t += 0.35
+        if table and side:
+            flip_t[(side, 0)] = -1
+        else:
+            flip_t[(side, 0)] = t
+            ev_snd.append((t + 0.12, "flip", 0.9))
+            t += 0.35
         sq_t[(side, 1)] = t
         ev_snd += [(t + u * SQ, "squeeze", 0.5) for u in (0.0, 0.52)] + [(t + SIDE_AT * SQ, "flip", 0.35)]
         t += SQ
@@ -583,6 +598,9 @@ def baccarat_video(p_cards, b_cards, p_vals, b_vals, winner, footer_top, footer_
                     img = squeeze_image(rank, suit, sq)
                     lift = 0.25
             _place_card(fr, img, x, y, rot, lift)
+            if table and (side, i) == (1, 0) and now < t_res:  # 항상 8 테두리
+                gl = int(150 + 90 * math.sin(now * 5))
+                ImageDraw.Draw(fr).rounded_rectangle((x - CARD_W / 2 - 6, y - CARD_H / 2 - 6, x + CARD_W / 2 + 6, y + CARD_H / 2 + 6), 14, outline=(255, gl, 90), width=5)
             if (side, i) in sq_t:  # 사이드 자막 (투사이드·쓰리사이드…)
                 st2 = sq_t[(side, i)] + SIDE_AT * SQ
                 end2 = sq_t[(side, i)] + SQ + 0.5
@@ -667,9 +685,9 @@ def _encode(frames, ev_snd, dur, h, width=540):
 
 
 # ================================================================ 새 슈 (60판마다)
-def shoe_video(road, no) -> bytes:
+def shoe_video(road, no, table="") -> bytes:
     """no번째 슈가 끝남 → 카드 섞기(리플) → 슈에 넣기 → 새 슈 시작. road: 끝난 슈의 그림장."""
-    bg = _table_bg()
+    bg = _table_bg(table)
     full, empty = _road_image(list(road), label=f"{no}번째 슈 · {len(road)}판 끝")[0], _road_image([], label=f"{no + 1}번째 슈 · 0/{len(road)}")[0]
     back = _back()
     N, CX, CY = 22, 480, 400
@@ -733,7 +751,7 @@ def shoe_video(road, no) -> bytes:
 
 
 # ================================================================ .그림장 (본매·빅로드 큰 그림)
-def road_board(hist, no=1) -> bytes:
+def road_board(hist, no=1, table="") -> bytes:
     """바카라 그림장 한 장: 위 통계, 본매(최근 60판), 빅로드."""
     import io
     BW, C = 1000, 34
@@ -748,11 +766,11 @@ def road_board(hist, no=1) -> bytes:
     d = ImageDraw.Draw(im)
     for y in range(Hh):  # 펠트 그라데이션
         k = y / Hh
-        d.line((0, y, BW, y), fill=(int(14 + 10 * k), int(70 - 30 * k), int(44 - 18 * k)))
+        d.line((0, y, BW, y), fill=(int(70 - 30 * k), int(24 - 10 * k), int(100 - 40 * k)) if table else (int(14 + 10 * k), int(70 - 30 * k), int(44 - 18 * k)))
     d.rectangle((6, 6, BW - 7, Hh - 7), outline=(236, 200, 110), width=3)
     p, b, t = hist.count("P"), hist.count("B"), hist.count("T")
     n = max(1, len(hist))
-    d.text((30, 40), f"BACCARAT  그림장  ·  {no}번째 슈", font=ko(34), fill=(255, 232, 170), anchor="lm")
+    d.text((30, 40), f"{table + ' ' if table else ''}BACCARAT  그림장  ·  {no}번째 슈", font=ko(34), fill=(255, 232, 170), anchor="lm")
     # 연속
     streak_k, streak_n = None, 0
     for r in reversed([h for h in hist if h != "T"]):

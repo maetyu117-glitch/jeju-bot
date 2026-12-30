@@ -33,6 +33,7 @@ GAME_HELP = ("🎰 <b>제주유흥도감 포인트 게임</b>\n"
              "🎟 <b>.로또</b> (하루 한 번 무료)\n\n"
              "<blockquote>🎲 .홀 1000 · .짝 1000  (x1.95)\n"
              "🃏 .플 1000 · .뱅 1000 · .타이 1000  (x2 / x1.95 / x8)\n"
+             "🎱 .8플 1000 · .8뱅 1000 · .8타이 · .8플페어 · .8뱅페어  (8바카라: 뱅커 첫 장이 항상 8 · x2.48 / x1.62 / x10 / x12 / x11)\n"
              "🐉 .드래곤 1000 · .타이거 1000 · .드타 타이 1000  (x2 / 타이 x12)\n"
              "🎴 .하이로우 1000  (다음 카드 높을까 낮을까, 맞힐수록 배수가 쌓임)\n"
              "🎡 .룰렛 빨강 1000 · .룰렛 검정 · .룰렛 7  (x2 / 숫자 x36)\n"
@@ -40,7 +41,7 @@ GAME_HELP = ("🎰 <b>제주유흥도감 포인트 게임</b>\n"
              "🌊 .해녀 1억  (해녀 대박 슬롯: 당첨 길 최대 7,776개 · 연쇄 · 배수 해녀 최대 x50 · 진주 5개면 진주 모으기)\n"
              "🤿 .해녀 프리스핀 10억  (해녀 프리스핀 7번 구매 · 가격=1회 베팅의 50배 · 끝나면 꼭 진주 모으기)\n"
              "💎 .잭팟  (15칸을 다 채우면 가져가는 공동 잭팟 보기)\n"
-             "🃏 .그림장  (바카라 본매·빅로드·통계)\n"
+             "🃏 .그림장 · .8그림장  (바카라 본매·빅로드·통계)\n"
              "💥 .올인  (마지막 게임 같은 선택으로 전 재산) · .올인 플 · .올인 번개\n"
              "⚡ .번개 1000  (번개신전: 같은 그림 5~8개↑ 당첨·연쇄·번개 배수, 최대 x25,000)\n"
              "🌩 .프리스핀 10만  (번개신전 프리스핀 15회 구매 · 가격=1회 베팅의 100배 · 번개 배수 계속 쌓임)\n"
@@ -212,28 +213,28 @@ def _card():
 SHOE = 60  # 한 슈의 판 수. 다 차면 그림장을 비우고 새 슈
 
 
-def shoe_now(chat):
-    """→ (이번 슈 그림장, 몇 번째 슈)"""
-    kv = dict(db.execute("SELECT k, v FROM kv WHERE k IN (?, ?)", (f"bacroad:{chat}", f"bacshoe:{chat}")).fetchall())
-    road, no = kv.get(f"bacroad:{chat}") or "", int(kv.get(f"bacshoe:{chat}") or 1)
+def shoe_now(chat, table=""):
+    """→ (이번 슈 그림장, 몇 번째 슈). table="8" 은 8바카라 (슈가 따로)"""
+    kv = dict(db.execute("SELECT k, v FROM kv WHERE k IN (?, ?)", (f"bacroad{table}:{chat}", f"bacshoe{table}:{chat}")).fetchall())
+    road, no = kv.get(f"bacroad{table}:{chat}") or "", int(kv.get(f"bacshoe{table}:{chat}") or 1)
     return ("", no + 1) if len(road) >= SHOE else (road, no)
 
 
-def shoe_step(chat, key):
+def shoe_step(chat, key, table=""):
     """한 판 적기 → (이 판 전까지의 그림장, 몇 번째 슈). 결과가 나온 자리에서 바로 적어서 동시에 쳐도 안 빠짐."""
-    road, no = shoe_now(chat)
-    db.executemany("INSERT OR REPLACE INTO kv(k, v) VALUES(?, ?)", ((f"bacroad:{chat}", road + key), (f"bacshoe:{chat}", str(no))))
+    road, no = shoe_now(chat, table)
+    db.executemany("INSERT OR REPLACE INTO kv(k, v) VALUES(?, ?)", ((f"bacroad{table}:{chat}", road + key), (f"bacshoe{table}:{chat}", str(no))))
     db.commit()
     return road, no
 
 
-async def _new_shoe(msg, road, no, wait) -> None:
+async def _new_shoe(msg, road, no, wait, table="") -> None:
     """마지막 판 결과가 나온 뒤 새 슈 영상."""
     import asyncio
     try:
         import fx_bac
-        vid, _ = await asyncio.gather(asyncio.to_thread(fx_bac.shoe_video, road, no), asyncio.sleep(wait))
-        cap = (f"🃏 <b>{no}번째 슈 끝!</b> · {len(road)}판\n🔵 플 {road.count('P')} · 🔴 뱅 {road.count('B')} · 🟢 타이 {road.count('T')}\n\n"
+        vid, _ = await asyncio.gather(asyncio.to_thread(fx_bac.shoe_video, road, no, *([table] if table else [])), asyncio.sleep(wait))
+        cap = (f"🃏 {'<b>8바카라</b> ' if table else ''}<b>{no}번째 슈 끝!</b> · {len(road)}판\n🔵 플 {road.count('P')} · 🔴 뱅 {road.count('B')} · 🟢 타이 {road.count('T')}\n\n"
                f"✨ <b>{no + 1}번째 슈를 시작해요.</b> 그림장도 새로 시작!")
         await msg.get_bot().send_video(msg.chat_id, io.BytesIO(vid), filename="shoe.mp4", caption=prem_fn(cap) if prem_fn else cap,
                                        parse_mode="HTML", supports_streaming=True)
@@ -242,9 +243,10 @@ async def _new_shoe(msg, road, no, wait) -> None:
         _glog.warning("new shoe failed: %r", e)
 
 
-def g_baccarat(pick: str):
+def _bac_deal(eight=False):
+    """바카라 한 판 뽑기 → (플 카드, 뱅 카드, 플 점수, 뱅 점수). eight = 뱅커 첫 장이 항상 8"""
     p = [_card(), _card()]
-    b = [_card(), _card()]
+    b = [(8, "8", 8, random.choice("♠♥♦♣")) if eight else _card(), _card()]
     pv = sum(c[2] for c in p) % 10
     bv = sum(c[2] for c in b) % 10
     if pv < 8 and bv < 8:
@@ -263,6 +265,11 @@ def g_baccarat(pick: str):
             if draw:
                 b.append(_card())
         bv = sum(c[2] for c in b) % 10
+    return p, b, pv, bv
+
+
+def g_baccarat(pick: str):
+    p, b, pv, bv = _bac_deal()
     res = "플" if pv > bv else "뱅" if bv > pv else "타이"
     mult = {"플": 2, "뱅": 1.95, "타이": 8}[pick] if pick == res else 0
     if res == "타이" and pick in ("플", "뱅"):
@@ -279,6 +286,33 @@ def g_baccarat(pick: str):
         road, no = render.shoe
         return fx_bac.baccarat_video(pc, bc, pv_, bv_, res, top, footer_res,
                                      pick=pick, bet=bet, payout=payout, road=road, shoe=(no, SHOE))
+    render.key, render.shoe = {"플": "P", "뱅": "B", "타이": "T"}[res], ("", 1)
+    return mult, line, render
+
+
+# 8바카라: 뱅커 첫 장이 항상 8, 수수료 없음. 배당은 실제 테이블과 같음 (원금 포함: 플 2.48 · 뱅 1.62 · 타이 10 · 페어 12 / 11)
+BAC8_PAY = {"플": 2.48, "뱅": 1.62, "타이": 10, "플페어": 12, "뱅페어": 11}
+BAC8_NAMES = {"플레이어페어": "플페어", "뱅커페어": "뱅페어", "플페어": "플페어", "뱅페어": "뱅페어", "플레이어": "플", "플레": "플", "뱅커": "뱅", "무승부": "타이", "플": "플", "뱅": "뱅", "타이": "타이"}
+_BAC8 = re.compile(r"(?:올웨이즈8?|8?웨이즈|8|팔)(?:바카라)?(" + "|".join(BAC8_NAMES) + r")((?:[\d,]|경|조|억|만|천|백)+[Pp원]?|올인|전부)?")
+
+
+def g_bac8(pick: str):
+    p, b, pv, bv = _bac_deal(True)
+    res = "플" if pv > bv else "뱅" if bv > pv else "타이"
+    pair = {"플페어": p[0][0] == p[1][0], "뱅페어": b[0][0] == b[1][0]}
+    if pick in pair:
+        mult = BAC8_PAY[pick] if pair[pick] else 0
+    else:
+        mult = BAC8_PAY[pick] if pick == res else 1 if res == "타이" else 0  # 타이면 플·뱅은 원금 돌려줌
+    line = (f"🔵 플레이어 [{' '.join(c[3] + c[1] for c in p)}] = <b>{pv}</b>{' · 👯 페어!' if pair['플페어'] else ''}\n"
+            f"🔴 뱅커 [{' '.join(c[3] + c[1] for c in b)}] = <b>{bv}</b>{' · 👯 페어!' if pair['뱅페어'] else ''}\n"
+            f"→ <b>{ {'플': '플레이어', '뱅': '뱅커', '타이': '타이'}[res]}</b> 승")
+    pc, bc, pv_, bv_ = [(c[1], c[3]) for c in p], [(c[1], c[3]) for c in b], [c[2] for c in p], [c[2] for c in b]
+
+    def render(top, footer_res, chat_id=0, bet=0, payout=0):
+        import fx_bac
+        road, no = render.shoe
+        return fx_bac.baccarat_video(pc, bc, pv_, bv_, res, top, footer_res, pick=pick, bet=bet, payout=payout, road=road, shoe=(no, SHOE), table="8")
     render.key, render.shoe = {"플": "P", "뱅": "B", "타이": "T"}[res], ("", 1)
     return mult, line, render
 
@@ -493,11 +527,13 @@ def g_ladder(pick: str):
         return mult, line
 
 
-PICK_LABEL = {"플": "플레이어", "뱅": "뱅커", "타이": "타이"}
+PICK_LABEL = {"플": "플레이어", "뱅": "뱅커", "타이": "타이", "플페어": "플레이어 페어", "뱅페어": "뱅커 페어"}
 
 
-def _result_word(detail: str) -> str:
+def _result_word(detail: str, pick=None) -> str:
     """바카라는 '뱅커 승 · ' 처럼 결과를 앞에 붙임."""
+    if pick in ("플페어", "뱅페어"):
+        return f"{PICK_LABEL[pick]} · "
     m = re.search(r"→ <b>(플레이어|뱅커|타이)</b>", detail)
     return f"{m.group(1)}{' 승' if m.group(1) != '타이' else ''} · " if m else ""
 
@@ -508,6 +544,9 @@ def parse(text: str):
     t = text.split()
     if not t:
         return None
+    m = _BAC8.fullmatch("".join(t))  # '.8뱅 1억' '.8 뱅 1억' '.올웨이즈 뱅 1억' '.8바카라 뱅 1억'
+    if m:
+        return g_bac8, BAC8_NAMES[m[1]], m[2], "8바카라"
     m = re.fullmatch(r"([가-힣]+)(\d[\d,]*(?:조|억|만|천|백)?.*)", t[0])
     if m and m.group(1) in GAME_WORDS:  # '슬롯500만' 처럼 붙여 써도 됨
         t = [m.group(1), m.group(2)] + t[1:]
@@ -610,10 +649,13 @@ async def play(msg, user, parsed) -> None:
         if media.got:
             detail += f"\n🎊🎊 <b>공동 잭팟!!</b> +{fmt(media.got)}"
         detail += f"\n💎 공동 잭팟 <b>{fmt(left)}</b>"
+    if name == "8바카라":
+        win = bet * round(mult * 100) // 100
     new = change(msg.chat_id, user.id, win - bet)
     ended = None
-    if name == "바카라":
-        media.shoe = shoe_step(msg.chat_id, media.key)
+    table = "8" if name == "8바카라" else ""
+    if name in ("바카라", "8바카라"):
+        media.shoe = shoe_step(msg.chat_id, media.key, table)
         if len(media.shoe[0]) + 1 >= SHOE:
             ended = (media.shoe[0] + media.key, media.shoe[1])
     if name == "드래곤타이거":
@@ -635,19 +677,19 @@ async def play(msg, user, parsed) -> None:
         # 영상과 결과를 맞추려고 처음엔 건 곳·금액만 보여 주고, 결과 장면에 맞춰 설명글을 바꿈
         where = PICK_LABEL.get(pick, pick) if pick else ""
         bet_line = f"<b>{where}</b>에 <b>{fmt(bet)}</b>" if where else f"<b>{fmt(bet)}</b> 베팅"
-        pending = (f"{'🃏' if name == '바카라' else '🎰'} [{name}] {mention(user)}\n{bet_line}\n"
-                   f"{'🂠 딜링 중…' if name == '바카라' else '⏳ 결과 공개 중…'}")
+        pending = (f"{'🃏' if '바카라' in name else '🎰'} [{name}] {mention(user)}\n{bet_line}\n"
+                   f"{'🂠 딜링 중…' if '바카라' in name else '⏳ 결과 공개 중…'}")
         at = Fast(msg, pending)
         try:
             import cards
             label = PICK_LABEL.get(pick, pick) if pick else ""
             top = f"{user.full_name[:10]} · {name}{(' ' + label) if label else ''} · 베팅 {fmt(bet)}"
             if mult > 1:
-                res_txt, res_col = f"{_result_word(detail)}승리  +{fmt(win - bet)}", (255, 215, 90)
+                res_txt, res_col = f"{_result_word(detail, pick)}승리  +{fmt(win - bet)}", (255, 215, 90)
             elif mult == 1:
-                res_txt, res_col = f"{_result_word(detail)}무승부  ±0P", (200, 200, 200)
+                res_txt, res_col = f"{_result_word(detail, pick)}무승부  ±0P", (200, 200, 200)
             else:
-                res_txt, res_col = f"{_result_word(detail)}패배  -{fmt(bet - win)}", (255, 110, 110)
+                res_txt, res_col = f"{_result_word(detail, pick)}패배  -{fmt(bet - win)}", (255, 110, 110)
             import asyncio
             if callable(media):  # 고화질 MP4
                 media = await asyncio.to_thread(media, top, (res_txt, res_col, mult > 1), msg.chat_id, bet, win)
@@ -679,7 +721,7 @@ async def play(msg, user, parsed) -> None:
                     _reveal_save(sent.chat_id, sent.message_id, text, time.time() + reveal + REVEAL_LAG)
                     asyncio.ensure_future(_reveal_caption(sent, text, reveal))
                     if ended:
-                        asyncio.ensure_future(_new_shoe(msg, *ended, reveal + REVEAL_LAG + 3))
+                        asyncio.ensure_future(_new_shoe(msg, *ended, reveal + REVEAL_LAG + 3, table))
                     return
                 except RetryAfter as e:
                     wait = e.retry_after.total_seconds() if hasattr(e.retry_after, "total_seconds") else e.retry_after
@@ -691,7 +733,7 @@ async def play(msg, user, parsed) -> None:
     await (at.fail(text) if at else say(msg, text))
     if ended:
         import asyncio
-        asyncio.ensure_future(_new_shoe(msg, *ended, 1))
+        asyncio.ensure_future(_new_shoe(msg, *ended, 1, table))
 
 
 REVEAL_LAG = 1.2  # 받아서 재생이 시작되기까지 걸리는 시간 여유(초)
@@ -979,20 +1021,25 @@ async def do_help(msg, user) -> None:
     await say(msg, GAME_HELP)
 
 
-async def do_road(msg, user):
+async def do_road8(msg, user):
+    """8바카라 그림장."""
+    await do_road(msg, user, "8")
+
+
+async def do_road(msg, user, table=""):
     """바카라 그림장 (본매·빅로드·통계)."""
     import asyncio
     import fx_bac
-    hist, no = shoe_now(msg.chat_id)
+    hist, no = shoe_now(msg.chat_id, table)
     hist = list(hist)
-    png = await asyncio.to_thread(fx_bac.road_board, hist, no)
-    cap = (f"🃏 <b>바카라 그림장</b> · {no}번째 슈 {len(hist)}/{SHOE}판\n"
+    png = await asyncio.to_thread(fx_bac.road_board, hist, no, table)
+    cap = (f"🃏 <b>{table}바카라 그림장</b> · {no}번째 슈 {len(hist)}/{SHOE}판\n"
            f"🔵 플 {hist.count('P')} · 🔴 뱅 {hist.count('B')} · 🟢 타이 {hist.count('T')}") if hist else \
-        f"🃏 <b>{no}번째 슈</b>가 막 시작됐어요. <b>.플 1만</b> 으로 첫 판을 열어 보세요!"
+        f"🃏 <b>{no}번째 슈</b>가 막 시작됐어요. <b>.{table}플 1만</b> 으로 첫 판을 열어 보세요!"
     await msg.reply_photo(png, caption=prem_fn(cap) if prem_fn else cap, parse_mode="HTML")
 
 
-SIMPLE = {"그림장": do_road, "출목표": do_road, "본매": do_road, "빅로드": do_road, "바카라그림": do_road,
+SIMPLE = {"8그림장": do_road8, "그림장8": do_road8, "8 그림장": do_road8, "그림장 8": do_road8, "8바카라 그림장": do_road8, "8바카라그림장": do_road8, "그림장": do_road, "출목표": do_road, "본매": do_road, "빅로드": do_road, "바카라그림": do_road,
           "지갑": do_wallet, "포인트": do_wallet, "잔고": do_wallet, "돈받기": do_claim,
           "부자랭킹": do_rich, "포인트랭킹": do_rich, "로또": do_lotto, "게임": do_help, "명령어": do_help, "명령": do_help, "도움말": do_help,
           "낚시": do_fish, "주식": do_market, "시세": do_market, "주식시세": do_market,
@@ -1048,6 +1095,12 @@ async def handle(msg, user, text=None) -> bool:
         await say(msg, f"💎 <b>공동 잭팟</b>  <b>{fmt(pearl.pot(db, msg.chat_id))}</b>\n\n"
                        f"🌊 <b>.해녀 1억</b> 을 돌릴 때마다 건 돈의 2%가 쌓여요.\n진주 {pearl.NEED}개가 나오면 <b>진주 모으기</b> 시작, "
                        f"{pearl.CELLS}칸을 다 채운 한 명이 가져가요!\n<i>한 번에 건 돈의 {pearl.POT_MAX}배까지, <b>.해녀 프리스핀</b>은 {pearl.FREE_POT}배까지 받을 수 있어요</i>")
+        return True
+    if "".join(t) in ("8바카라", "팔바카라", "올웨이즈", "올웨이즈8", "올웨이즈바카라", "올웨이즈8바카라", "웨이즈", "8웨이즈", "웨이즈바카라", "8웨이즈바카라"):
+        await say(msg, "🃏 <b>8바카라</b> · 뱅커 첫 장이 <b>항상 8</b>! 나머지 규칙은 바카라와 같고 수수료가 없어요\n"
+                       "<b>.8플 1억</b>  (x2.48)\n<b>.8뱅 1억</b>  (x1.62)\n<b>.8타이 1억</b>  (x10)\n"
+                       "<b>.8플페어 1억</b>  (첫 두 장이 같은 숫자, x12)\n<b>.8뱅페어 1억</b>  (두 번째도 8, x11)\n<b>.8그림장</b>\n"
+                       "<i>타이가 나오면 플·뱅에 건 돈은 돌려받아요 · 슈와 그림장은 바카라와 따로예요</i>")
         return True
     if t[0] in DT_WORDS and (len(t) == 1 or t[1] not in DT_ALIAS):
         await say(msg, "🐉🐯 <b>드래곤타이거</b> · 카드 한 장씩, 높은 쪽이 이겨요 (A가 가장 낮고 K가 가장 높음)\n"
