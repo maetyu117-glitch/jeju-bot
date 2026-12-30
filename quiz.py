@@ -184,6 +184,17 @@ async def on_chat(msg, user) -> None:
     text = (f"🎉 <b>정답!</b> {G.mention(user)} 님\n✅ <b>{html.escape(d['ans'])}</b>\n🎁 <b>{html.escape(_gift(d))}</b>"
             + (" <i>(방장이 직접 드려요)</i>" if d["gift"] else " 획득!") + bal + (_final(d) if last else f"\n\n<i>잠시 뒤 다음 문제가 나와요 ({d['no'] + 1}/{d['rounds']})</i>"))
     await _photo(msg.get_bot(), msg.chat_id, (d["ans"], f"{clean(user.full_name)}님 정답!", f"+{_gift(d)}" if not d["gift"] else d["gift"], True), text, reply_to_message_id=msg.message_id)
+    if d["gift"]:
+        await tell(msg.get_bot(), user, "초성 퀴즈", d["gift"])
+
+
+async def tell(bot, user, what, gift) -> None:
+    """진짜 상품은 방장이 보내야 하니 받을 사람을 1:1 로 알려 줌."""
+    at = f" @{user.username}" if getattr(user, "username", None) else ""
+    try:
+        await bot.send_message(OWNER, G.prem_fn(f"🎁 <b>상품 보낼 분</b>\n{what} · {G.mention(user)}{at}\n<b>{html.escape(gift)}</b>"), parse_mode="HTML")
+    except Exception as e:
+        log.warning("prize note failed: %r", e)
 
 
 async def tick(context) -> None:
@@ -211,7 +222,12 @@ async def tick(context) -> None:
 
 
 HOW = ("🧩 <b>초성 퀴즈</b>\n<b>.초성퀴즈</b>  정답을 직접 정하기 (봇이 1:1로 물어봐요)\n\n🎲 <b>봇이 대신 내기</b>\n<b>.초성퀴즈 랜덤</b>  한 문제 (상금 100조)\n"
-       "<b>.초성퀴즈 1경 5문제</b>  상금과 문제 수 정하기 (10문제까지)\n\n<b>.정답</b>  1:1로 정답 보기 · <b>.퀴즈그만</b>  멈추기")
+       "<b>.초성퀴즈 1경 5문제</b>  상금과 문제 수 정하기 (10문제까지)\n<b>.초성퀴즈 배민쿠폰 5천원 5문제</b>  맞힌 문제마다 쿠폰 한 장\n\n<b>.정답</b>  1:1로 정답 보기 · <b>.퀴즈그만</b>  멈추기")
+
+
+def gift_like(s) -> bool:
+    """포인트가 아니라 진짜 상품인지."""
+    return bool(re.search(r"쿠폰|배민|기프티콘|상품권|교환권|커피|치킨|[\d천만]원$", s or ""))
 
 
 def _new(prize=PRIZE, gift="", rounds=1, own=False, ans="", hint=""):
@@ -339,6 +355,11 @@ async def handle(msg, user, cmd, bot) -> bool:
     m = re.search(r"(\d{1,2})\s*(?:문제|개|판)", rest)
     if m:
         rounds, rest = int(m[1]), rest[:m.start()] + rest[m.end():]
+    if gift_like(rest) and 1 <= rounds <= 10:  # '배민쿠폰 5천원' → 맞힌 문제마다 한 장
+        await _ask(bot, GROUP, _new(0, " ".join(rest.split())[:30], rounds))
+        if not home:
+            await G.say(msg, "✅ 방에서 퀴즈를 시작했어요.")
+        return True
     rest = "".join(rest.split())
     n = G.parse_amount(rest, 0) if rest else PRIZE
     if not n or not 1 <= rounds <= 10 or n > 100 * 10**16:

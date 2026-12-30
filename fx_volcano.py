@@ -99,7 +99,7 @@ def video(label, first=10) -> bytes:
     puffs = [(r.uniform(0, 3.8), r.gauss(0, 60), r.uniform(95, 165), r.uniform(-40, 40), r.randrange(8), r.uniform(.8, 1.6)) for _ in range(46)]
     bolts = [(BOOM + .55, 0), (BOOM + 1.5, 1), (BOOM + 2.7, 2), (BOOM + 3.9, 3)]
     bimg = [ImageChops.screen(Image.new("RGB", (W, H)), _bolt(40 + k, CX + (k % 2 * 2 - 1) * 60, 20, CX + (k % 2 * 2 - 1) * (170 + 20 * k), 230, 5).convert("RGB")) for _, k in bolts]
-    t1, t2, t3 = _w("한라산 분화!", 128, GOLD), _w(f"상금 {label}", 76, RED), _w(f"먼저 줍는 {first}명이 가져가요", 42, WHITE)
+    t1, t2, t3 = _w("한라산 분화!", 128, GOLD), _w(f"{'상품' if label.endswith('원') or '쿠폰' in label else '상금'} {label}", 76, RED), _w(f"먼저 줍는 {first}명이 가져가요", 42, WHITE)
 
     def frames(idx):
         for i in idx:

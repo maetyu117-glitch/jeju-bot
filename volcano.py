@@ -29,6 +29,11 @@ def setup(owner) -> None:
     CREATE TABLE IF NOT EXISTS volcano(id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER, prize INTEGER, ts REAL);
     CREATE TABLE IF NOT EXISTS volcano_pick(vid INTEGER, user_id INTEGER, name TEXT, amt INTEGER, PRIMARY KEY(vid, user_id));
     """)
+    have = {r[1] for r in G.db.execute("PRAGMA table_info(volcano)")}
+    for c in ("gift TEXT DEFAULT ''", "slots INTEGER DEFAULT 10"):  # 쿠폰 분화: 상품 이름과 받을 사람 수
+        if c.split()[0] not in have:
+            G.db.execute(f"ALTER TABLE volcano ADD COLUMN {c}")
+    G.db.commit()
     # 2026-12-29 방장 요청: 채팅 2000번 · 12시간 간격 · 상금 200조 (한 번만)
     if not G.db.execute("SELECT 1 FROM kv WHERE k='volcano_set:1229'").fetchone():
         for k, v in G.db.execute("SELECT k, v FROM kv WHERE k LIKE 'volcano:%'").fetchall():
@@ -111,24 +116,26 @@ async def on_chat(msg, user) -> None:
 
 def _post(vid, prize, crowd=0):
     rows = G.db.execute("SELECT user_id, name, amt FROM volcano_pick WHERE vid=? ORDER BY rowid", (vid,)).fetchall()
-    ts = G.db.execute("SELECT ts FROM volcano WHERE id=?", (vid,)).fetchone()[0]
-    left = len(SHARE) - len(rows)
+    ts, gift, slots = G.db.execute("SELECT ts, gift, slots FROM volcano WHERE id=?", (vid,)).fetchone()
+    left = slots - len(rows)
     live = left > 0 and time.time() - ts < OPEN
-    text = f"🌋 <b>한라산 분화!</b> 상금 <b>{_short(prize)}</b>\n"
-    text += f"👇 먼저 줍는 {len(SHARE)}명이 가져가요 <i>({OPEN // 60}분 안에)</i>" if live else "🔒 <b>줍기 끝!</b>"
+    text = f"🌋 <b>한라산 분화!</b> {'상품' if gift else '상금'} <b>{html.escape(gift) if gift else _short(prize)}</b>\n"
+    text += f"👇 먼저 줍는 {slots}명이 {'한 장씩 ' if gift else ''}가져가요 <i>({OPEN // 60}분 안에)</i>" if live else "🔒 <b>줍기 끝!</b>"
     for k, (i, n, a) in enumerate(rows, 1):
-        text += f'\n{("🥇", "🥈", "🥉")[k - 1] if k < 4 else f"{k}."} <a href="tg://user?id={i}">{html.escape(n[:20])}</a> +{_short(a)}'
+        text += f'\n{("🥇", "🥈", "🥉")[k - 1] if k < 4 else f"{k}."} <a href="tg://user?id={i}">{html.escape(n[:20])}</a> ' + (f"🎁 {html.escape(gift)}" if gift else f"+{_short(a)}")
+    if gift and rows:
+        text += "\n<i>상품은 방장이 직접 드려요</i>"
     kb = InlineKeyboardMarkup([[InlineKeyboardButton(f"💰 줍기! (남은 자리 {left})", callback_data=f"vo:{vid}", api_kwargs={"style": "danger"})]]) if live else None
     return text, kb
 
 
-async def erupt(bot, chat, prize, crowd=0) -> None:
-    vid = G.db.execute("INSERT INTO volcano(chat_id, prize, ts) VALUES(?,?,?)", (chat, prize, time.time())).lastrowid
+async def erupt(bot, chat, prize, crowd=0, gift="", slots=len(SHARE)) -> None:
+    vid = G.db.execute("INSERT INTO volcano(chat_id, prize, ts, gift, slots) VALUES(?,?,?,?,?)", (chat, prize, time.time(), gift, slots)).lastrowid
     G.db.commit()
     log.info("game volcano erupt id=%s prize=%s crowd=%s", vid, prize, crowd)
     try:
         import fx_volcano
-        vid_file = await asyncio.to_thread(fx_volcano.video, _short(prize), len(SHARE))
+        vid_file = await asyncio.to_thread(fx_volcano.video, gift or _short(prize), slots)
     except Exception as e:
         log.warning("volcano video failed: %r", e)
         vid_file = None
@@ -144,6 +151,8 @@ async def erupt(bot, chat, prize, crowd=0) -> None:
         await asyncio.sleep(OPEN + 1)
         await _show(m, vid, prize)
     asyncio.ensure_future(close())
+    if gift:
+        return
     try:
         import news9
         news9.note(chat, 0, "volcano", amt=prize)
@@ -166,28 +175,31 @@ async def _show(message, vid, prize) -> None:
 async def on_button(update, context) -> None:
     q = update.callback_query
     vid, u, chat = int(q.data.split(":")[1]), q.from_user, q.message.chat_id
-    r = G.db.execute("SELECT prize, ts FROM volcano WHERE id=? AND chat_id=?", (vid, chat)).fetchone()
+    r = G.db.execute("SELECT prize, ts, gift, slots FROM volcano WHERE id=? AND chat_id=?", (vid, chat)).fetchone()
     if not r or u.is_bot:
         await q.answer()
         return
-    prize, ts = r
+    prize, ts, gift, slots = r
     # 아래 commit 까지 기다림(await) 없이: 자리·상금이 겹치지 않음
     n = G.db.execute("SELECT count(*) FROM volcano_pick WHERE vid=?", (vid,)).fetchone()[0]
     had = G.db.execute("SELECT amt FROM volcano_pick WHERE vid=? AND user_id=?", (vid, u.id)).fetchone()
     if had:
-        await q.answer(f"이미 {_short(had[0])} 주웠어요 👍")
+        await q.answer(f"이미 {gift or _short(had[0])} 주웠어요 👍")
         return
-    if n >= len(SHARE) or time.time() - ts >= OPEN:
+    if n >= slots or time.time() - ts >= OPEN:
         await q.answer("앗, 다 식었어요… 다음 분화를 노려 보세요 🌋")
         await _show(q.message, vid, prize)
         return
-    amt = prize * SHARE[n] // 100
+    amt = 0 if gift else prize * SHARE[n] // 100
     G.balance(chat, u)
     G.db.execute("INSERT INTO volcano_pick VALUES(?,?,?,?)", (vid, u.id, u.full_name, amt))
     G.add_points(chat, u.id, amt)
     G.db.commit()
     log.info("game volcano pick id=%s %s no=%s amt=%s", vid, u.id, n + 1, amt)
-    await q.answer(f"{n + 1}등으로 {_short(amt)} 주웠어요! 💰")
+    await q.answer(f"{n + 1}등으로 {gift or _short(amt)} 주웠어요! {'🎁' if gift else '💰'}")
+    if gift:
+        import quiz
+        await quiz.tell(context.bot, u, f"한라산 분화 {n + 1}등", gift)
     if vid not in _edit_wait:  # 한꺼번에 눌러도 글은 모아서 고침
         _edit_wait.add(vid)
         try:
@@ -207,6 +219,17 @@ async def handle(msg, user, cmd) -> bool:
             await G.say(msg, "🔒 한라산 설정은 방장만 바꿀 수 있어요.")
             return True
         val = "".join(t[2:])
+        if t[1] in ("분화", "쿠폰", "터트려", "터뜨려") and val:  # .한라산 분화 배민쿠폰 1만원 3명
+            import re
+            from quiz import gift_like
+            s = " ".join(t[2:])
+            m = re.search(r"(\d{1,2})\s*(?:명|장|개)$", s)
+            gift, k = (s[:m.start()].strip() if m else s)[:20], int(m[1]) if m else 1
+            if not gift_like(gift) or not 1 <= k <= 10:
+                await G.say(msg, "🌋 이렇게 써 주세요\n<b>.한라산 분화 배민쿠폰 1만원 3명</b>  (먼저 줍는 3명에게 한 장씩, 10명까지)")
+                return True
+            await erupt(msg.get_bot(), msg.chat_id, 0, gift=gift, slots=k)
+            return True
         if t[1] == "상금" and (n := G.parse_amount(val, 0) if val else None) and 0 < n <= 100 * 10**16:
             d["prize"] = n
         elif t[1] == "목표" and val.isdigit() and 10 <= int(val) <= 5000:
