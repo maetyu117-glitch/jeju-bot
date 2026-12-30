@@ -175,7 +175,7 @@ def answer(chat, text, name, uid=0) -> str:
     got = _fact(chat, t, uid, name)
     if got:
         return got
-    m = re.search(r"([가-힣A-Za-z0-9]{1,10})\s*(?:vs|아니면|(?<=\s)대(?=\s)|(?<=[가-힣])[이]?랑(?=\s))\s*([가-힣A-Za-z0-9]{1,10})(.*)", t, re.I)
+    m = re.search(r"([가-힣A-Za-z0-9]{1,10}?)\s*(?:vs|아니면|(?<=\s)대(?=\s)|(?<=[가-힣])[이]?랑(?=\s))\s*([가-힣A-Za-z0-9]{1,10})(.*)", t, re.I)
     if m and (not re.search(r"랑\s", m[0]) or re.search(r"중|뭐가|골라|나아|낫", m[3])):
         return f"{html.escape(random.choice(m.groups()[:2]))} ㄱㄱ {random.choice(['고민 끝 ㅋㅋ', '이유는 없음 ㅋㅋ', '해녀 촉임 ㅋㅋ'])}"
     if re.search(r"[가-힣]까\s*말까|(?:할|갈|살|탈|볼|될|딸|이길|오를|붙을|먹을|마실|잘|해도\s*될|가도\s*될|있을)까|가능|되나|될라나", t) and not re.search(r"뭐|어디|언제|누구|누가|몇|어떻", t):
