@@ -17,6 +17,7 @@ import give
 import talk
 import quiz
 import ox
+import typo
 import volcano
 import fight
 import hashlib
@@ -779,6 +780,20 @@ async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await say(update.message, f"{COMMANDS}\n\n{RULES}", reply_markup=game_kb())
 
 
+async def run_command(msg, user, cmd, context) -> bool:
+    """명령 하나를 실행. 아는 명령이면 True."""
+    if await boss.handle(msg, user, cmd, context.bot) or await give.handle(msg, user, cmd, context.bot) or await leave.handle(msg, user, cmd, context.bot) or await evad.handle(msg, user, cmd, context.bot) or await event.handle(msg, user, cmd, context.bot) or await volcano.handle(msg, user, cmd) or await fight.handle(msg, user, cmd, context.bot) or await news9.handle(msg, user, cmd) or await talk.handle(msg, user, cmd) or await ox.handle(msg, user, cmd, context.bot) or await quiz.handle(msg, user, cmd, context.bot):
+        return True
+    if cmd in KEYWORDS:
+        await KEYWORDS[cmd](msg, user)
+        return True
+    t0 = time.time()
+    if await games.handle(msg, user, cmd):
+        log.info("cmd ok %s: %s (%.1f초)", user.id, cmd[:40], time.time() - t0)
+        return True
+    return False
+
+
 async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not in_group(update) or update.message is None:
         return
@@ -790,15 +805,16 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     text = (msg.text or "").strip()
     if len(text) > 1 and text[0] in "./":  # 명령은 앞에 . 이나 / 를 붙여야 작동 (일반 채팅과 구분)
         cmd = text[1:].strip()
-        if await boss.handle(msg, user, cmd, context.bot) or await give.handle(msg, user, cmd, context.bot) or await leave.handle(msg, user, cmd, context.bot) or await evad.handle(msg, user, cmd, context.bot) or await event.handle(msg, user, cmd, context.bot) or await volcano.handle(msg, user, cmd) or await fight.handle(msg, user, cmd, context.bot) or await news9.handle(msg, user, cmd) or await talk.handle(msg, user, cmd) or await ox.handle(msg, user, cmd, context.bot) or await quiz.handle(msg, user, cmd, context.bot):
+        if await run_command(msg, user, cmd, context):
             return
-        if cmd in KEYWORDS:
-            await KEYWORDS[cmd](msg, user)
-            return
-        t0 = time.time()
-        if await games.handle(msg, user, cmd):
-            log.info("cmd ok %s: %s (%.1f초)", user.id, cmd[:40], time.time() - t0)
-            return
+        fixed, sure = typo.fix(cmd)
+        if fixed:
+            log.info("typo %s: %s -> %s sure=%s", user.id, cmd[:40], fixed, sure)
+            if not sure:
+                await typo.ask(msg, user, fixed)
+                return
+            if await run_command(msg, user, fixed[0], context):
+                return
         log.info("cmd unknown %s: %s", user.id, cmd[:40])
     else:
         news9.chat_one(msg.chat_id, user.id)
@@ -981,6 +997,8 @@ def main() -> None:
     boss.setup(prem, shop.OWNER_ID)
     quiz.setup(shop.OWNER_ID, GROUP_ID)
     ox.setup(shop.OWNER_ID, GROUP_ID)
+    typo.setup(run_command, KEYWORDS)
+    app.add_handler(CallbackQueryHandler(typo.on_button, pattern=r"^ty:"))
     app.add_handler(CallbackQueryHandler(ox.on_button, pattern=r"^ox[aj]?:"))
     if GROUP_ID:
         app.job_queue.run_repeating(evad.tick, interval=60, first=20)  # 이벤트 공지 5시간마다
