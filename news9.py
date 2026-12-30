@@ -105,7 +105,9 @@ def stories(chat, since):
     if r:
         n = who(r[0])
         add("생활", f"{n} 씨, {r[1]} 구매", _amt(r[2]), "gold", f"photo:{r[1]}", f"생활 소식입니다. {n} 씨가 {_amt(r[2])}짜리 {josa(r[1], '을', '를')} 샀습니다. 주민들의 부러움을 사고 있습니다.")
-    r = q("SELECT user_id, sum(amt) s, count(*) c @ AND kind='game' GROUP BY user_id ORDER BY c DESC LIMIT 1")
+    r = q("SELECT user_id, 0, count(*) c @ AND kind='game' GROUP BY user_id ORDER BY c DESC LIMIT 1")
+    if r:  # 합계는 파이썬에서: 경 단위가 쌓이면 SQLite 정수 한도를 넘어 멈춤
+        r = (r[0], sum(x[0] for x in db.execute("SELECT amt FROM daylog WHERE chat_id=? AND ts>? AND kind='game' AND user_id=?", (chat, since, r[0]))), r[2])
     if r and r[2] >= 10:
         n = who(r[0])
         add("인물", f"오늘의 승부사 {n} 씨", f"게임 {r[2]}판", "gold", "crown", f"오늘의 승부사는 {n} 씨입니다. 하루 동안 {r[2]}판을 하고 " + (f"{josa(_amt(r[1]), '을', '를')} {'벌었습니다' if r[1] > 0 else '잃었습니다'}." if r[1] else "본전을 지켰습니다."))

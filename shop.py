@@ -889,7 +889,7 @@ def do_rent(chat, user) -> str:
 
 def assets_text(chat, who) -> str:
     bal, have, mk = G.balance(chat, who), owned(chat, who.id), market()[0]
-    stock = G.db.execute("SELECT COALESCE(SUM(h.qty*s.price),0) FROM holdings h JOIN stocks s ON s.name=h.name "
+    stock = G.db.execute("SELECT CAST(TOTAL(h.qty*s.price) AS INTEGER) FROM holdings h JOIN stocks s ON s.name=h.name "
                          "WHERE h.chat_id=? AND h.user_id=?", (chat, who.id)).fetchone()[0]
     out, total = [f"👑 <b>{G.mention(who)} 님 재산</b>", f"💰 지갑 <b>{G.fmt(bal)}</b>"], bal + stock
     if stock:
