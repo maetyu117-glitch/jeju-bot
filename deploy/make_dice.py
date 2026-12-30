@@ -6,7 +6,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.ins
 import numpy as np, wave
 import fx, fx_bac as X
 W, H, FPS, SR = 960, 600, 30, 44100
-OUT = os.path.join(ROOT, "assets", "dice"); os.makedirs(OUT, exist_ok=True)
+OUT = os.environ.get("DICE_OUT") or os.path.join(ROOT, "assets", "dice"); os.makedirs(OUT, exist_ok=True)
 
 
 def load(n):
@@ -43,7 +43,7 @@ with tempfile.TemporaryDirectory() as td:
                     n = "".join(map(str, c)); raw, wav = os.path.join(td, n + ".raw"), os.path.join(td, "a.wav")
                     sound(j, (c[0] > c[1]) - (c[0] < c[1]) if kind == "vs" else c[2], wav)
                     subprocess.run([fx.FFMPEG, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr0", "-s", f"{W}x{H}", "-r", str(FPS), "-i", raw, "-i", wav,
-                                    "-c:v", "libx264", "-preset", "veryslow", "-crf", "22" if kind == "vs" else "25", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "96k",
+                                    "-c:v", "libx264", "-preset", "veryslow", "-crf", "25", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "96k",
                                     os.path.join(OUT, f"{'' if kind == 'vs' else 's'}{s}_{n}.mp4")], check=True)
                     os.unlink(raw)
                 print(kind, s, k, flush=True)

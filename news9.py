@@ -119,15 +119,69 @@ def stories(chat, since):
     return out[:6]
 
 
+def find(chat, word):
+    """이름 일부로 멤버 찾기 → (번호, 이름) · 없으면 None. '나'·'저' 는 방장."""
+    if word in ("나", "저", "내", "방장"):
+        word = None
+    rows = [(u, clean(n or "")) for u, n in G.db.execute("SELECT user_id, name FROM wallet WHERE chat_id=? ORDER BY points DESC", (chat,)).fetchall()]
+    if word is None:
+        return next(((u, n) for u, n in rows if u == OWNER), None)
+    key = lambda x: "".join(x.split()).lower()
+    for ok in (lambda n: key(n) == key(word), lambda n: key(n).startswith(key(word)), lambda n: key(word) in key(n)):
+        hit = next(((u, n) for u, n in rows if n and ok(n)), None)
+        if hit:
+            return hit
+    return None
+
+
+def special(chat, people, since):
+    """고른 멤버들의 지난 하루 소식. 전부 실제 기록에서만."""
+    out, each = [], 3 if len(people) == 1 else 2 if len(people) < 4 else 1
+    n_all = lambda sql, *a: G.db.execute(sql, (chat, *a)).fetchall()
+    talk = sorted(n_all("SELECT user_id, sum(n) FROM daychat WHERE chat_id=? AND hour>? GROUP BY user_id", int(since) // 3600), key=lambda x: -x[1])
+    rich = [u for u, _ in n_all("SELECT user_id, points FROM wallet WHERE chat_id=? ORDER BY points DESC")]
+    for uid, n in people:
+        got, log_ = [], n_all("SELECT kind, name, amt, other FROM daylog WHERE chat_id=? AND ts>? AND user_id=?", since, uid)
+
+        def add(rank, tag, head, big, tone, art, say):
+            got.append((rank, {"tag": tag, "head": head, "big": big, "tone": tone, "art": art, "say": say}))
+        buys = sorted((x for x in log_ if x[0] == "buy"), key=lambda x: -x[2])
+        if buys:
+            top, total = buys[0], _amt(sum(x[2] for x in buys))
+            if len(buys) > 1:
+                add(0, "생활", f"{n} 씨, 물건 {len(buys)}번 구매", total, "gold", f"photo:{top[1]}", f"{n} 씨가 하루 동안 물건을 {len(buys)}번 사들였습니다. 가장 비싼 것은 {_amt(top[2])}짜리 {top[1]}. 쓴 돈은 모두 {total}입니다.")
+            else:
+                add(0, "생활", f"{n} 씨, {top[1]} 구매", total, "gold", f"photo:{top[1]}", f"{n} 씨가 {total}짜리 {josa(top[1], '을', '를')} 샀습니다. 주민들의 부러움을 사고 있습니다.")
+        games = [x for x in log_ if x[0] == "game"]
+        win, lose = max(games, key=lambda x: x[2], default=None), min(games, key=lambda x: x[2], default=None)
+        if win and win[2] > 0:
+            add(1, "경제", f"{n} 씨, {win[1]} 한 판에 대박", f"+{_amt(win[2])}", "up", "up", f"{n} 씨가 {win[1]} 한 판으로 {josa(_amt(win[2]), '을', '를')} 벌었습니다. 하루 동안 게임은 모두 {len(games)}판을 했습니다.")
+        if lose and lose[2] < 0:
+            add(2 if win and win[2] > 0 else 1, "사건", f"{n} 씨, {lose[1]}에서 큰 손실", f"-{_amt(lose[2])}", "down", "down", f"안타까운 소식입니다. {n} 씨가 {lose[1]} 한 판에 {josa(_amt(lose[2]), '을', '를')} 잃었습니다. 심심한 위로를 전합니다.")
+        duel = max((x for x in log_ if x[0] == "duel"), key=lambda x: x[2], default=None)
+        if duel:
+            foe = G.db.execute("SELECT name FROM wallet WHERE chat_id=? AND user_id=?", (chat, duel[3])).fetchone()
+            foe = clean(foe[0]) if foe else "상대"
+            add(1.5, "스포츠", f"{n} 씨, 1:1 대결 승리", f"{n} 승 · {foe} 패", "gold", "duel", f"스포츠 소식입니다. {n} 씨가 {foe} 씨와의 대결에서 이겨 {josa(_amt(duel[2]), '을', '를')} 가져갔습니다.")
+        chat_n = next(((k + 1, c) for k, (u, c) in enumerate(talk) if u == uid), None)
+        if chat_n:
+            add(3 if chat_n[0] > 3 else .5, "문화", f"{n} 씨, 오늘 수다 {chat_n[0]}위", f"채팅 {chat_n[1]}번", "gold", "chat", f"{n} 씨는 하루 동안 채팅 {chat_n[1]}번으로 수다 {chat_n[0]}위를 기록했습니다.")
+        if not got and uid in rich:
+            pts = G.db.execute("SELECT points FROM wallet WHERE chat_id=? AND user_id=?", (chat, uid)).fetchone()[0]
+            add(9, "인물", f"{n} 씨, 방 재산 {rich.index(uid) + 1}위", _amt(pts), "gold", "crown", f"{n} 씨는 오늘 조용한 하루를 보냈습니다. 현재 재산은 {_amt(pts)}으로 방에서 {rich.index(uid) + 1}위입니다.")
+        out += [x for _, x in sorted(got, key=lambda x: x[0])[:each]]
+    return out
+
+
 def closing(chat):
     r = G.db.execute("SELECT name, points FROM wallet WHERE chat_id=? ORDER BY points DESC LIMIT 1", (chat,)).fetchone()
     return (clean(r[0]), _amt(r[1])) if r and r[1] > 0 else None
 
 
-async def air(bot, chat, quiet=False) -> bool:
+async def air(bot, chat, quiet=False, picked=None) -> bool:
     """뉴스 한 회. 전할 일이 없으면 방송하지 않음."""
     global _busy
-    st = stories(chat, time.time() - DAY)
+    st = picked or stories(chat, time.time() - DAY)
     if not st or _busy:
         return False
     _busy = True
@@ -135,7 +189,7 @@ async def air(bot, chat, quiet=False) -> bool:
         import fx_news
         now = dt.datetime.now(KST)
         vid = await asyncio.to_thread(fx_news.video, now.strftime("%Y년 %m월 %d일").replace(" 0", " "), st, closing(chat))
-        cap = "📺 <b>제주유흥도감 9시 뉴스</b>\n" + "\n".join(f"┣ [{s['tag']}] {s['head']}" for s in st[:-1]) + ("\n" if len(st) > 1 else "") + f"┗ [{st[-1]['tag']}] {st[-1]['head']}\n\n🔊 <i>소리를 켜고 보세요</i>"
+        cap = f"📺 <b>제주유흥도감 {'뉴스 특집' if picked else '9시 뉴스'}</b>\n" + "\n".join(f"┣ [{s['tag']}] {s['head']}" for s in st[:-1]) + ("\n" if len(st) > 1 else "") + f"┗ [{st[-1]['tag']}] {st[-1]['head']}\n\n🔊 <i>소리를 켜고 보세요</i>"
         if getattr(vid, "typecast", False):
             cap += "\n🎙 <i>AI 음성: Typecast</i>"
         for k in range(3):
@@ -174,6 +228,9 @@ async def job(context) -> None:
 
 
 async def handle(msg, user, cmd) -> bool:
+    m = re.fullmatch(r"(?:뉴스\s*특집|특집\s*뉴스|수빈이?\s*뉴스)(?:\s+(.+))?", cmd.strip())
+    if m:
+        return await _special(msg, user, (m[1] or "").replace(",", " ").split())
     if "".join(cmd.split()) not in ("9시뉴스", "아홉시뉴스", "뉴스9"):
         return False
     if user.id != OWNER:
@@ -189,4 +246,29 @@ async def handle(msg, user, cmd) -> bool:
         except Exception as e:
             log.warning("news9 failed: %r", e)
             await G.say(msg, "⚠️ 뉴스를 만들지 못했어요. 잠시 뒤 다시 해 주세요.")
+    return True
+
+
+async def _special(msg, user, names) -> bool:
+    if user.id != OWNER:
+        await G.say(msg, "📺 뉴스 특집은 방장만 만들 수 있어요. 매일 밤 9시 뉴스를 기다려 주세요!")
+        return True
+    found = [(w, find(msg.chat_id, w)) for w in names[:5]]
+    miss = [w for w, p in found if not p]
+    people = list(dict.fromkeys(p for _, p in found if p))
+    if not names or miss:
+        import html
+        await G.say(msg, (f"🤔 <b>{html.escape(', '.join(miss))}</b> 님을 못 찾았어요.\n" if miss else "")
+                    + "📺 뉴스에 낼 사람 이름을 써 주세요 (5명까지, 이름 일부만 써도 돼요)\n<b>.뉴스특집 닉네임1 닉네임2</b> · 나도 넣으려면 <b>.뉴스특집 나 닉네임</b>")
+        return True
+    if _busy:
+        await G.say(msg, "🎬 지금 뉴스를 만드는 중이에요.")
+        return True
+    try:
+        import shop
+        st = special(msg.chat_id, people, time.time() - DAY)
+        await shop.busy(lambda m: air(m.get_bot(), m.chat_id, picked=st))(msg)
+    except Exception as e:
+        log.warning("news special failed: %r", e)
+        await G.say(msg, "⚠️ 뉴스를 만들지 못했어요. 잠시 뒤 다시 해 주세요.")
     return True

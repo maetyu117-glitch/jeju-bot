@@ -70,16 +70,16 @@ let felt = canvas(1024, 1024) { c in
     for _ in 0..<90000 { s = s &* 6364136223846793005 &+ 1442695040888963407; let x = Double(s >> 54), y = Double((s >> 40) & 1023), k = Double((s >> 30) & 255) / 255
         c.setFillColor((k > 0.5 ? rgb(0.06, 0.32, 0.22, 0.20) : rgb(0, 0.05, 0.03, 0.26)).cgColor); c.fill(CGRect(x: x, y: y, width: 1 + 3 * k, height: 1)) }
 }
-let table = SCNBox(width: 12.4, height: 0.5, length: 8.4, chamferRadius: 0.02)
-let fm = pbr(felt, metal: 0, rough: 0.95); fm.diffuse.wrapS = .repeat; fm.diffuse.wrapT = .repeat; fm.diffuse.contentsTransform = SCNMatrix4MakeScale(5, 3.4, 1); fm.diffuse.mipFilter = .linear; fm.diffuse.maxAnisotropy = 8
-table.materials = [fm]; let tn = SCNNode(geometry: table); tn.position.y = -0.25; root.addChildNode(tn)
+let table = SCNBox(width: 22.4, height: 0.5, length: 8.4, chamferRadius: 0.02)
+let fm = pbr(felt, metal: 0, rough: 0.95); fm.diffuse.wrapS = .repeat; fm.diffuse.wrapT = .repeat; fm.diffuse.contentsTransform = SCNMatrix4MakeScale(9, 3.4, 1); fm.diffuse.mipFilter = .linear; fm.diffuse.maxAnisotropy = 8
+table.materials = [fm]; let tn = SCNNode(geometry: table); tn.castsShadow = false; tn.position = V(-5, -0.25, 0); root.addChildNode(tn)
 let gold = pbr(rgb(1, 0.72, 0.28), metal: 1, rough: 0.2), wood = pbr(rgb(0.10, 0.025, 0.018), metal: 0.1, rough: 0.25); wood.clearCoat.contents = 1.0; wood.clearCoatRoughness.contents = 0.08
 func bar(_ w: Double, _ h: Double, _ l: Double, _ r: Double, _ m: SCNMaterial, _ p: V, solid: Bool = false) {
     let b = SCNBox(width: w, height: h, length: l, chamferRadius: r); b.chamferSegmentCount = 8; b.materials = [m]; let n = SCNNode(geometry: b); n.position = p; root.addChildNode(n)
 }
 for s in [-1.0, 1.0] {
-    bar(13.8, 0.95, 0.8, 0.26, wood, V(0, 0.18, s * 4.55)); bar(0.8, 0.95, 9.9, 0.26, wood, V(s * 6.5, 0.18, 0))
-    bar(12.2, 0.07, 0.07, 0.03, gold, V(0, 0.42, s * 4.13)); bar(0.07, 0.07, 8.2, 0.03, gold, V(s * 6.08, 0.42, 0))
+    bar(23.8, 0.95, 0.8, 0.26, wood, V(-5, 0.18, s * 4.55)); bar(0.8, 0.95, 9.9, 0.26, wood, V(-5 + s * 11.5, 0.18, 0))
+    bar(22.2, 0.07, 0.07, 0.03, gold, V(-5, 0.42, s * 4.13)); bar(0.07, 0.07, 8.2, 0.03, gold, V(-5 + s * 11.08, 0.42, 0))
     bar(5.4, 0.012, 0.035, 0, gold, V(s * 2.95, 0.004, 2.75)); bar(5.4, 0.012, 0.035, 0, gold, V(s * 2.95, 0.004, -2.75))  // 자리 표시선
     bar(0.035, 0.012, 5.5, 0, gold, V(s * 5.65, 0.004, 0)); bar(0.035, 0.012, 5.5, 0, gold, V(s * 0.25, 0.004, 0))
 }
@@ -97,10 +97,11 @@ func up(_ q: simd_quatd) -> (Int, Double) {  // 위를 보는 면 (SCNBox 순서
 }
 func throwOne(_ x: Double) -> (path: [(simd_double3, simd_quatd)], hits: [(Double, Double)], stop: Double, face: Int)? {
     let ax = simd_normalize(simd_double3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)))
-    var b = Body(p: [x * rnd(0.5, 1.5), rnd(3.2, 4.4), rnd(6.0, 7.0)], v: [0, rnd(-1, 1.5), rnd(-8.2, -6.2)], w: [rnd(-17, -11), rnd(-5, 5), rnd(-7, 7)], q: simd_quatd(angle: rnd(0, 6), axis: ax))
-    b.v.x = (x - b.p.x) * rnd(0.5, 1.0)
+    let sp = rnd(8, 15)  // 왼쪽에서 낮게 던져 테이블을 가로질러 굴러옴 (도는 방향 = 구르는 방향)
+    var b = Body(p: [-9, rnd(1.2, 2.0), 0], v: [sp, rnd(-2.5, 0.5), rnd(-1.3, 1.3)], w: [rnd(-3, 3), rnd(-3, 3), -sp / 0.95 * rnd(0.8, 1.25)], q: simd_quatd(angle: rnd(0, 6), axis: ax))
+
     var path = [(simd_double3, simd_quatd)](), hits = [(Double, Double)](), stop = 0.0, still = 0
-    for k in 0..<Int(3.6 / DT) {
+    for k in 0..<Int(4.2 / DT) {
         let t = Double(k) * DT
         path.append((b.p, b.q)); if still > 40 { continue }
         b.v.y -= 21 * DT
@@ -126,17 +127,21 @@ func throwOne(_ x: Double) -> (path: [(simd_double3, simd_quatd)], hits: [(Doubl
 }
 var best: [(path: [(simd_double3, simd_quatd)], hits: [(Double, Double)], stop: Double, face: Int)] = []
 var tries = 0
-while best.count < 2 && tries < 60000 {
+while best.count < 2 && tries < 200000 {
     tries += 1; let i = best.count, x = i == 0 ? -2.1 : 2.1
     guard var r = throwOne(x) else { continue }
     let off = simd_double3(x + rnd(-0.2, 0.2), 0, rnd(-0.35, 0.25)) - simd_double3(r.path.last!.0.x, 0, r.path.last!.0.z)  // 멈추는 자리를 맞춤
     r.path = r.path.map { ($0.0 + off, $0.1) }
-    let e = r.path.last!.0, lo = r.path.map { abs($0.0.x) }.min()!
+    let e = r.path.last!.0
     let last = r.path.last!.1, ea = last.act([1, 0, 0]), eb = last.act([0, 1, 0]), hv = abs(ea.y) < 0.5 ? ea : eb
     let deg = (atan2(hv.z, hv.x) * 180 / Double.pi + 720).truncatingRemainder(dividingBy: 90), yaw = min(deg, 90 - deg)
-    let from = i == 0 ? 1.7 : 2.1, to = i == 0 ? 2.3 : 2.75
-    let clear = r.path.allSatisfy { $0.0.z < 3.4 || $0.0.y > 1.75 }, side = r.path.allSatisfy { abs($0.0.x - x) < 2.4 }  // 난간을 넘어서 들어옴
-    let place = abs(e.x - x) < 0.35 && clear && side && lo > 1.12, when = r.stop > from && r.stop < to
+    let from = i == 0 ? 1.6 : 2.0, to = i == 0 ? 2.8 : 3.3, when = r.stop > from && r.stop < to
+    let side = r.path.allSatisfy { $0.0.x < x + 0.6 && abs($0.0.z - e.z) < 1.7 }, clear = r.path[0].0.x > -15 && r.path[0].0.x < (i == 0 ? -8.5 : -7.0)
+    let first = Int((r.hits.first?.0 ?? 0) / DT), roll = e.x - r.path[min(first, r.path.count - 1)].0.x  // 바닥에 닿은 뒤 굴러간 거리
+    var turn = 0, was = up(r.path[first].1).0
+    for k in stride(from: first, to: r.path.count, by: 8) { let f = up(r.path[k].1); if f.1 > 0.8 && f.0 != was { turn += 1; was = f.0 } }  // 면이 바뀐 횟수
+    let far = i == 0 || zip(best[0].path, r.path).allSatisfy { simd_length($0.0.0 - $0.1.0) > 2.3 }
+    let place = abs(e.x - x) < 0.35 && clear && side && far && roll > (i == 0 ? 5.2 : 7.0) && turn >= (i == 0 ? 5 : 6)
     if place && when && r.hits.count >= 4 && yaw < 32 && yaw > 6 { best.append(r) }
 }
 if best.count < 2 { FileHandle.standardError.write("no throw\n".data(using: .utf8)!); exit(3) }
@@ -183,10 +188,11 @@ func pose(_ t: Double, _ win: Int) {
         let g = done ? (Double(b.v.y) + (Double(b.v.y) * Double(b.v.y) + 24).squareRoot()) / 20 : u, e = min(u, g)
         b.n.position = V(c.x + Double(b.v.x) * e * 0.9, y, c.z + Double(b.v.z) * e * 0.9); b.n.eulerAngles = done ? V(0, Double(b.w.y), 0) : V(Double(b.w.x) * u, Double(b.w.y) * u, Double(b.w.z) * u) }
     // 카메라: 낮게 따라가다가 위로 올라와 눈을 보여 줌
-    let e = smooth(prog(t, 0.35, LAND - 0.45)); var shake = 0.0
+    let e = smooth(prog(t, 0.7, LAND - 0.8)); var shake = 0.0
     for r in best { for (ht, hv) in r.hits where t >= ht { let dt = t - ht; shake += min(1.0, hv / 9) * exp(-dt * 16) * sin(dt * 90) * 0.045 } }
-    let a = -0.42 * (1 - e) + 0.03 * sin(t * 0.9), d = 9.0 - 2.9 * e, h = 1.9 + 6.5 * e
-    cn.position = V(sin(a) * d, h + shake, cos(a) * d * (1 - 0.10 * e)); cn.look(at: V(0, 0.75 - 0.35 * e, 0.55 - 0.45 * e), up: V(0, 1, 0), localFront: V(0, 0, -1))
+    let a = 0.20 * (1 - e) + 0.03 * sin(t * 0.9), d = 7.6 - 1.5 * e, h = 4.6 + 3.8 * e, cx = min(0, max(-6.5, (at(0, t).0.x + at(1, t).0.x) / 2 * 0.5)) * (1 - e)
+    sn.position = V(-2.4 + cx, 9.5, 3.2); sn.look(at: V(cx, 0, 0)); rn.position.x = CGFloat(3 + cx)  // 빛도 따라감
+    cn.position = V(cx + sin(a) * d, h + shake, cos(a) * d * (1 - 0.10 * e)); cn.look(at: V(cx, 0.75 - 0.35 * e, -0.5 + 0.6 * e), up: V(0, 1, 0), localFront: V(0, 0, -1))
 }
 let ren = SCNRenderer(device: MTLCreateSystemDefaultDevice()!, options: nil); ren.scene = scene; ren.pointOfView = cn; ren.isPlaying = false
 SCNTransaction.disableActions = true
