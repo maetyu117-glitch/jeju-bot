@@ -1,0 +1,55 @@
+"""해녀 대박 슬롯 (텔레그램에 아무것도 안 보냄)."""
+import asyncio, os, random, sqlite3, sys, time
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import bot, games as G, news9
+ok = lambda c, n: print("OK " if c else "!!!", n)
+db = sqlite3.connect(":memory:")
+for (q,) in sqlite3.connect(f"file:{bot.BASE}/jeju.db?mode=ro", uri=True).execute("SELECT sql FROM sqlite_master WHERE type='table' AND sql NOT NULL AND name NOT LIKE 'sqlite%'"): db.execute(q)
+said = []
+async def say(m, t, **k): said.append(t)
+G.db = db; bot.db = db; G.say = say; G.mention = bot.mention; G.prem_fn = lambda t: t; G.PLAY_COOLDOWN = 0; G.REVEAL_LAG = 0
+class O:
+    def __init__(s, **k): s.__dict__.update(k)
+class M:
+    chat_id, message_id = 5, 77
+    def __init__(s): s.cap, s.kb, s.vid = "", None, []
+    async def reply_animation(s, b, caption=None, reply_markup=None, **k): s.cap, s.kb = caption, reply_markup; s.vid.append(b.read()); return s
+    async def reply_video(s, b, caption=None, **k): s.cap = caption; s.vid.append(b.read()); return s
+    async def edit_media(s, m, reply_markup=None): s.cap, s.kb = m.caption, reply_markup; s.vid.append(1)
+    async def edit_caption(s, t, reply_markup=None, **k): s.cap, s.kb = t, reply_markup
+U, V = O(id=1, full_name="가나", is_bot=False), O(id=2, full_name="다라", is_bot=False)
+pt = lambda: db.execute("SELECT points FROM wallet WHERE user_id=1").fetchone()[0]
+put = lambda n: (G.balance(5, U), db.execute("UPDATE wallet SET points=? WHERE user_id=1", (n,)))
+import pearl as P, work, typo
+from collections import Counter
+q = lambda t: (lambda r: r and (r[2], r[3]))(G.parse(t))
+ok(all(q(t) == ("1조", "해녀 슬롯") for t in ("해녀 1조", "해녀1조", "해녀슬롯 1조", "해녀 슬롯 1조", "진주 1조", "해녀 대박 1조")), "명령 읽기")
+ok(q("해녀") is None and work.WORDS["해녀"] == "물질" and q("해녀슬롯") == (None, "해녀 슬롯") and q("슬롯 1조") == ("1조", "슬롯"), "'.해녀'만 치면 물질 그대로")
+ok(typo._vocab() and "해녀슬롯" in typo.FIRST and "잭팟" in typo.FIRST, "오타 목록")
+import re; ok(len(re.sub("<[^>]+>", "", G.GAME_HELP).encode("utf-16-le")) // 2 < 4096, f"도움말 길이 {len(G.GAME_HELP)}")
+r = P.simulate(200000); ok(.86 < r[0] < .95, f"환수율(잭팟 빼고) {r}")
+for s in range(20000):  # 규칙
+    x = P.spin(random.Random(s)); n = Counter(x["grid"])
+    assert x["bonus"] == (n[P.PEARL] >= P.NEED) and (x["win"] is None or n[x["win"][0]] == x["win"][1] >= 6)
+    seen = dict(x["vals"])
+    for new in x["rounds"]: assert not set(new) & set(seen); seen.update(new)
+    assert x["full"] == (len(seen) == P.CELLS and x["bonus"])
+    assert abs(x["total"] - x["base"] - (sum(seen.values()) if x["bonus"] else 0) - (P.FULL if x["full"] else 0)) < .01
+    if x["bonus"] and not x["full"]: assert x["rounds"][-3:] == [{}] * 3
+ok(True, "2만 판 규칙 확인")
+ok(P.pot(db, 5) == P.POT_BASE and P.pot_step(db, 5, 10**15, False) == (0, P.POT_BASE + 2 * 10**13), "2% 쌓임")
+g, left = P.pot_step(db, 5, 10**10, True); ok(g == 10**12 and left == P.POT_BASE + 2 * 10**13 + 2 * 10**8 - g if P.POT_BASE + 2 * 10**13 - g > P.POT_BASE else g == 10**12 and left >= P.POT_BASE, f"작게 걸면 100배까지만 {g} {left}")
+g, left = P.pot_step(db, 5, 10**16, True); ok(g > 10**14 and left == P.POT_BASE, "크게 걸면 다 가져가고 100조부터 다시")
+ok(P.pot(db, 6) == P.POT_BASE, "방마다 따로")
+real = P.spin
+def go(seed, bet=10**12):
+    P.spin = lambda rng=None: real(random.Random(seed)); put(10**14); m = M(); before = P.pot(db, 5); x = real(random.Random(seed))
+    async def f():
+        r = await G.handle(m, U, f"해녀 {bet}"); await asyncio.sleep(34 if x["bonus"] else 9); return r
+    assert asyncio.run(f()); return x, m, pt() - 10**14, before
+full = next(s for s in range(99999) if real(random.Random(s))["full"]); none = next(s for s in range(999) if not real(random.Random(s))["total"])
+x, m, d, b = go(none); ok(d == -10**12 and "패배" in m.cap and len(m.vid[-1]) > 50000, f"꽝 {d}"); print(m.cap)
+x, m, d, b = go(full); want = 10**12 * round(x["total"] * 100) // 100 + min(b + 2 * 10**10, 10**14) - 10**12
+ok(d == want and "공동 잭팟!!" in m.cap and "승리" in m.cap, f"잭팟 {d} {want}"); print(m.cap)
+P.spin = real; asyncio.run(G.handle(M(), U, "잭팟")); ok("공동 잭팟" in said[-1], "잭팟 보기"); print(said[-1])
+asyncio.run(G.handle(M(), U, "해녀 1억")); ok(G._last_game[(5, 1)][2] == "해녀 슬롯", "올인용 기억")
