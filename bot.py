@@ -14,6 +14,7 @@ import games
 import leave
 import clips
 import subin
+import loan
 import news9
 import give
 import talk
@@ -784,7 +785,7 @@ async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 async def run_command(msg, user, cmd, context) -> bool:
     """명령 하나를 실행. 아는 명령이면 True."""
-    if await boss.handle(msg, user, cmd, context.bot) or await give.handle(msg, user, cmd, context.bot) or await leave.handle(msg, user, cmd, context.bot) or await evad.handle(msg, user, cmd, context.bot) or await event.handle(msg, user, cmd, context.bot) or await volcano.handle(msg, user, cmd) or await fight.handle(msg, user, cmd, context.bot) or await news9.handle(msg, user, cmd) or await clips.handle(msg, user, cmd) or await subin.handle(msg, user, cmd) or await talk.handle(msg, user, cmd) or await ox.handle(msg, user, cmd, context.bot) or await quiz.handle(msg, user, cmd, context.bot):
+    if await boss.handle(msg, user, cmd, context.bot) or await give.handle(msg, user, cmd, context.bot) or await leave.handle(msg, user, cmd, context.bot) or await evad.handle(msg, user, cmd, context.bot) or await event.handle(msg, user, cmd, context.bot) or await volcano.handle(msg, user, cmd) or await fight.handle(msg, user, cmd, context.bot) or await news9.handle(msg, user, cmd) or await clips.handle(msg, user, cmd) or await subin.handle(msg, user, cmd) or await loan.handle(msg, user, cmd) or await talk.handle(msg, user, cmd) or await ox.handle(msg, user, cmd, context.bot) or await quiz.handle(msg, user, cmd, context.bot):
         return True
     if cmd in KEYWORDS:
         await KEYWORDS[cmd](msg, user)
@@ -1017,6 +1018,9 @@ def main() -> None:
     clips.setup(shop.OWNER_ID, [*KEYWORDS, *games.SIMPLE])
     talk.setup(shop.OWNER_ID, GROUP_ID)
     subin.setup(shop.OWNER_ID)
+    loan.setup()
+    app.add_handler(CallbackQueryHandler(loan.on_button, pattern=r"^ln:"))
+    app.job_queue.run_repeating(loan.tick, interval=60, first=25)  # 대출 만기
     give.setup(shop.OWNER_ID, GROUP_ID)
     if GROUP_ID:
         log.info("news9 imported %d", news9.import_log(GROUP_ID, os.path.expanduser("~/Library/Logs/jeju-bot.log")))

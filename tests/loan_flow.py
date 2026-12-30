@@ -1,0 +1,46 @@
+"""대출 (텔레그램에 아무것도 안 보냄)."""
+import asyncio, os, sqlite3, sys, time
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import games as G, loan as L
+ok = lambda c, n: print("OK " if c else "!!!", n)
+G.db = sqlite3.connect(":memory:")
+G.db.execute("CREATE TABLE kv(k TEXT PRIMARY KEY, v TEXT)"); G.db.execute("CREATE TABLE wallet(chat_id INTEGER, user_id INTEGER, name TEXT, points INTEGER, last_claim REAL DEFAULT 0, last_lotto TEXT, PRIMARY KEY(chat_id,user_id))"); L.setup()
+G.prem_fn, G.mention = (lambda t: t), (lambda u: u.full_name)
+said, kbs, ans, edits = [], [], [], []
+async def say(m, t, reply_markup=None, **k): said.append(t); kbs.append(reply_markup)
+G.say = say
+class O:
+    def __init__(s, **k): s.__dict__.update(k)
+U = {i: O(id=i, full_name=n, is_bot=False) for i, n in ((1, "가"), (2, "나"), (3, "다"))}
+C = 5
+def put(u, n): G.balance(C, U[u]); G.db.execute("UPDATE wallet SET points=? WHERE user_id=?", (n, u))
+pt = lambda u: L._points(C, u)
+def cmd(u, c, to=None): return asyncio.run(L.handle(O(chat_id=C, reply_to_message=O(from_user=U[to], sender_chat=None) if to else None), U[u], c))
+def press(u, i, kb=None):
+    kb = kb or kbs[-1]; data = [b for r in kb.inline_keyboard for b in r][i].callback_data; assert len(data.encode()) <= 64
+    async def answer(t="", **k): ans.append(t)
+    async def edit_text(t, **k): edits.append(t)
+    ans.append(""); asyncio.run(L.on_button(O(callback_query=O(data=data, from_user=U[u], message=O(chat_id=C, edit_text=edit_text, reply_markup=kb), answer=answer)), None))
+조, 억 = 10**12, 10**8
+for a, w in (("1조 20%", ("1조", 20, None)), ("1경 5000조 이자 40% 3일", ("1경5000조", 40, 259200)), ("5억 무이자 6시간", ("5억", 0, 21600)), ("30프로 1억", ("1억", 30, None)), ("1억 이자 20", ("1억", 20, None)), ("이자 5 2억 1일", ("2억", 5, 86400)), ("이자 0% 1000", ("1000", 0, None)), ("100억", ("100억", None, None))):
+    ok(L.parse(a) == w, f"읽기 {a} {L.parse(a)}")
+def bad(a):
+    try: L.parse(a)
+    except ValueError: return True
+ok(bad("1조 50%") and bad("1조 10%") and bad("1조 20% 30일"), "정한 이자·기간만")
+put(1, 0); put(2, 10 * 조); put(3, 0)
+ok(cmd(1, "대출") and "한도" in said[-1], "안내"); cmd(1, "대출 100억"); ok("한도를 넘" in said[-1], "한도")
+cmd(1, "대출 10억"); kb = kbs[-1]; press(2, 2, kb); ok("신청한 사람만" in ans[-1] and pt(1) == 0, "남이 못 누름")
+press(1, 2, kb); ok(pt(1) == 10 * 억 and "11억 5,000만" in edits[-1], "은행 1일 15%"); press(1, 2, kb); ok(pt(1) == 10 * 억, "두 번 눌러도 한 번")
+cmd(1, "갚기"); ok(pt(1) == 0 and L._rows("1=1")[0]["owe"] == 15 * 10**7, "있는 만큼 갚음"); put(1, 2 * 억); cmd(1, "갚기"); ok(pt(1) == 5 * 10**7 and "2등급" in said[-1], "다 갚으면 신용 오름")
+cmd(1, "대출 100억"); press(1, 0); cmd(1, "갚기"); ok(L._grade(C, 1) == 1, "이자 0% 는 신용 안 오름")
+cmd(3, "빌려줘 1조 20%"); ok("답장" in said[-1], "답장 안내"); cmd(3, "빌려줘 20조 20%", 2); ok("모자라" in said[-1], "상대 잔액")
+cmd(3, "빌려줘 1조 20% 2일", 2); kb = kbs[-1]; press(3, 0, kb); ok("상대가 수락" in ans[-1] and pt(3) == 0, "빌리는 사람은 수락 못함"); press(1, 0, kb); ok(pt(3) == 0, "남도 못함")
+press(2, 0, kb); ok(pt(3) == 조 and pt(2) == 9 * 조, "수락하면 이체"); press(2, 0, kb); ok(pt(2) == 9 * 조, "두 번 안 나감")
+cmd(2, "빌려줄게 2조 40%", 3); press(3, 0); ok(pt(3) == 3 * 조 and pt(2) == 7 * 조, "빌려주기 제안"); cmd(2, "빌려줄게 1조", 3); press(3, 1); ok("거절" in edits[-1] and pt(2) == 7 * 조, "거절")
+cmd(3, "빚"); ok("1조 2,000억" in said[-1] and "2조 8,000억" in said[-1], "빚 목록"); cmd(2, "내빚"); ok("받을 돈" in said[-1] and "다" in said[-1], "받을 돈 목록")
+now = time.time(); r = L.collect(now + 90000); ok(len(r) == 1 and "✅" in r[0][1] and pt(3) == 2 * 10**11 and pt(2) == 98 * 10**11, "만기 자동 상환")
+r = L.collect(now + 180000); ok("연체" in r[0][1] and pt(3) == 0 and pt(2) == 10 * 조, "모자라면 연체"); cmd(3, "대출 1억"); ok("연체" in said[-1], "연체 중 새 대출 금지"); cmd(2, "빌려줄게 1조", 3); ok("연체" in said[-1], "연체자에게 못 빌려줌")
+put(3, 조); ok(not L.collect(now + 180100) and pt(3) == 조, "10분 전엔 안 가져감"); L.collect(now + 180700); ok(pt(3) == 5 * 10**11, "절반만"); put(3, 10 * 조); r = L.collect(now + 181400); ok("모두 갚" in r[0][1] and pt(3) == 95 * 10**11, "다 갚으면 끝"); ok(not L._rows("1=1"), "남은 빚 없음")
+put(1, 0); cmd(1, "대출 100억"); press(1, 5); put(1, 0); L.collect(now + 10**6); ok(L._grade(C, 1) == 0, "은행 연체면 신용 떨어짐")
+ok(not cmd(1, "대결 1조") and not cmd(1, "수빈이 켜"), "다른 명령과 안 겹침")

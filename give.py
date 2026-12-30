@@ -66,6 +66,17 @@ def setup(owner, chat) -> None:
     if chat:
         undo(owner, chat)
         fill(owner, chat)
+        refill(chat)
+
+
+def refill(chat, mark="restock:2026-12-30-b") -> None:
+    """방장이 부탁한 재입고 (한 번만): 품절된 한정품을 원래 수량만큼 다시 채움."""
+    if G.db.execute("SELECT 1 FROM kv WHERE k=?", (mark,)).fetchone():
+        return
+    import shop
+    G.db.execute("INSERT INTO kv(k, v) VALUES(?, '1')", (mark,))
+    shop.restock(chat)
+    G.db.commit()
 
 
 def fill(owner, chat, mark="give:2026-12-30-owner") -> None:
