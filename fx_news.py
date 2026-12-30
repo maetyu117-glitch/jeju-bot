@@ -1,4 +1,4 @@
-"""9시 뉴스 영상: 시작 화면 → 앵커와 소식들 → 마무리. 목소리는 voice.py."""
+"""오늘의 뉴스 영상: 시작 화면 → 앵커와 소식들 → 마무리. 목소리는 voice.py."""
 import functools
 import math
 import os
@@ -64,7 +64,7 @@ def _studio():
     im.paste(face, (PX, PY), m)
     d.rounded_rectangle((SX, PY, SX + SW - 1, PY + PH - 1), 12, fill=(12, 24, 62))
     d.rounded_rectangle((48, 24, 372, 72), 8, fill=(190, 18, 34))
-    d.text((210, 48), "제주유흥도감 9시 뉴스", font=fx.ko(27), fill=(255, 255, 255), anchor="mm")
+    d.text((210, 48), "제주유흥도감 오늘의 뉴스", font=fx.ko(27), fill=(255, 255, 255), anchor="mm")
     return im
 
 
@@ -152,8 +152,8 @@ def _fit_text(text, size, maxw):
 
 def video(date, items, last=None) -> bytes:
     """items: news9.stories 의 결과. last: (1위 이름, 금액)"""
-    lines = [f"안녕하십니까. {date}, 제주유흥도감 9시 뉴스 수빈입니다."] + [s["say"] for s in items]
-    end = (f"현재 방 최고 부자는 {last[1]}을 가진 {last[0]} 씨입니다. " if last else "") + "이상으로 9시 뉴스를 마칩니다. 시청해 주셔서 감사합니다."
+    lines = [f"안녕하십니까. {date}, 제주유흥도감 오늘의 뉴스 수빈입니다."] + [s["say"] for s in items]
+    end = (f"현재 방 최고 부자는 {last[1]}을 가진 {last[0]} 씨입니다. " if last else "") + "이상으로 오늘의 뉴스를 마칩니다. 시청해 주셔서 감사합니다."
     lines.append(end)
     import voice as V
     voice, pro = V.read(lines)
@@ -180,16 +180,16 @@ def video(date, items, last=None) -> bytes:
     studio = _studio()
     cs = _coins()
     tones = {"up": GREEN, "down": RED, "gold": GOLD}
-    hello = {"tag": "뉴스", "head": "오늘 방에서 있었던 일", "big": "9시 뉴스", "tone": "gold", "art": "crown"}
-    bye = {"tag": "마무리", "head": f"현재 1위 {last[0]} 씨" if last else "내일 밤 9시에 만나요", "big": last[1] if last else "감사합니다", "tone": "gold", "art": "crown"}
+    hello = {"tag": "뉴스", "head": "오늘 방에서 있었던 일", "big": "오늘의 뉴스", "tone": "gold", "art": "crown"}
+    bye = {"tag": "마무리", "head": f"현재 1위 {last[0]} 씨" if last else "내일 밤에 만나요", "big": last[1] if last else "감사합니다", "tone": "gold", "art": "crown"}
     cards = [hello] + list(items) + [bye]
-    ticker = "   ◆   ".join(s["head"] for s in items) + "   ◆   매일 밤 9시, 여러분이 뉴스의 주인공입니다   ◆   "
+    ticker = "   ◆   ".join(s["head"] for s in items) + "   ◆   오늘의 주인공은 바로 여러분입니다   ◆   "
     tf = fx.ko(23)
     tl = int(tf.getlength(ticker))
     strip = Image.new("RGB", (tl * (W // max(1, tl) + 3), 38), (14, 24, 62))
     for x in range(0, strip.width, tl):
         ImageDraw.Draw(strip).text((x, 19), ticker, font=tf, fill=(226, 234, 252), anchor="lm")
-    logo, logo2 = _w("9시 뉴스", 190, GOLD), _w("제주유흥도감", 84, WHITE)
+    logo, logo2 = _w("오늘의 뉴스", 170, GOLD, W - 110), _w("제주유흥도감", 84, WHITE)
     dtext = _w(date, 40, WHITE)
 
     def frames(idx):

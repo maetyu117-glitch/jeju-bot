@@ -1,4 +1,4 @@
-"""한라산 분화·9시 뉴스 규칙을 DB 사본에서 시험 (텔레그램에 아무것도 안 보냄)."""
+"""한라산 분화·오늘의 뉴스 규칙을 DB 사본에서 시험 (텔레그램에 아무것도 안 보냄)."""
 import asyncio, os, re, sqlite3, sys, time
 from types import SimpleNamespace as N
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT)
@@ -57,7 +57,7 @@ async def main():
     st = news9.stories(C, time.time() - 86400); ok("분화가 첫 소식", st[0]["art"] == "volcano")
     sent.clear(); ok("방송", await news9.air(bot, C) and "[뉴스]" in sent[-1])
     ok("소식 없는 방은 방송 안 함", not await news9.air(bot, -999))
-    await news9.handle(m(""), U(5), "9시뉴스"); ok("남이 치면 안내만", "매일 밤 9시" in sent[-1])
+    await news9.handle(m(""), U(5), "오늘의뉴스"); ok("남이 치면 안내만", "매일 밤 9시" in sent[-1])
     real = news9.dt.datetime
     class D(real):
         h, mi = 21, 0

@@ -1,4 +1,4 @@
-"""제주유흥도감 9시 뉴스: 방에서 실제로 있었던 일을 적어 두었다가 매일 밤 9시에 영상으로 전함. 지어낸 소식은 없음."""
+"""제주유흥도감 오늘의 뉴스: 방에서 실제로 있었던 일을 적어 두었다가 매일 밤 9시에 영상으로 전함. 지어낸 소식은 없음."""
 import asyncio
 import datetime as dt
 import io
@@ -189,7 +189,7 @@ async def air(bot, chat, quiet=False, picked=None) -> bool:
         import fx_news
         now = dt.datetime.now(KST)
         vid = await asyncio.to_thread(fx_news.video, now.strftime("%Y년 %m월 %d일").replace(" 0", " "), st, closing(chat))
-        cap = f"📺 <b>제주유흥도감 {'뉴스 특집' if picked else '9시 뉴스'}</b>\n" + "\n".join(f"┣ [{s['tag']}] {s['head']}" for s in st[:-1]) + ("\n" if len(st) > 1 else "") + f"┗ [{st[-1]['tag']}] {st[-1]['head']}\n\n🔊 <i>소리를 켜고 보세요</i>"
+        cap = f"📺 <b>제주유흥도감 {'오늘의 뉴스 특집' if picked else '오늘의 뉴스'}</b>\n" + "\n".join(f"┣ [{s['tag']}] {s['head']}" for s in st[:-1]) + ("\n" if len(st) > 1 else "") + f"┗ [{st[-1]['tag']}] {st[-1]['head']}\n\n🔊 <i>소리를 켜고 보세요</i>"
         if getattr(vid, "typecast", False):
             cap += "\n🎙 <i>AI 음성: Typecast</i>"
         for k in range(3):
@@ -231,10 +231,10 @@ async def handle(msg, user, cmd) -> bool:
     m = re.fullmatch(r"(?:뉴스\s*특집|특집\s*뉴스|수빈이?\s*뉴스)(?:\s+(.+))?", cmd.strip())
     if m:
         return await _special(msg, user, (m[1] or "").replace(",", " ").split())
-    if "".join(cmd.split()) not in ("9시뉴스", "아홉시뉴스", "뉴스9"):
+    if "".join(cmd.split()) not in ("오늘의뉴스", "오늘뉴스", "9시뉴스", "아홉시뉴스"):
         return False
     if user.id != OWNER:
-        await G.say(msg, "📺 <b>제주유흥도감 9시 뉴스</b>는 매일 밤 9시에 방송해요. 오늘의 주인공이 되어 보세요!")
+        await G.say(msg, "📺 <b>제주유흥도감 오늘의 뉴스</b>는 매일 밤 9시에 방송해요. 오늘의 주인공이 되어 보세요!")
     elif _busy:
         await G.say(msg, "🎬 지금 뉴스를 만드는 중이에요.")
     elif not stories(msg.chat_id, time.time() - DAY):
@@ -251,7 +251,7 @@ async def handle(msg, user, cmd) -> bool:
 
 async def _special(msg, user, names) -> bool:
     if user.id != OWNER:
-        await G.say(msg, "📺 뉴스 특집은 방장만 만들 수 있어요. 매일 밤 9시 뉴스를 기다려 주세요!")
+        await G.say(msg, "📺 뉴스 특집은 방장만 만들 수 있어요. 매일 밤 오늘의 뉴스를 기다려 주세요!")
         return True
     found = [(w, find(msg.chat_id, w)) for w in names[:5]]
     miss = [w for w, p in found if not p]

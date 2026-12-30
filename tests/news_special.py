@@ -29,3 +29,5 @@ ok(run(1, "수빈이뉴스 나") and "방장님" in aired[-1][0]["head"], "'나'
 ok(run(1, "수빈이 뉴스 나 가나") and len(aired) == 3, "수빈이 뉴스 로도 됨")
 ok(not run(1, "뉴스속보"), "다른 말에는 반응 안 함")
 ok(len(N.special(5, [(2, "김가나")], time.time() - 60)) == 3, "한 명이면 소식 3개")
+n = len(aired); ok(not run(1, "뉴스") and len(aired) == n, "'.뉴스' 는 원래 기능 그대로")
+ok(run(1, "오늘의뉴스") and len(aired) == n + 1 and run(1, "9시뉴스"), "오늘의뉴스 (예전 9시뉴스도 됨)")
