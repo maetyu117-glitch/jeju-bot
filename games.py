@@ -61,7 +61,7 @@ GAME_HELP = ("🎰 <b>제주유흥도감 포인트 게임</b>\n"
              "📺 <b>오늘의 뉴스</b> (매일 밤 9시, 오늘 방에서 있었던 일)\n"
              "🏝 <b>.일터</b> – 제주에서 돈 벌기 (공짜, 일터마다 5분에 한 번)\n"
              "┗ 🎣 <b>.낚시</b> · 🤿 <b>.물질</b> · 🍊 <b>.귤따기</b> · 🌱 <b>.고사리</b> · 🧰 <b>.장비</b> · <b>.일꾼순위</b>\n"
-             "📈 <b>.주식</b> 시세 · <b>.매수 감귤 5</b> · <b>.매도 감귤 5</b> · <b>.내주식</b>\n"
+             "📈 <b>.주식</b> 시세 · <b>.매수 감귤 1경</b> (금액) · <b>.매수 감귤 5</b> (주) · <b>.매도 감귤 전부</b> · <b>.내주식</b>\n"
              "\n🛍 <b>상점</b> · 포인트로 사고팔기\n"
              "<blockquote>🛍 .쇼핑  (전부 모아 보기)\n"
              "🏠 .부동산 · .분양 · .땅 · .랜드마크  (사 두면 월세)\n"
@@ -922,7 +922,30 @@ def _tick_stocks() -> None:
 
 def _find_stock(word: str):
     names = [n for n in STOCK_START if n.startswith(word) or word in n]
+    if not names and len(word) >= 4:  # '돌하르반건설' 처럼 한 글자쯤 틀린 이름
+        import difflib
+        names = difflib.get_close_matches(word, STOCK_START, 1, .75)
     return names[0] if len(names) == 1 else None
+
+
+_ALL = ("올인", "전부", "다", "풀매수", "전량", "전재산")
+_QTY = r"(?:[\d,]+주|(?:[\d,]|경|조|억|만|천|백)+[Pp원주]?|올인|전부|전량|전재산|절반|반|다)"
+_TRADE_HELP = ("📈 이렇게 사고팔아요\n<b>.매수 감귤 1경</b>  (1경어치 사기)\n<b>.매수 감귤 5</b>  (5주 사기)\n<b>.매수 감귤 올인</b>\n"
+               "<b>.매도 감귤 1경</b> · <b>.매도 감귤 절반</b> · <b>.매도 감귤 전부</b>\n<i>종목과 시세는 .주식</i>")
+
+
+def parse_trade(text: str):
+    """'매수 감귤 200경' '감귤 매수 올인' '감귤 200경 매수' '흑돼지 푸드 2경 매수' → (매수|매도, 종목 글자, 수량 글자|None)"""
+    one = "".join(text.split())
+    m = re.fullmatch(r"(?:주식)?(.*?)(풀매수|매수|매도)(.*)", one)
+    if not m:
+        return None
+    side, rest = m[2][-2:], m[1] + m[3]
+    k = re.fullmatch(f"([가-힣]+?)({_QTY})?", rest)
+    if k:
+        return side, k[1], k[2] or ("올인" if m[2] == "풀매수" else None)
+    k = re.fullmatch(f"({_QTY})([가-힣]+)", rest)
+    return (side, k[2], k[1]) if k else (side, "", None) if not rest else None
 
 
 def _pct(now: int, before: int) -> str:
@@ -939,7 +962,7 @@ async def do_market(msg, user) -> None:
     left = STOCK_STEP - (time.time() % STOCK_STEP)
     import fx_misc
     await clip(msg, ("market", tuple(rows)), fx_misc.market, (rows,), "📊 <b>제주 증권 시세</b>\n" + "\n".join(lines) +
-              f"\n\n<i>5분마다 변동 · .매수 감귤 5 · .매도 감귤 5 · .내주식</i>")
+              f"\n\n<i>5분마다 변동 · .매수 감귤 1경 · .매수 감귤 5(주) · .매도 감귤 전부 · .내주식</i>")
 
 
 async def do_trade(msg, user, side: str, word: str, qty_tok) -> None:
@@ -955,19 +978,40 @@ async def do_trade(msg, user, side: str, word: str, qty_tok) -> None:
     row = db.execute("SELECT qty, cost FROM holdings WHERE chat_id=? AND user_id=? AND name=?",
                      (msg.chat_id, user.id, name)).fetchone()
     have, cost = (row or (0, 0))
-    if qty_tok in (None, "올인", "전부", "다", "풀매수", "전량"):
-        qty = (bal // price) if side == "매수" else have
-    elif qty_tok.replace(",", "").rstrip("주").isdigit():
-        qty = int(qty_tok.replace(",", "").rstrip("주"))
-    else:
+    if side == "매도" and have <= 0:
+        await say(msg, f"📭 {name} 주식이 없어요.")
         return
+    tok = (qty_tok or "올인").replace(",", "")
+    if tok in _ALL:
+        qty = (bal // price) if side == "매수" else have
+    elif tok in ("절반", "반"):
+        qty = (bal // 2 // price) if side == "매수" else (have + 1) // 2
+    elif tok.isdigit():  # 단위 없는 숫자는 몇 주
+        qty = int(tok)
+    elif tok.endswith("주"):
+        qty = parse_amount(tok[:-1], 0) or 0
+    else:  # '200경' 처럼 금액이면 그만큼어치
+        amt = parse_amount(tok, 0) or 0
+        if side == "매수" and amt > bal:
+            await say(msg, f"💸 잔액이 부족해요. {fmt(amt)}어치를 사려면 {fmt(amt - bal)}가 더 필요해요. (지갑 {fmt(bal)})")
+            return
+        if side == "매도" and have and amt > have * price:
+            await say(msg, f"📭 {name} 보유 {have:,}주, 지금 <b>{fmt(have * price)}</b>어치 있어요. 다 팔려면 <b>.매도 {word} 전부</b>")
+            return
+        qty = amt // price
+        if qty <= 0 and (side == "매수" or have):
+            await say(msg, f"🤏 금액이 1주 값보다 작아요. {name} 1주 = <b>{fmt(price)}</b>")
+            return
     if qty <= 0:
         await say(msg, "💸 살 돈이 부족해요." if side == "매수" else f"📭 {name} 주식이 없어요.")
         return
     total = qty * price
     if side == "매수":
         if total > bal:
-            await say(msg, f"💸 잔액 부족! {name} {qty}주 = {fmt(total)} (지갑 {fmt(bal)})")
+            await say(msg, f"💸 잔액 부족! {name} {qty:,}주 = {fmt(total)} (지갑 {fmt(bal)})")
+            return
+        if cost + total > WALLET_MAX or have + qty > WALLET_MAX:
+            await say(msg, f"📦 한 종목은 산 값으로 {fmt(WALLET_MAX)}까지만 가질 수 있어요. ({name} 지금 {fmt(cost)}어치)")
             return
         change(msg.chat_id, user.id, -total)
         db.execute("INSERT INTO holdings VALUES(?,?,?,?,?) ON CONFLICT(chat_id,user_id,name) "
@@ -975,11 +1019,14 @@ async def do_trade(msg, user, side: str, word: str, qty_tok) -> None:
                    (msg.chat_id, user.id, name, qty, total))
         db.commit()
         await clip(msg, ("trade", who, name, side, qty, price, prev), fx_misc.trade, (f"{who}님", name, side, qty, price, prev, total),
-                       f"🟥 <b>매수 체결</b> {mention(user)}\n{name} {qty}주 × {fmt(price)} = <b>{fmt(total)}</b>\n"
+                       f"🟥 <b>매수 체결</b> {mention(user)}\n{name} {qty:,}주 × {fmt(price)} = <b>{fmt(total)}</b>\n"
                        f"💰 지갑 <b>{fmt(balance(msg.chat_id, user))}</b>")
     else:
         if qty > have:
-            await say(msg, f"📭 {name} 보유 {have}주라서 {qty}주는 못 팔아요.")
+            await say(msg, f"📭 {name} 보유 {have:,}주라서 {qty:,}주는 못 팔아요.")
+            return
+        if bal + total > WALLET_MAX:  # 넘는 만큼 사라지지 않게 막음
+            await say(msg, f"👛 지갑은 {fmt(WALLET_MAX)}까지만 들어가요. 지금 팔면 넘쳐서 {fmt(WALLET_MAX - bal)}어치까지만 팔 수 있어요.")
             return
         buy_cost = cost * qty // have
         profit = total - buy_cost
@@ -992,7 +1039,7 @@ async def do_trade(msg, user, side: str, word: str, qty_tok) -> None:
         db.commit()
         pl = f"🎉 수익 +{fmt(profit)}" if profit > 0 else f"😭 손실 -{fmt(-profit)}" if profit < 0 else "본전"
         await clip(msg, ("trade", who, name, side, qty, price, prev, profit), fx_misc.trade, (f"{who}님", name, side, qty, price, prev, total, profit),
-                       f"🟦 <b>매도 체결</b> {mention(user)}\n{name} {qty}주 × {fmt(price)} = <b>{fmt(total)}</b>\n"
+                       f"🟦 <b>매도 체결</b> {mention(user)}\n{name} {qty:,}주 × {fmt(price)} = <b>{fmt(total)}</b>\n"
                        f"{pl}\n💰 지갑 <b>{fmt(balance(msg.chat_id, user))}</b>")
 
 
@@ -1003,7 +1050,7 @@ def portfolio_view(chat, user):
     rows = db.execute("SELECT h.name, h.qty, h.cost, s.price FROM holdings h JOIN stocks s ON s.name=h.name "
                       "WHERE h.chat_id=? AND h.user_id=? AND h.qty>0", (chat, user.id)).fetchall()
     if not rows:
-        return "📭 보유 주식이 없어요. '.주식'으로 시세를 보고 '.매수 감귤 5'처럼 사 보세요!", None
+        return "📭 보유 주식이 없어요. '.주식'으로 시세를 보고 '.매수 감귤 1억'처럼 사 보세요!", None
     lines, tv, tc = [], 0, 0
     for n, q, c, p in rows:
         v = q * p
@@ -1056,10 +1103,13 @@ async def handle(msg, user, text=None) -> bool:
         await SIMPLE[text](msg, user)
         return True
     t = text.split()
-    if t[0] in ("매수", "매도") and len(t) in (2, 3):
-        qty = t[2] if len(t) > 2 else None
-        if qty is None or qty in ("올인", "전부", "다", "풀매수", "전량") or qty.replace(",", "").rstrip("주").isdigit():
-            await do_trade(msg, user, t[0], t[1], qty)
+    tr = parse_trade(text)
+    if tr:
+        if not tr[1]:
+            await say(msg, _TRADE_HELP)
+            return True
+        if _find_stock(tr[1]) or t[0] in ("매수", "매도"):
+            await do_trade(msg, user, *tr)
             return True
     amt = r"((?:[\d,]|경|조|억|만|천|백)+[Pp원]?|올인|전부)"
     word = "(?:선물|송금|이체|보내기)"
