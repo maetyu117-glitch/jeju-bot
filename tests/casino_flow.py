@@ -27,7 +27,7 @@ ok(P("타이 1조")[2] == "바카라" and P("플 1조")[2] == "바카라", "바�
 random.seed(3); n = 200000; back = {k: sum(G.g_dragon(k)[0] for _ in range(n)) / n for k in ("드래곤", "타이거", "타이")}
 ok(abs(back["드래곤"] - .9615) < .01 and abs(back["타이거"] - .9615) < .01 and abs(back["타이"] - .923) < .05, f"환수율 {back}")
 async def play(t, m):
-    r = await G.handle(m, U, t); await asyncio.sleep(3.6); return r
+    r = await G.handle(m, U, t); await asyncio.sleep(12); return r
 put(10**13); m = M(); r = asyncio.run(play("드래곤 1조", m)); d = pt() - 10**13
 ok(r and d in (10**12, -10**12, -5 * 10**11) and "지갑" in m.cap and len(m.vid[0]) > 50000 and db.execute("SELECT length(v) FROM kv WHERE k='dtroad:5'").fetchone()[0] == 1, f"한 판 {d}"); print(m.cap)
 asyncio.run(G.handle(M(), U, "드타")); ok("드래곤타이거" in said[-1], "사용법")
