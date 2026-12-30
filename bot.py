@@ -816,6 +816,8 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
                 return
             if await run_command(msg, user, fixed[0], context):
                 return
+        if await clips.quick(msg, user, cmd):
+            return
         log.info("cmd unknown %s: %s", user.id, cmd[:40])
     else:
         news9.chat_one(msg.chat_id, user.id)

@@ -328,13 +328,14 @@ def poster(a, b) -> bytes:
     return out.getvalue()
 
 
-def video(a, b, win, end, seed) -> bytes:
+def video(a, b, win, end, seed, look=None) -> bytes:
     """a=홍(왼쪽) b=청(오른쪽) 선수 이름, win 0/1, end KO|SUB|DEC"""
     hits, fin = plan(win, end, seed)
     hp, tl = health(hits, win, end), timeline(end)
     cover = 14   # 첫 장면 = 표지 (VS). 결과는 안 보이게
     order = [cover] + list(range(1, len(tl)))
-    ask = json.dumps(dict(men=[{**MEN[a][2], "color": [.90, .06, .07]}, {**MEN[b][2], "color": [.05, .20, .88]}], hits=hits, end=end, win=win, at=T,
+    ma, mb = look or (a, b)  # 1:1 대결은 멤버 이름 + 고른 선수 모습
+    ask = json.dumps(dict(men=[{**MEN[ma][2], "color": [.90, .06, .07]}, {**MEN[mb][2], "color": [.05, .20, .88]}], hits=hits, end=end, win=win, at=T,
                           times=[tl[j][0] for j in order], w=W, h=H, ss=1 if SLOW else 1.5))
     with tempfile.TemporaryDirectory() as td:
         out, src = os.path.join(td, "p.mp4"), os.path.join(td, "in.json")

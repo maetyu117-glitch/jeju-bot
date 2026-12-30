@@ -25,4 +25,5 @@ ok(asyncio.run(C.play(M(), "카리나!!")) and sent == ["abc"], "점 없이 쳐�
 ok(h(2, "카리나") and len(sent) == 1, "10초 안에 또 치면 조용히")
 C._last.clear(); ok(h(2, "카리나") and len(sent) == 2, "점 찍어도 나옴")
 ok(not asyncio.run(C.play(M(), "카리나 예쁘다")) and len(sent) == 2, "문장 속에서는 안 나옴")
+m = M(); m.reply_to_message = v; ok(asyncio.run(C.quick(m, U(1), "윈터")) and h(2, "윈터") and not asyncio.run(C.quick(m, U(2), "닝닝")) and not asyncio.run(C.quick(M(), U(1), "닝닝")), "영상에 답장으로 단어만 쳐도 등록 (방장만)")
 ok(h(1, "영상목록") and "카리나" in said[-1], "목록"); ok(h(1, "영상삭제 카리나") and not h(1, "카리나"), "삭제")

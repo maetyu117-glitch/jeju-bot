@@ -50,6 +50,13 @@ async def play(msg, text) -> bool:
     return True
 
 
+async def quick(msg, user, cmd) -> bool:
+    """방장이 영상에 답장으로 모르는 단어 하나만 쳐도(.카리나) 등록."""
+    if user.id != OWNER or not msg.reply_to_message or not _media(msg.reply_to_message) or not re.fullmatch(r"[가-힣A-Za-z0-9]{2,20}", cmd):
+        return False
+    return await handle(msg, user, f"영상등록 {cmd}")
+
+
 async def handle(msg, user, cmd) -> bool:
     m = re.fullmatch(r"(?:영상|짤|사진|움짤)\s*(등록|추가|삭제|목록)(?:\s+(.+))?", cmd.strip())
     if not m:

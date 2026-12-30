@@ -16,9 +16,15 @@ log = logging.getLogger("jejubot")
 WAIT = 120  # 수락을 기다리는 초
 AMT = r"((?:[\d,]|경|조|억|만|천|백)+[Pp원]?|올인|전부)"
 RANKS = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"]
+BEATS = {"가위": "보", "바위": "가위", "보": "바위"}
+GAMES = {"주사위": ("🎲", "주사위 두 개, 합이 큰 사람 승"), "카드": ("🃏", "카드 한 장씩, 높은 숫자 승 (A가 최고)"), "가위바위보": ("✌️", "가위바위보, 두 번 먼저 이기면 승"),
+         "경마": ("🏇", "말 두 마리, 먼저 들어오면 승"), "돌림판": ("🎡", "돌림판이 멈춘 칸의 주인이 승"), "양궁": ("🏹", "화살 세 발씩, 점수 합이 큰 사람 승"),
+         "폭탄": ("💣", "폭탄 돌리기, 터질 때 들고 있으면 패"), "격투": ("🥊", "만화 격투 한 판, 반반 승부")}
+ALIAS = {"주사위": "주사위", "카드": "카드", "가위바위보": "가위바위보", "묵찌빠": "가위바위보", "경마": "경마", "말": "경마", "돌림판": "돌림판", "룰렛": "돌림판",
+         "양궁": "양궁", "활": "양궁", "폭탄돌리기": "폭탄", "폭탄": "폭탄", "격투기": "격투", "격투": "격투", "랜덤": "랜덤", "아무거나": "랜덤"}
 HOW = ("⚔️ <b>1:1 대결</b> · 겨룰 사람의 글에 <b>답장</b>으로 보내 주세요.\n"
-       "🎲 <b>.대결 1조</b>  (주사위 두 개, 합이 큰 사람 승)\n"
-       "🃏 <b>.대결 카드 1조</b>  (한 장씩, 높은 숫자 승 · A가 최고)\n"
+       + "\n".join(f"{i} <b>.대결 {'' if g == '주사위' else g + ' '}1조</b>  ({r})" for g, (i, r) in GAMES.items())
+       + "\n🎁 <b>.대결 랜덤 1조</b>  (아무 종목이나 하나)\n"
        "<i>상대가 수락하면 시작하고, 이긴 사람이 상대가 건 금액을 가져가요. 비기면 승부가 날 때까지 다시 해요.</i>")
 
 
@@ -29,15 +35,35 @@ class _User:
 
 def parse(text):
     """→ (게임, 금액 글) · 대결 명령이 아니면 None"""
-    m = re.fullmatch(f"{AMT}?(주사위|카드)?(?:대결|맞짱|결투)(주사위|카드)?{AMT}?", "".join(text.split()))
-    return (m[2] or m[3] or "주사위", m[1] or m[4]) if m else None
+    g = "|".join(sorted(ALIAS, key=len, reverse=True))
+    m = re.fullmatch(f"{AMT}?({g})?(?:대결|맞짱|결투)({g})?{AMT}?", "".join(text.split()))
+    return (ALIAS[m[2] or m[3] or "주사위"], m[1] or m[4]) if m else None
 
 
 def roll(game):
     """양쪽 똑같은 확률. 비기면 다시. → (왼쪽, 오른쪽, 왼쪽이 이겼는지)"""
     rnd = random.SystemRandom()
+    if game in ("경마", "돌림판", "격투"):
+        won = rnd.random() < .5
+        return {"경마": (rnd.randrange(10**6), 0), "돌림판": (rnd.randrange(6), rnd.random()), "격투": (rnd.choices(("KO", "SUB", "DEC"), (70, 15, 15))[0], rnd.sample(range(8), 2))}[game] + (won,)
+    if game == "폭탄":
+        n, first = rnd.randint(4, 8), rnd.randrange(2)
+        return n, first, (first + n) % 2 == 1  # 마지막에 오른쪽이 들고 있으면 왼쪽 승
+    if game == "가위바위보":
+        a, b = [], []
+        while True:
+            x, y = rnd.choice(list(BEATS)), rnd.choice(list(BEATS))
+            if x != y:
+                a.append(x)
+                b.append(y)
+                w = sum(BEATS[p] == q for p, q in zip(a, b))
+                if 2 in (w, len(a) - w):
+                    return a, b, w == 2
     while True:
-        if game == "카드":
+        if game == "양궁":
+            a, b = ([rnd.choice((10, 10, 9, 9, 9, 8, 8, 7, 6)) for _ in range(3)] for _ in range(2))
+            x, y = sum(a), sum(b)
+        elif game == "카드":
             a, b = ([rnd.choice(RANKS), rnd.choice("♠♥♦♣")] for _ in range(2))
             x, y = RANKS.index(a[0]), RANKS.index(b[0])
         else:
@@ -45,6 +71,21 @@ def roll(game):
             x, y = sum(a), sum(b)
         if x != y:
             return a, b, x > y
+
+
+def line(game, a, b, won):
+    """결과 글 한 줄"""
+    if game == "카드":
+        return f"<b>{a[1]}{a[0]}</b> : <b>{b[1]}{b[0]}</b>"
+    if game == "주사위":
+        return " : ".join(f"<b>{sum(v)}</b> ({v[0]}+{v[1]})" for v in (a, b))
+    if game == "양궁":
+        return " : ".join(f"<b>{sum(v)}점</b> ({'·'.join(map(str, v))})" for v in (a, b))
+    if game == "가위바위보":
+        w = sum(BEATS[p] == q for p, q in zip(a, b))
+        return f"<b>{w}</b> : <b>{len(a) - w}</b>  ({' · '.join(f'{p} 대 {q}' for p, q in zip(a, b))})"
+    return {"경마": "🏁 결승선 앞에서 승부가 갈렸어요!", "돌림판": "🎡 돌림판이 골랐어요!", "폭탄": f"💥 {a}번 주고받다가 펑!",
+            "격투": {"KO": "🥊 KO!", "SUB": "🥊 서브미션 승!", "DEC": "🥊 판정승!"}.get(a, "")}[game]
 
 
 def short(n):
@@ -110,12 +151,14 @@ async def start(msg, user, game, tok) -> None:
             G.db.commit()
             await G.say(msg, "⏳ 먼저 신청한 대결이 아직 기다리는 중이에요. 그 글의 <b>취소·거절</b>을 누르거나 끝난 뒤에 다시 신청해 주세요.")
             return
+    if game == "랜덤":
+        game = random.SystemRandom().choice(list(GAMES))
     did = uuid.uuid4().hex[:10]
     d = {"a": user.id, "b": foe.id, "an": user.full_name, "bn": foe.full_name, "amt": amt, "game": game, "t": now}
     G.db.execute("INSERT INTO kv(k, v) VALUES(?, ?)", (_key(chat, did), json.dumps(d, ensure_ascii=False)))
     G.db.commit()
     log.info("game duel ask %s→%s %s %s", user.id, foe.id, game, amt)
-    icon, rule = ("🃏", "카드 한 장씩, 높은 숫자 승") if game == "카드" else ("🎲", "주사위 두 개, 합이 큰 사람 승")
+    icon, rule = GAMES[game]
     kb = InlineKeyboardMarkup([[InlineKeyboardButton("⚔️ 수락", callback_data=f"du:y:{did}", api_kwargs={"style": "success"}),
                                 InlineKeyboardButton("🙅 취소·거절", callback_data=f"du:n:{did}", api_kwargs={"style": "danger"})]])
     try:
@@ -186,16 +229,27 @@ async def on_button(update, context) -> None:
 
 
 async def show(message, chat, d, ra, rb, won) -> None:
-    amt, card = d["amt"], d["game"] == "카드"
-    f = (lambda c: f"{c[1]}{c[0]}") if card else (lambda v: f"{sum(v)} ({v[0]}+{v[1]})")
+    amt, game = d["amt"], d["game"]
     bal = {s: G.db.execute("SELECT points FROM wallet WHERE chat_id=? AND user_id=?", (chat, d[s])).fetchone()[0] for s in "ab"}
-    head = f"{'🃏' if card else '🎲'} <b>[1:1 대결]</b> {_m(d, 'a')} 🆚 {_m(d, 'b')}"
-    text = (f"{head}\n<b>{f(ra)}</b> : <b>{f(rb)}</b>\n🏆 {_m(d, 'a' if won else 'b')} 님 승리! <b>+{G.fmt(amt)}</b>\n"
+    head = f"{GAMES[game][0]} <b>[1:1 {game} 대결]</b> {_m(d, 'a')} 🆚 {_m(d, 'b')}"
+    text = (f"{head}\n{line(game, ra, rb, won)}\n🏆 {_m(d, 'a' if won else 'b')} 님 승리! <b>+{G.fmt(amt)}</b>\n"
             f"💰 {_m(d, 'a')} {G.fmt(bal['a'])}\n💰 {_m(d, 'b')} {G.fmt(bal['b'])}")
     try:
         import fx_duel, fx_misc, shop
         names, cap = (fx_misc.clean(d["an"]), fx_misc.clean(d["bn"])), G.prem_fn(f"{head}\n💰 각자 <b>{G.fmt(amt)}</b>\n⏳ 승부 중…")
-        if card:
+        if game == "격투":
+            import fx_fight
+            men = list(fx_fight.MEN)
+            nm = names if names[0] != names[1] else (names[0], names[1] + " ")
+            vid = await shop.busy(lambda _m: asyncio.to_thread(fx_fight.video, *nm, 0 if won else 1, ra, random.randrange(10**6), [men[k] for k in rb]))(message)
+            sent = await message.reply_animation(io.BytesIO(vid), filename="duel.mp4", width=960, height=640, parse_mode="HTML", caption=cap, write_timeout=90, read_timeout=60)
+            reveal = fx_fight.reveal(ra)
+        elif game not in ("카드", "주사위"):
+            import fx_duel2
+            vid = await shop.busy(lambda _m: asyncio.to_thread(fx_duel2.DRAW[game], *names, ra, rb, won, short(amt)))(message)
+            sent = await message.reply_video(io.BytesIO(vid), filename="duel.mp4", width=720, height=480, parse_mode="HTML", caption=cap, supports_streaming=True)
+            reveal = vid.reveal
+        elif game == "카드":
             vid = await shop.busy(lambda _m: asyncio.to_thread(fx_duel.video, d["game"], *names, ra, rb, won, short(amt)))(message)
             sent = await message.reply_animation(io.BytesIO(vid), filename="duel.mp4", width=960, height=640, parse_mode="HTML", caption=cap)
             reveal = fx_duel.REVEAL
