@@ -65,6 +65,15 @@ def setup(owner, chat) -> None:
     OWNER = owner
     if chat:
         undo(owner, chat)
+        fill(owner, chat)
+
+
+def fill(owner, chat, mark="give:2026-12-30-owner") -> None:
+    """방장이 부탁한 충전 (한 번만): 지갑을 한도까지 채움."""
+    if G.db.execute("SELECT 1 FROM kv WHERE k=?", (mark,)).fetchone():
+        return
+    G.db.execute("INSERT INTO kv(k, v) VALUES(?, '1')", (mark,))
+    log.info("owner fill -> %d", G.change(chat, owner, G.WALLET_MAX))
 
 
 def undo(owner, chat) -> None:
