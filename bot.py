@@ -1025,6 +1025,9 @@ def main() -> None:
     loan.setup()
     salary.setup()
     app.add_handler(CallbackQueryHandler(loan.on_button, pattern=r"^ln:"))
+    import hilo
+    app.add_handler(CallbackQueryHandler(hilo.on_button, pattern=r"^hl:"))
+    app.job_queue.run_repeating(hilo.tick, interval=20, first=15)  # 안 누른 하이로우 정리
     app.job_queue.run_repeating(loan.tick, interval=60, first=25)  # 대출 만기
     give.setup(shop.OWNER_ID, GROUP_ID)
     if GROUP_ID:

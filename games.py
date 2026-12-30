@@ -33,6 +33,8 @@ GAME_HELP = ("🎰 <b>제주유흥도감 포인트 게임</b>\n"
              "🎟 <b>.로또</b> (하루 한 번 무료)\n\n"
              "<blockquote>🎲 .홀 1000 · .짝 1000  (x1.95)\n"
              "🃏 .플 1000 · .뱅 1000 · .타이 1000  (x2 / x1.95 / x8)\n"
+             "🐉 .드래곤 1000 · .타이거 1000 · .드타 타이 1000  (x2 / 타이 x12)\n"
+             "🎴 .하이로우 1000  (다음 카드 높을까 낮을까, 맞힐수록 배수가 쌓임)\n"
              "🎡 .룰렛 빨강 1000 · .룰렛 검정 · .룰렛 7  (x2 / 숫자 x36)\n"
              "🎰 .슬롯 1000  (최대 x50)\n"
              "🃏 .그림장  (바카라 본매·빅로드·통계)\n"
@@ -275,6 +277,35 @@ def g_baccarat(pick: str):
     return mult, line, render
 
 
+DT_ALIAS = {"드래곤": "드래곤", "용": "드래곤", "타이거": "타이거", "호랑이": "타이거", "호": "타이거", "범": "타이거", "타이": "타이", "무승부": "타이", "무": "타이"}
+DT_WORDS = {"드래곤타이거", "드래곤타이커", "드타", "용호", "용호전"}
+
+
+def g_dragon(pick: str):
+    """카드 한 장씩, 높은 쪽이 이김 (A 가 가장 낮고 K 가 가장 높음). 타이면 드래곤·타이거는 절반을 돌려받음."""
+    d, t = _card(), _card()
+    res = "드래곤" if d[0] > t[0] else "타이거" if t[0] > d[0] else "타이"
+    mult = (12 if pick == "타이" else 2) if pick == res else .5 if res == "타이" else 0
+    line = (f"🐉 드래곤 <b>{d[3]}{d[1]}</b>  vs  🐯 타이거 <b>{t[3]}{t[1]}</b>\n→ <b>{res}</b>{'' if res == '타이' else ' 승'}"
+            + (" (절반 돌려받음)" if mult == .5 else ""))
+    key = {"드래곤": "D", "타이거": "T", "타이": "X"}
+
+    def render(top, footer_res, chat_id=0, bet=0, payout=0):
+        import fx_dt
+        return fx_dt.dt_video((d[1], d[3]), (t[1], t[3]), key[res], key[pick], bet, top, footer_res, render.road)
+    render.key, render.road = key[res], ""
+    return mult, line, render
+
+
+def dt_step(chat, key) -> str:
+    """드래곤타이거 지난 결과에 한 판 더하기 → 이 판 전까지의 결과."""
+    r = db.execute("SELECT v FROM kv WHERE k=?", (f"dtroad:{chat}",)).fetchone()
+    road = r[0] if r else ""
+    db.execute("INSERT OR REPLACE INTO kv(k, v) VALUES(?, ?)", (f"dtroad:{chat}", (road + key)[-60:]))
+    db.commit()
+    return road
+
+
 def g_thunder(_pick):
     import thunder
     res = thunder.spin()
@@ -447,6 +478,10 @@ def parse(text: str):
         pick = BAC_ALIAS.get(t[1], t[1])
         if pick in ("플", "뱅", "타이"):
             return g_baccarat, pick, (t[2] if len(t) > 2 else None), "바카라"
+    if w in DT_WORDS and len(t) in (2, 3) and t[1] in DT_ALIAS:
+        return g_dragon, DT_ALIAS[t[1]], (t[2] if len(t) > 2 else None), "드래곤타이거"
+    if w in ("드래곤", "용", "타이거", "호랑이") and len(t) <= 2:
+        return g_dragon, DT_ALIAS[w], (t[1] if len(t) > 1 else None), "드래곤타이거"
     if w == "룰렛" and len(t) in (2, 3):
         pick = {"빨": "빨강", "레드": "빨강", "검": "검정", "블랙": "검정"}.get(t[1], t[1])
         if pick in ("빨강", "검정") or (pick.isdigit() and 0 <= int(pick) <= 36):
@@ -477,7 +512,7 @@ def parse(text: str):
 FREESPIN_WORDS = {"프리스핀", "프리", "번개구매", "프리구매", "보너스구매"}
 THUNDER_WORDS = {"번개", "번개신전", "신전", "제우스", "올림포스"}
 BAC_ALIAS = {"플레이어": "플", "플레": "플", "뱅커": "뱅", "무승부": "타이", "타": "타이"}
-GAME_WORDS = {"프리스핀", "프리", "번개구매", "프리구매", "보너스구매", "번개", "번개신전", "신전", "제우스", "올림포스", "홀", "짝", "플", "뱅", "타이", "플레이어", "뱅커", "바카라", "룰렛", "슬롯", "주사위", "가위", "바위", "보", "경마", "사다리"}
+GAME_WORDS = {"드래곤", "용", "타이거", "호랑이", "하이로우", "하이로", "드래곤타이거", "드타", "용호", "프리스핀", "프리", "번개구매", "프리구매", "보너스구매", "번개", "번개신전", "신전", "제우스", "올림포스", "홀", "짝", "플", "뱅", "타이", "플레이어", "뱅커", "바카라", "룰렛", "슬롯", "주사위", "가위", "바위", "보", "경마", "사다리"}
 LADDER_PICKS = {"좌", "우", "3줄", "4줄", "좌3", "좌4", "우3", "우4"}
 # 좌3짝 좌4홀 우3홀 우4짝 은 조합(좌3 등)과 같은 뜻
 LADDER_ALIAS = {"왼": "좌", "왼쪽": "좌", "오": "우", "오른쪽": "우", "3": "3줄", "4": "4줄",
@@ -512,6 +547,8 @@ async def play(msg, user, parsed) -> None:
         media.shoe = shoe_step(msg.chat_id, media.key)
         if len(media.shoe[0]) + 1 >= SHOE:
             ended = (media.shoe[0] + media.key, media.shoe[1])
+    if name == "드래곤타이거":
+        media.road = dt_step(msg.chat_id, media.key)
     _glog.info("game %s %s bet=%d mult=%.3f net=%+d bal=%d", user.id, name, bet, mult, win - bet, new)
     import news9
     news9.note(msg.chat_id, user.id, "game", name, win - bet)
@@ -962,6 +999,13 @@ async def handle(msg, user, text=None) -> bool:
     if m:
         import bj
         await bj.start(msg, user, m.group(2) or None)
+        return True
+    import hilo
+    if await hilo.handle(msg, user, text):
+        return True
+    if t[0] in DT_WORDS and (len(t) == 1 or t[1] not in DT_ALIAS):
+        await say(msg, "🐉🐯 <b>드래곤타이거</b> · 카드 한 장씩, 높은 쪽이 이겨요 (A가 가장 낮고 K가 가장 높음)\n"
+                       "<b>.드래곤 1조</b> · <b>.타이거 1조</b>  (x2)\n<b>.드타 타이 1조</b>  (x12)\n<i>타이가 나오면 드래곤·타이거에 건 돈은 절반 돌려받아요</i>")
         return True
     import shop
     if await shop.handle(msg, user, t):  # 부동산 · 자동차 · 명품관
