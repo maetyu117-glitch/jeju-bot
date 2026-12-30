@@ -197,6 +197,39 @@ def _card():
     return r, CARD_NAMES.get(r, str(r)), (0 if r >= 10 else r), random.choice("♠♥♦♣")
 
 
+SHOE = 60  # 한 슈의 판 수. 다 차면 그림장을 비우고 새 슈
+
+
+def shoe_now(chat):
+    """→ (이번 슈 그림장, 몇 번째 슈)"""
+    kv = dict(db.execute("SELECT k, v FROM kv WHERE k IN (?, ?)", (f"bacroad:{chat}", f"bacshoe:{chat}")).fetchall())
+    road, no = kv.get(f"bacroad:{chat}") or "", int(kv.get(f"bacshoe:{chat}") or 1)
+    return ("", no + 1) if len(road) >= SHOE else (road, no)
+
+
+def shoe_step(chat, key):
+    """한 판 적기 → (이 판 전까지의 그림장, 몇 번째 슈). 결과가 나온 자리에서 바로 적어서 동시에 쳐도 안 빠짐."""
+    road, no = shoe_now(chat)
+    db.executemany("INSERT OR REPLACE INTO kv(k, v) VALUES(?, ?)", ((f"bacroad:{chat}", road + key), (f"bacshoe:{chat}", str(no))))
+    db.commit()
+    return road, no
+
+
+async def _new_shoe(msg, road, no, wait) -> None:
+    """마지막 판 결과가 나온 뒤 새 슈 영상."""
+    import asyncio
+    try:
+        import fx_bac
+        vid, _ = await asyncio.gather(asyncio.to_thread(fx_bac.shoe_video, road, no), asyncio.sleep(wait))
+        cap = (f"🃏 <b>{no}번째 슈 끝!</b> · {len(road)}판\n🔵 플 {road.count('P')} · 🔴 뱅 {road.count('B')} · 🟢 타이 {road.count('T')}\n\n"
+               f"✨ <b>{no + 1}번째 슈를 시작해요.</b> 그림장도 새로 시작!")
+        await msg.get_bot().send_video(msg.chat_id, io.BytesIO(vid), filename="shoe.mp4", caption=prem_fn(cap) if prem_fn else cap,
+                                       parse_mode="HTML", supports_streaming=True)
+        _glog.info("bac shoe %d done, new shoe", no)
+    except Exception as e:
+        _glog.warning("new shoe failed: %r", e)
+
+
 def g_baccarat(pick: str):
     p = [_card(), _card()]
     b = [_card(), _card()]
@@ -231,12 +264,10 @@ def g_baccarat(pick: str):
 
     def render(top, footer_res, chat_id=0, bet=0, payout=0):  # 고급 영상 (소리·딜러·쪼기·칩·그림장)
         import fx_bac
-        rk = f"bacroad:{chat_id}"
-        row = db.execute("SELECT v FROM kv WHERE k=?", (rk,)).fetchone()
-        road = list(row[0]) if row else []
-        video = fx_bac.baccarat_video(pc, bc, pv_, bv_, res, top, footer_res,
-                                      pick=pick, bet=bet, payout=payout, road=road)
-        return video, rk, "".join(road + [{"플": "P", "뱅": "B", "타이": "T"}[res]])[-120:]
+        road, no = render.shoe
+        return fx_bac.baccarat_video(pc, bc, pv_, bv_, res, top, footer_res,
+                                     pick=pick, bet=bet, payout=payout, road=road, shoe=(no, SHOE))
+    render.key, render.shoe = {"플": "P", "뱅": "B", "타이": "T"}[res], ("", 1)
     return mult, line, render
 
 
@@ -472,6 +503,11 @@ async def play(msg, user, parsed) -> None:
     media = out[2] if len(out) > 2 else None
     win = int(bet * mult)
     new = change(msg.chat_id, user.id, win - bet)
+    ended = None
+    if name == "바카라":
+        media.shoe = shoe_step(msg.chat_id, media.key)
+        if len(media.shoe[0]) + 1 >= SHOE:
+            ended = (media.shoe[0] + media.key, media.shoe[1])
     _glog.info("game %s %s bet=%d mult=%.3f net=%+d bal=%d", user.id, name, bet, mult, win - bet, new)
     import news9
     news9.note(msg.chat_id, user.id, "game", name, win - bet)
@@ -497,13 +533,7 @@ async def play(msg, user, parsed) -> None:
                 res_txt, res_col = f"{_result_word(detail)}패배  -{fmt(bet - win)}", (255, 110, 110)
             import asyncio
             if callable(media):  # 고화질 MP4
-                made = await asyncio.to_thread(media, top, (res_txt, res_col, mult > 1), msg.chat_id, bet, win)
-                if isinstance(made, tuple):  # 바카라는 그림장 기록도 같이 돌려줌
-                    media, rk, road = made
-                    db.execute("INSERT OR REPLACE INTO kv(k, v) VALUES(?, ?)", (rk, road))
-                    db.commit()
-                else:
-                    media = made
+                media = await asyncio.to_thread(media, top, (res_txt, res_col, mult > 1), msg.chat_id, bet, win)
                 ext = "mp4"
             else:  # 움짤은 텔레그램이 계속 반복 재생하니, 한 번만 재생되고 결과에서 멈추는 동영상으로 바꿈
                 gif = await asyncio.to_thread(cards.add_bet_footer, media, top, res_txt, res_col)
@@ -536,6 +566,8 @@ async def play(msg, user, parsed) -> None:
                                                          caption=prem_fn(pending), parse_mode="HTML")
                     _reveal_save(sent.chat_id, sent.message_id, text, time.time() + reveal + REVEAL_LAG)
                     asyncio.ensure_future(_reveal_caption(sent, text, reveal))
+                    if ended:
+                        asyncio.ensure_future(_new_shoe(msg, *ended, reveal + REVEAL_LAG + 3))
                     return
                 except RetryAfter as e:
                     wait = e.retry_after.total_seconds() if hasattr(e.retry_after, "total_seconds") else e.retry_after
@@ -545,6 +577,9 @@ async def play(msg, user, parsed) -> None:
             import logging
             logging.getLogger("jejubot").warning("gif send failed: %r", e)
     await say(msg, text)
+    if ended:
+        import asyncio
+        asyncio.ensure_future(_new_shoe(msg, *ended, 1))
 
 
 REVEAL_LAG = 1.2  # 받아서 재생이 시작되기까지 걸리는 시간 여유(초)
@@ -867,12 +902,12 @@ async def do_road(msg, user):
     """바카라 그림장 (본매·빅로드·통계)."""
     import asyncio
     import fx_bac
-    row = db.execute("SELECT v FROM kv WHERE k=?", (f"bacroad:{msg.chat_id}",)).fetchone()
-    hist = list(row[0]) if row else []
-    png = await asyncio.to_thread(fx_bac.road_board, hist)
-    cap = (f"🃏 <b>바카라 그림장</b> · 최근 {len(hist)}판\n"
+    hist, no = shoe_now(msg.chat_id)
+    hist = list(hist)
+    png = await asyncio.to_thread(fx_bac.road_board, hist, no)
+    cap = (f"🃏 <b>바카라 그림장</b> · {no}번째 슈 {len(hist)}/{SHOE}판\n"
            f"🔵 플 {hist.count('P')} · 🔴 뱅 {hist.count('B')} · 🟢 타이 {hist.count('T')}") if hist else \
-        "🃏 아직 바카라 기록이 없어요. <b>.플 1만</b> 으로 시작해 보세요!"
+        f"🃏 <b>{no}번째 슈</b>가 막 시작됐어요. <b>.플 1만</b> 으로 첫 판을 열어 보세요!"
     await msg.reply_photo(png, caption=prem_fn(cap) if prem_fn else cap, parse_mode="HTML")
 
 

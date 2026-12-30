@@ -272,7 +272,7 @@ def _big_road_cells(hist):
     return cells
 
 
-def _road_image(hist, highlight=False):
+def _road_image(hist, highlight=False, label=""):
     im = Image.new("RGBA", (W, 166), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     colmap = {"P": P_COL, "B": B_COL, "T": T_COL}
@@ -281,6 +281,8 @@ def _road_image(hist, highlight=False):
         d.rounded_rectangle((x0, 0, x0 + COLS * CELL + 4, 18 + ROWS * CELL + 6), 10, fill=(8, 18, 14, 215),
                             outline=(236, 200, 110, 120), width=2)
         d.text((x0 + 10, 10), title, font=ko(14), fill=(236, 210, 150), anchor="lm")
+        if label and title == "본매":
+            d.text((x0 + COLS * CELL - 6, 10), label, font=ko(14), fill=(255, 226, 130), anchor="rm")
         gy = 20
         for c in range(COLS + 1):
             d.line((x0 + 2 + c * CELL, gy, x0 + 2 + c * CELL, gy + ROWS * CELL), fill=(255, 255, 255, 28))
@@ -405,14 +407,15 @@ def _mix(events, dur, path):
 
 # ---------------------------------------------------------------- 영상
 def baccarat_video(p_cards, b_cards, p_vals, b_vals, winner, footer_top, footer_res,
-                   pick="플", bet=1000, payout=0, road=()) -> bytes:
+                   pick="플", bet=1000, payout=0, road=(), shoe=None) -> bytes:
     """winner: 플/뱅/타이, pick: 건 곳, payout: 돌려받는 총액(원금 포함, 0이면 짐), road: 이전 결과 'P','B','T' 목록."""
     bg = _table_bg()
     win_key = {"플": "P", "뱅": "B", "타이": "T"}[winner]
     pick_key = {"플": "P", "뱅": "B", "타이": "T"}.get(pick, "P")
     road = list(road)[-120:]
-    road_before, _, _ = _road_image(road)
-    road_after, nb, nbig = _road_image(road + [win_key])
+    lab = lambda n: f"{shoe[0]}번째 슈 · {n}/{shoe[1]}" if shoe else ""
+    road_before, _, _ = _road_image(road, label=lab(len(road)))
+    road_after, nb, nbig = _road_image(road + [win_key], label=lab(len(road) + 1))
 
     # 카드 자리
     slot = {}
@@ -641,26 +644,96 @@ def baccarat_video(p_cards, b_cards, p_vals, b_vals, winner, footer_top, footer_
                 out.paste(foot_cache[kq], (0, TH))
             yield out
 
+    out = _encode(frames(), ev_snd, t_end, H)
+    out.reveal = t_res  # 결과가 화면에 뜨는 시각(초) - 설명글을 이때 맞춰 바꿈
+    return out
+
+
+def _encode(frames, ev_snd, dur, h):
     with tempfile.TemporaryDirectory() as td:
         wav_path = os.path.join(td, "a.wav")
         mp4_path = os.path.join(td, "v.mp4")
-        _mix(ev_snd, t_end, wav_path)
-        cmd = [fx.FFMPEG, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
+        _mix(ev_snd, dur, wav_path)
+        cmd = [fx.FFMPEG, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{h}",
                "-r", str(FPS), "-i", "-", "-i", wav_path, "-c:v", "libx264", "-preset", "veryfast", "-crf", "27", "-tune", "animation",
                "-pix_fmt", "yuv420p", "-vf", f"tpad=stop_mode=clone:stop_duration={fx.HOLD},scale=540:-2,fps=20", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", mp4_path]
         p = subprocess.Popen(cmd, stdin=subprocess.PIPE)
-        for fr in frames():
+        for fr in frames:
             p.stdin.write(fr.tobytes())
         p.stdin.close()
         p.wait(timeout=120)
         with open(mp4_path, "rb") as f:
-            out = Video(f.read())
-        out.reveal = t_res  # 결과가 화면에 뜨는 시각(초) - 설명글을 이때 맞춰 바꿈
-        return out
+            return Video(f.read())
+
+
+# ================================================================ 새 슈 (60판마다)
+def shoe_video(road, no) -> bytes:
+    """no번째 슈가 끝남 → 카드 섞기(리플) → 슈에 넣기 → 새 슈 시작. road: 끝난 슈의 그림장."""
+    bg = _table_bg()
+    full, empty = _road_image(list(road), label=f"{no}번째 슈 · {len(road)}판 끝")[0], _road_image([], label=f"{no + 1}번째 슈 · 0/{len(road)}")[0]
+    back = _back()
+    N, CX, CY = 22, 480, 400
+    T1, RIF, T2, FLY = 1.1, 1.0, 3.4, 1.0  # 섞기 시작, 한 번 섞는 시간, 넣기 시작, 넣는 시간
+    T3 = T2 + FLY + .15
+    END = T3 + 2.0
+    snd = [(.1, "chips", .4)] + [(T1 + r * RIF + .15 + i * .035, "flip", .22) for r in (0, 1) for i in range(0, N, 2)]
+    snd += [(T2 + i * .1, "deal", .6) for i in range(8)] + [(T3, "boom", .9), (T3 + .1, "win", .5)]
+
+    def ribbon(title, sub, top, bot):
+        b = fx.gradient_box(600, 132, top, bot, radius=30, outline=GOLD, width=4)
+        d = ImageDraw.Draw(b)
+        d.text((300, 48), title, font=font(SERIF, 46), fill=(255, 246, 225), anchor="mm")
+        d.text((300, 100), sub, font=ko(30), fill=(255, 255, 255), anchor="mm")
+        return fx.shadow(b, 14, (0, 12), 200)[0]
+    b1, b2 = ribbon("SHOE END", f"{no}번째 슈 끝", (90, 78, 60), (34, 28, 20)), ribbon("NEW SHOE", f"{no + 1}번째 슈 시작", (214, 158, 46), (110, 62, 8))
+    parts = fx.confetti(90, W, TH, seed=no)
+    foot = Image.new("RGBA", (W, FOOT_H))
+    fx.draw_footer(foot, f"{no}번째 슈 · 플레이어 {road.count('P')} · 뱅커 {road.count('B')} · 타이 {road.count('T')}")
+    foot2 = Image.new("RGBA", (W, FOOT_H))
+    fx.draw_footer(foot2, f"{no}번째 슈 · 플레이어 {road.count('P')} · 뱅커 {road.count('B')} · 타이 {road.count('T')}", (f"{no + 1}번째 슈 시작!", (255, 215, 90), True), 1)
+
+    def frames():
+        for f in range(int(END * FPS)):
+            now = f / FPS
+            fr = bg.copy()
+            k = ease_in_out(prog(now, T2, .7))  # 그림장이 아래로 빠지고 빈 그림장이 올라옴
+            r, y = (full, 548 + 190 * k * 2) if k < .5 else (empty, 548 + 190 * (1 - k) * 2)
+            fr.paste(r, (0, int(y)), r)
+            if now >= T1 - .4:
+                show = ease_out(prog(now, T1 - .4, .35))
+                for i in range(N):
+                    side = -1 if i % 2 else 1
+                    x, yy, rot = CX, CY - i * 1.6, 0
+                    if now < T2:
+                        rnd = min(1, max(0, int((now - T1) / RIF)))
+                        q = (now - T1 - rnd * RIF) / RIF
+                        out = ease_in_out(prog(q, -.05, .2)) * (1 - ease_in_out(prog(q, .25 + i / N * .5, .16)))
+                        x += side * 150 * out
+                        yy -= math.sin(out * math.pi) * 34
+                        rot = -side * 13 * out
+                        yy += (1 - show) * 420
+                        _place_card(fr, back, x, yy, rot, .2 * out)
+                    else:
+                        q = ease_in_out(prog(now, T2 + (N - 1 - i) * .028, .42))
+                        if q >= 1:
+                            continue
+                        _place_card(fr, back, x + (SHOE[0] - x) * q, yy + (SHOE[1] - yy) * q - math.sin(q * math.pi) * 70, 90 * q, .5 * math.sin(q * math.pi))
+            if now < T1:
+                fx.paste_center(fr, b1, W / 2, 330, scale=max(.05, back_out(prog(now, .05, .35))), alpha=1 - prog(now, T1 - .35, .3))
+            if now >= T3:
+                fr.paste(Image.new("RGBA", (W, TH), (255, 226, 150, int(150 * (1 - prog(now, T3, .35))))), (0, 0), Image.new("L", (W, TH), int(150 * (1 - prog(now, T3, .35)))))
+                fx.paste_center(fr, b2, W / 2, 360, scale=max(.05, back_out(prog(now, T3, .4))))
+                fx.draw_confetti(fr, parts, now - T3, TH)
+            out_ = Image.new("RGB", (W, H))
+            out_.paste(fr.convert("RGB"), (0, 0))
+            ft = foot2 if now >= T3 else foot
+            out_.paste(ft.convert("RGB"), (0, TH))
+            yield out_
+    return _encode(frames(), snd, END, H)
 
 
 # ================================================================ .그림장 (본매·빅로드 큰 그림)
-def road_board(hist) -> bytes:
+def road_board(hist, no=1) -> bytes:
     """바카라 그림장 한 장: 위 통계, 본매(최근 60판), 빅로드."""
     import io
     BW, C = 1000, 34
@@ -679,7 +752,7 @@ def road_board(hist) -> bytes:
     d.rectangle((6, 6, BW - 7, Hh - 7), outline=(236, 200, 110), width=3)
     p, b, t = hist.count("P"), hist.count("B"), hist.count("T")
     n = max(1, len(hist))
-    d.text((30, 40), "BACCARAT  그림장", font=ko(34), fill=(255, 232, 170), anchor="lm")
+    d.text((30, 40), f"BACCARAT  그림장  ·  {no}번째 슈", font=ko(34), fill=(255, 232, 170), anchor="lm")
     # 연속
     streak_k, streak_n = None, 0
     for r in reversed([h for h in hist if h != "T"]):
