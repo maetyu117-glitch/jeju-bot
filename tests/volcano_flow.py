@@ -8,7 +8,7 @@ if B.db.row_factory: db.row_factory = B.db.row_factory
 sent, ans, C = [], [""], -7
 async def say(m, t, **k): sent.append(t)
 G.setup(db, say, B.mention, B.prem); V.setup(1); news9.setup(1)
-fx_volcano.video = lambda *a: b"x"; fx_news.video = lambda *a: b"n"; V.COOL = 0; V.GOAL, V.PRIZE, V.GAP_H = 200, 10**16, 0
+fx_volcano.video = lambda *a: b"x"; fx_news.video = lambda *a: b"n"; V.COOL = 0; V.GOAL, V.PRIZE, V.GAP_H = 100, 10**16, 0
 last = [""]
 class Msg:
     text = None; caption = "x"
