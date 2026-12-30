@@ -13,6 +13,7 @@ import event
 import games
 import leave
 import clips
+import subin
 import news9
 import give
 import talk
@@ -783,7 +784,7 @@ async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 async def run_command(msg, user, cmd, context) -> bool:
     """명령 하나를 실행. 아는 명령이면 True."""
-    if await boss.handle(msg, user, cmd, context.bot) or await give.handle(msg, user, cmd, context.bot) or await leave.handle(msg, user, cmd, context.bot) or await evad.handle(msg, user, cmd, context.bot) or await event.handle(msg, user, cmd, context.bot) or await volcano.handle(msg, user, cmd) or await fight.handle(msg, user, cmd, context.bot) or await news9.handle(msg, user, cmd) or await clips.handle(msg, user, cmd) or await talk.handle(msg, user, cmd) or await ox.handle(msg, user, cmd, context.bot) or await quiz.handle(msg, user, cmd, context.bot):
+    if await boss.handle(msg, user, cmd, context.bot) or await give.handle(msg, user, cmd, context.bot) or await leave.handle(msg, user, cmd, context.bot) or await evad.handle(msg, user, cmd, context.bot) or await event.handle(msg, user, cmd, context.bot) or await volcano.handle(msg, user, cmd) or await fight.handle(msg, user, cmd, context.bot) or await news9.handle(msg, user, cmd) or await clips.handle(msg, user, cmd) or await subin.handle(msg, user, cmd) or await talk.handle(msg, user, cmd) or await ox.handle(msg, user, cmd, context.bot) or await quiz.handle(msg, user, cmd, context.bot):
         return True
     if cmd in KEYWORDS:
         await KEYWORDS[cmd](msg, user)
@@ -823,7 +824,8 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         news9.chat_one(msg.chat_id, user.id)
         talk.on_chat(msg, user)  # 채팅왕
         await quiz.on_chat(msg, user)  # 초성 퀴즈 정답
-        await clips.play(msg, text, True)  # 등록한 단어면 영상
+        if not await clips.play(msg, text, True):  # 등록한 단어면 영상
+            context.application.create_task(subin.on_chat(msg, user, text))  # 수빈이 수다
         context.application.create_task(volcano.on_chat(msg, user))  # 한라산 용암
     row = get_user(msg.chat_id, user)  # 채팅 경험치: 1분에 한 번 +2
     if time.time() - (row["last_msg"] or 0) > 60:
@@ -1014,6 +1016,7 @@ def main() -> None:
     news9.setup(shop.OWNER_ID)
     clips.setup(shop.OWNER_ID, [*KEYWORDS, *games.SIMPLE])
     talk.setup(shop.OWNER_ID, GROUP_ID)
+    subin.setup(shop.OWNER_ID)
     give.setup(shop.OWNER_ID, GROUP_ID)
     if GROUP_ID:
         log.info("news9 imported %d", news9.import_log(GROUP_ID, os.path.expanduser("~/Library/Logs/jeju-bot.log")))
