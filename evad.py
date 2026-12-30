@@ -1,14 +1,15 @@
-"""소통방 이벤트 공지: 5시간마다 새로 올리고 예전 것은 지움. 이벤트가 끝나면 저절로 멈춤.
+"""소통방 이벤트 공지(사진): 2시간마다 새로 올리고 예전 것은 지움. 이벤트가 끝나면 저절로 멈춤.
 방장: .이벤트공지 (지금 올리기) · .이벤트공지 시간 밤 10시 · .이벤트공지 끔 / 켬"""
 import datetime as dt
 import html
 import logging
+import os
 import time
 
 log = logging.getLogger("jejubot")
-EVERY = 5 * 3600
+EVERY = 2 * 3600
+PHOTO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "event", "newyear.jpg")
 END = dt.datetime(2027, 1, 2, tzinfo=dt.timezone(dt.timedelta(hours=9))).timestamp()  # 1월 1일 밤이 지나면 끝
-L = "━━━━━━━━━━━━━━━━"
 kv_get = kv_set = prem = kb = say = None
 OWNER = GROUP = 0
 
@@ -20,20 +21,20 @@ def setup(_get, _set, _prem, _kb, _say, owner, group) -> None:
 
 def text() -> str:
     when = kv_get("evad_when")
-    when = f"시작 시간은 <b>{html.escape(when)}</b>" if when else "시작 시간은 <b>추후 공지</b>"
-    return (f"{L}\n🎉 <b>1월 1일 배민쿠폰 이벤트!</b> 🎉\n{L}\n\n"
-            "✨ 새해 첫날, <b>1월 1일 밤</b>에\n🌴 제주유흥도감 소통방에서\n<b>여러 가지 이벤트</b>를 진행합니다! 🔥\n\n"
-            "🎮 <b>이런 이벤트를 해요</b>\n"
-            "<blockquote>🤔 <b>인물 맞추기 퀴즈</b>\n사진 속 인물이 누구인지 맞혀 보세요!\n\n"
-            "✨ <b>그 밖에도 여러 이벤트</b>\n재밌는 이벤트를 준비하고 있어요!</blockquote>\n\n"
-            "🍖 <b>상품은 배달의민족 쿠폰!</b>\n👑 주인공은 바로 여러분입니다 🎉\n\n"
-            f"⏰ <b>1월 1일 밤</b> · {when}\n💬 이 방에서 함께해요!\n{L}")
+    when = f"{html.escape(when)} 시작" if when else "시작 시간 추후 공지"
+    return ("🎉 <b>새해 첫날, 배민쿠폰 쏟아진다!</b>\n\n🍖 <b>총 20만원</b> · 2만원권 10명까지\n"
+            f"📅 <b>2027.01.01 밤</b> ({when})\n💬 제주유흥도감 소통방에서 누구나 무료 참여!\n\n👑 새해 첫 행운의 주인공이 되어 보세요 🔥")
 
 
 async def post(bot) -> None:
     kv_set("evad_last", str(time.time()))  # 먼저 적어 둠 → 보내다 실패해도 도배되지 않음
     prev = kv_get("evad_mid")
-    m = await bot.send_message(GROUP, prem(text()), parse_mode="HTML", reply_markup=kb())
+    try:
+        with open(PHOTO, "rb") as f:
+            m = await bot.send_photo(GROUP, f, caption=prem(text()), parse_mode="HTML", reply_markup=kb())
+    except Exception as e:
+        log.warning("event ad photo failed: %r", e)
+        m = await bot.send_message(GROUP, prem(text()), parse_mode="HTML", reply_markup=kb())
     kv_set("evad_mid", str(m.message_id))
     log.info("event ad posted %s", m.message_id)
     if prev:

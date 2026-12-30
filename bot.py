@@ -389,6 +389,7 @@ async def post_notice(context: ContextTypes.DEFAULT_TYPE, chat_id: int, extra: l
     m = await send_banner(context, chat_id, notice_text(), notice_kb())
     await context.bot.pin_chat_message(chat_id, m.message_id, disable_notification=True)
     kv_set(f"notice_msg:{chat_id}", str(m.message_id))
+    kv_set("notice_last", str(time.time()))
     for mid in ([int(prev)] if prev else []) + extra:
         try:  # 예전 공지와 명령어 메시지는 지움
             await context.bot.delete_message(chat_id, mid)
@@ -403,9 +404,18 @@ async def cmd_notice(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     await post_notice(context, chat.id, [update.message.message_id])
 
 
+NOTICE_EVERY = 5 * 3600
+
+
 async def notice_job(context: ContextTypes.DEFAULT_TYPE) -> None:
-    """매시 정각 소통방에 공지를 다시 올림 (예전 공지는 지워서 하나만 남김)."""
+    """5시간마다 소통방에 공지를 다시 올림 (예전 공지는 지워서 하나만 남김). 봇이 중간에 다시 켜져도 시간을 이어서 셈."""
     if not GROUP_ID:
+        return
+    now, last = time.time(), float(kv_get("notice_last") or 0)
+    if last and now - last < NOTICE_EVERY:
+        return
+    kv_set("notice_last", str(now))  # 먼저 적어 둠 → 실패해도 도배되지 않음
+    if not last:  # 처음 켰을 때는 지금부터 셈
         return
     try:
         await post_notice(context, GROUP_ID, [])
@@ -990,9 +1000,7 @@ def main() -> None:
     app.add_handler(MessageHandler(filters.UpdateType.CHANNEL_POST, on_channel_post))
     app.add_handler(MessageHandler(filters.UpdateType.MESSAGE & ~filters.COMMAND & ~filters.StatusUpdate.ALL, on_message))
     app.job_queue.run_repeating(ad_job, interval=AD_INTERVAL, first=AD_INTERVAL)
-    _now = dt.datetime.now(KST)
-    _to_slot = 3600 - (_now.minute * 60 + _now.second) + ((3 - (_now.hour + 1) % 3) % 3) * 3600  # 다음 0·3·6…시
-    app.job_queue.run_repeating(notice_job, interval=3 * 3600, first=_to_slot + 2)  # 3시간마다 공지 (0·3·6…시 정각)
+    app.job_queue.run_repeating(notice_job, interval=60, first=40)  # 공지 5시간마다
     if os.environ.get("HOURLY_NEWS") == "1":  # 정각 자동 뉴스 (보류 중: .env 에 HOURLY_NEWS=1 이면 켜짐)
         now = dt.datetime.now(KST)
         to_hour = 3600 - (now.minute * 60 + now.second) + 5
@@ -1018,7 +1026,7 @@ def main() -> None:
     app.add_handler(CallbackQueryHandler(typo.on_button, pattern=r"^ty:"))
     app.add_handler(CallbackQueryHandler(ox.on_button, pattern=r"^ox[aj]?:"))
     if GROUP_ID:
-        app.job_queue.run_repeating(evad.tick, interval=60, first=20)  # 이벤트 공지 5시간마다
+        app.job_queue.run_repeating(evad.tick, interval=60, first=20)  # 이벤트 공지 2시간마다
         app.job_queue.run_repeating(quiz.tick, interval=3, first=5, data=GROUP_ID)
         app.job_queue.run_repeating(number.tick, interval=3, first=7, data=GROUP_ID)
         app.job_queue.run_repeating(ox.tick, interval=3, first=6, data=GROUP_ID)
