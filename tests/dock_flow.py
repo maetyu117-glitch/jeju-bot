@@ -30,10 +30,10 @@ async def main():
         db.execute("INSERT INTO assets VALUES(?,?,?,?,0)", (B.GROUP_ID, 1, n, q))
     for w in ("정박", "항구", "내크루즈"):
         ok(f".{w} 배 전부", await go(w) and dict(seen[0][0][0]) == {"항공모함": 1, "크루즈": 1, "요트": 2})
-    print("   ", out[0][1].replace("\n", " / "), "|", seen[0][0][2], "|", out[0][2])
+    print("   ", out[-1][1].replace("\n", " / "), "|", seen[0][0][2], "|", out[-1][2])
     for w in ("격납고", "착륙", "내헬기"):
         ok(f".{w} 비행기 전부", await go(w) and dict(seen[0][0][0]) == {"전투기": 2, "비행기": 1, "헬기": 3})
-    print("   ", out[0][1].replace("\n", " / "), "|", seen[0][0][2])
+    print("   ", out[-1][1].replace("\n", " / "), "|", seen[0][0][2])
     for t, n in (("정박 크루즈", "크루즈"), ("격납고 헬기", "헬기"), ("주차 전투기", "전투기"), ("정박 항모", "항공모함")):
         ok(f".{t} 하나만", await go(t) and [x for x, _ in seen[0][0][0]] == [n])
     for n in shop.DOCKS:
@@ -41,7 +41,7 @@ async def main():
     ok("진열장 버튼은 두 개", len(shop._dock_nav(list(shop.DOCKS))) == 2)
     shop._dock_plan = real
     for t in ("정박", "격납고"):
-        out.clear(); shop._park_at.clear(); await shop.handle(M(), u, [t]); ok(f".{t} 진짜 영상", out[0][0] == "영상")
+        out.clear(); shop._park_at.clear(); await shop.handle(M(), u, [t]); ok(f".{t} 진짜 영상", [o[0] for o in out] == ["글", "영상"])
     got = []
     async def rank(m, c): got.append(c)
     shop.rank_show = rank

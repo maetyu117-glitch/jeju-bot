@@ -15,6 +15,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageOps
 import fx
 import fx_dock
 import fx_park
+from fast import Fast
 import fx_misc
 import fx_power
 import fx_show
@@ -466,18 +467,20 @@ async def park(msg, chat, user, only=None, note=None):
     cap = note or (f"🏁 {G.mention(user)} 님의 <b>차고</b>\n" + " · ".join(f"{n} <b>{have[n][0]:,}</b>" for n in cars)
                    + f"\n평가액 <b>{short(total)}</b>")
     vk = (who, tuple(show))
+    at = msg
     try:
         media = _parked.get(vk)
         if not media:
+            at = Fast(msg, cap)
             media = io.BytesIO(await asyncio.to_thread(fx_park.video, show, f"{who}님의 차고", " · ".join(show) + " 주차 완료"))
-        m = await msg.reply_animation(media, filename="park.mp4", width=fx_park.W, height=fx_park.H,
+        m = await at.reply_animation(media, filename="park.mp4", width=fx_park.W, height=fx_park.H,
                                       caption=G.prem_fn(cap), parse_mode="HTML", reply_markup=_kb(user.id, (), NAV_PARK))
         if m.animation:
             _parked[vk] = m.animation.file_id
     except Exception as e:
         _parked.pop(vk, None)
         G._glog.warning("park video failed: %r", e)
-        await G.say(msg, cap)
+        await (at.fail(cap) if at is not msg else G.say(msg, cap))
 
 
 @busy
@@ -495,18 +498,20 @@ async def dock(msg, chat, user, name, note=None, only=False):
     fn, args, vk = _dock_plan(user.full_name[:12], fleet)
     cap = note or f"{icon} {G.mention(user)} 님의 <b>{place}</b>\n" + " · ".join(f"{n} <b>{q:,}</b>" for n, q in fleet) + f"\n평가액 <b>{short(sum(ITEMS[n]['price'] * q for n, q in fleet))}</b>"
     nav = [(f"{icon} 다시 보기", f"dock.{name}"), ("🛥 요트·비행기", "s.요트비행기"), ("💎 내 진열장", "m.명품관")]
+    at = msg
     try:
         media = _parked.get(vk)
         if not media:
+            at = Fast(msg, cap)
             media = io.BytesIO(await asyncio.to_thread(fn, *args))
-        m = await msg.reply_animation(media, filename="dock.mp4", width=fx_park.W, height=fx_park.H,
+        m = await at.reply_animation(media, filename="dock.mp4", width=fx_park.W, height=fx_park.H,
                                       caption=G.prem_fn(cap), parse_mode="HTML", reply_markup=_kb(user.id, (), nav))
         if m.animation:
             _parked[vk] = m.animation.file_id
     except Exception as e:
         _parked.pop(vk, None)
         G._glog.warning("dock video failed: %r", e)
-        await G.say(msg, cap)
+        await (at.fail(cap) if at is not msg else G.say(msg, cap))
 
 
 _render_gate = None
@@ -558,16 +563,17 @@ async def show_item(msg, chat, user, name, note=None):
         plan = (fx_show.slides, (names, f"{who}님의 재산", f"물건 총 {total}"), (who, "slides", tuple(names), total))
         cap = f"🎬 {G.mention(user)} 님의 <b>재산 자랑</b>\n" + " · ".join(f"{n} {have[n][0]:,}" for n in reversed(names)) + f"\n물건 총 <b>{total}</b>"
     nav = [("🎬 전부 이어보기", "wall"), ("💸 팔기", "v"), ("🛍 상점", "store")]
+    at = msg if _parked.get(plan[2]) else Fast(msg, cap)
     try:
         media = await _make(plan)
-        m = await msg.reply_animation(io.BytesIO(media) if isinstance(media, bytes) else media, filename="show.mp4", width=fx_park.W,
+        m = await at.reply_animation(io.BytesIO(media) if isinstance(media, bytes) else media, filename="show.mp4", width=fx_park.W,
                                       height=fx_park.H, caption=G.prem_fn(cap), parse_mode="HTML", reply_markup=_kb(user.id, (), nav))
         if m.animation:
             _parked[plan[2]] = m.animation.file_id
     except Exception as e:
         _parked.pop(plan[2], None)
         G._glog.warning("show video failed: %r", e)
-        await G.say(msg, cap)
+        await (at.fail(cap) if at is not msg else G.say(msg, cap))
 
 
 OWNER_ID = int(os.environ.get("OWNER_ID", "0") or 0)  # 방장 (.env 에서)
@@ -594,16 +600,17 @@ async def power(msg, chat, user):
     who, name = user.full_name[:12], tg.full_name[:12] if hit else None
     plan = (fx_power.video, (who, name), (who, "power", name))
     cap = f"⚡ <b>신의 권능</b>\n{G.mention(user)} 님이 {G.mention(tg)} 님에게 천벌을 내렸습니다!" if hit else f"⚡ <b>신의 권능</b>\n{G.mention(user)} 님 강림"
+    at = msg if _parked.get(plan[2]) else Fast(msg, cap)
     try:
         media = await _make(plan)
-        m = await msg.reply_animation(io.BytesIO(media) if isinstance(media, bytes) else media, filename="power.mp4", width=fx_park.W,
+        m = await at.reply_animation(io.BytesIO(media) if isinstance(media, bytes) else media, filename="power.mp4", width=fx_park.W,
                                       height=fx_park.H, caption=G.prem_fn(cap), parse_mode="HTML")
         if m.animation:
             _parked[plan[2]] = m.animation.file_id
     except Exception as e:
         _parked.pop(plan[2], None)
         G._glog.warning("power video failed: %r", e)
-        await G.say(msg, cap)
+        await (at.fail(cap) if at is not msg else G.say(msg, cap))
 
 
 def _strip():
@@ -954,12 +961,13 @@ def _target(msg, user):
 
 async def _send(msg, view):
     (fn, args), cap, kb = view
-    img = await asyncio.to_thread(fn, *args)
+    at = Fast(msg, "🛍 여는 중…")
     try:
-        return await msg.reply_photo(img, caption=G.prem_fn(cap), parse_mode="HTML", reply_markup=kb)
+        img = await asyncio.to_thread(fn, *args)
+        return await at.reply_photo(img, caption=G.prem_fn(cap), parse_mode="HTML", reply_markup=kb)
     except Exception as e:
         G._glog.warning("shop photo failed: %r", e)
-        await G.say(msg, cap)
+        await at.fail(cap)
 
 
 async def on_button(update, context) -> None:

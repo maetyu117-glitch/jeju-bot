@@ -218,16 +218,18 @@ async def start(msg, user, amt_tok) -> None:
     st = {"chat": chat, "uid": user.id, "name": fx_misc.clean(user.full_name) or "손님", "who": G.mention(user), "bet": bet, "mult": 1.0, "n": 0,
           "cards": [draw()], "t": time.time(), "mid": 0}
     _save(gid, st)
+    from fast import Fast
+    at = Fast(msg, f"🎴 <b>하이로우</b> · {G.mention(user)} · 베팅 <b>{G.fmt(bet)}</b>\n🂠 카드 섞는 중…")
     try:
         vid = await asyncio.to_thread(video, st)
-        sent = await msg.reply_animation(io.BytesIO(vid), filename="hilo.mp4", width=W, height=H, caption=G.prem_fn(_cap(st)), parse_mode="HTML",
+        sent = await at.reply_animation(io.BytesIO(vid), filename="hilo.mp4", width=W, height=H, caption=G.prem_fn(_cap(st)), parse_mode="HTML",
                                          reply_markup=_kb(gid, st), read_timeout=60, write_timeout=60)
     except Exception as e:  # 못 보냈으면 돈 돌려줌
         log.warning("hilo start failed: %r", e)
         if _load(gid):
             G.db.execute("DELETE FROM kv WHERE k=?", (_key(gid),))
             G.change(chat, user.id, bet)
-        await G.say(msg, "⚠️ 하이로우 판을 못 열었어요. 베팅은 돌려드렸어요. 다시 해 주세요!")
+        await at.fail("⚠️ 하이로우 판을 못 열었어요. 베팅은 돌려드렸어요. 다시 해 주세요!")
         return
     now = _load(gid)  # 보내는 사이에 이미 눌렀을 수도 있음
     if now:

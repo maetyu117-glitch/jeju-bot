@@ -96,15 +96,17 @@ def setup(_db, _say, _mention, _prem=None) -> None:
 async def clip(msg, key, fn, args, text, pending=None, reveal=0.0, **kw) -> None:
     """영상 + 글. key 가 같으면 전에 올린 영상을 다시 씀. pending 이 있으면 결과 장면까지 글을 숨김. 실패하면 글만 보냄."""
     import asyncio, shop
+    from fast import Fast
     plan = (fn, args, key)
+    at = None if shop._parked.get(key) else Fast(msg, pending or text, **kw)  # 전에 만든 영상이면 바로 보냄
     try:
         media = await shop.busy(lambda _m: shop._make(plan))(msg)
-        m = await msg.reply_animation(io.BytesIO(media) if isinstance(media, bytes) else media, filename="clip.mp4", width=960, height=640,
+        m = await (at or msg).reply_animation(io.BytesIO(media) if isinstance(media, bytes) else media, filename="clip.mp4", width=960, height=640,
                                       caption=prem_fn(pending or text), parse_mode="HTML", **kw)
     except Exception as e:
         shop._parked.pop(key, None)
         _glog.warning("clip failed: %r", e)
-        await say(msg, text, **kw)
+        await (at.fail(text, **kw) if at else say(msg, text, **kw))
         return
     if getattr(m, "animation", None):
         shop._parked[key] = m.animation.file_id
@@ -561,8 +563,15 @@ async def play(msg, user, parsed) -> None:
         head = f"💀 <b>패배</b> -{fmt(bet - win)}" + (f" (일부 당첨 {fmt(win)})" if win else "")
     pick_txt = f" · {pick}" if pick else ""
     text = f"[{name}{pick_txt} · {fmt(bet)}] {mention(user)}\n{detail}\n\n{head}\n💰 지갑 <b>{fmt(new)}</b>"
-    ext = "gif"
+    ext, at = "gif", None
     if media:
+        from fast import Fast
+        # 영상과 결과를 맞추려고 처음엔 건 곳·금액만 보여 주고, 결과 장면에 맞춰 설명글을 바꿈
+        where = PICK_LABEL.get(pick, pick) if pick else ""
+        bet_line = f"<b>{where}</b>에 <b>{fmt(bet)}</b>" if where else f"<b>{fmt(bet)}</b> 베팅"
+        pending = (f"{'🃏' if name == '바카라' else '🎰'} [{name}] {mention(user)}\n{bet_line}\n"
+                   f"{'🂠 딜링 중…' if name == '바카라' else '⏳ 결과 공개 중…'}")
+        at = Fast(msg, pending)
         try:
             import cards
             label = PICK_LABEL.get(pick, pick) if pick else ""
@@ -590,21 +599,16 @@ async def play(msg, user, parsed) -> None:
             media = None
     if media:
         import asyncio, io
-        # 영상과 결과를 맞추려고 처음엔 건 곳·금액만 보여 주고, 결과 장면에 맞춰 설명글을 바꿈
-        where = PICK_LABEL.get(pick, pick) if pick else ""
-        bet_line = f"<b>{where}</b>에 <b>{fmt(bet)}</b>" if where else f"<b>{fmt(bet)}</b> 베팅"
-        pending = (f"{'🃏' if name == '바카라' else '🎰'} [{name}] {mention(user)}\n{bet_line}\n"
-                   f"{'🂠 딜링 중…' if name == '바카라' else '⏳ 결과 공개 중…'}")
         reveal = _reveal_time(media, ext)
         from telegram.error import RetryAfter
         try:
             for attempt in range(3):  # 텔레그램 전송 제한에 걸리면 기다렸다가 다시 보냄
                 try:
                     if ext == "mp4":  # 소리가 있으니 동영상으로 (애니메이션으로 보내면 소리가 지워짐)
-                        sent = await msg.reply_video(io.BytesIO(media), filename=f"{name}.mp4", caption=prem_fn(pending),
+                        sent = await at.reply_video(io.BytesIO(media), filename=f"{name}.mp4", caption=prem_fn(pending),
                                                      parse_mode="HTML", supports_streaming=True)
                     else:
-                        sent = await msg.reply_animation(io.BytesIO(media), filename=f"{name}.{ext}",
+                        sent = await at.reply_animation(io.BytesIO(media), filename=f"{name}.{ext}",
                                                          caption=prem_fn(pending), parse_mode="HTML")
                     _reveal_save(sent.chat_id, sent.message_id, text, time.time() + reveal + REVEAL_LAG)
                     asyncio.ensure_future(_reveal_caption(sent, text, reveal))
@@ -618,7 +622,7 @@ async def play(msg, user, parsed) -> None:
         except Exception as e:
             import logging
             logging.getLogger("jejubot").warning("gif send failed: %r", e)
-    await say(msg, text)
+    await (at.fail(text) if at else say(msg, text))
     if ended:
         import asyncio
         asyncio.ensure_future(_new_shoe(msg, *ended, 1))
@@ -669,8 +673,10 @@ async def resume_reveals(bot) -> None:
                 await bot.edit_message_caption(chat_id=chat_id, message_id=mid, caption=prem_fn(d["text"]),
                                                parse_mode="HTML")
             except Exception as e:
-                import logging
-                logging.getLogger("jejubot").warning("resume reveal %s failed: %r", mid, e)
+                try:  # 영상이 붙기 전에 꺼졌으면 아직 글이라 글로 바꿈
+                    await bot.edit_message_text(prem_fn(d["text"]), chat_id=chat_id, message_id=mid, parse_mode="HTML")
+                except Exception:
+                    _glog.warning("resume reveal %s failed: %r", mid, e)
             _reveal_done(chat_id, mid)
         asyncio.ensure_future(run())
 

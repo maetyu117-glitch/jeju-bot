@@ -15,6 +15,6 @@ async def main():
         if item: db.execute("INSERT INTO assets VALUES(-7,?,?,1,0)", (uid, item))
         u = N(id=uid, full_name=f"회원{uid}", is_bot=False); a, b = len(said), len(vids)
         await S.power(N(chat_id=-7, reply_to_message=None, reply_animation=ani), -7, u)
-        ok((len(vids) - b, len(said) - a) == (can, 1 - can), f"{item or '없음'} → {'쓸 수 있음' if can else '안내만'}")
+        ok((len(vids) - b, len(said) - a) == (can, 1), f"{item or '없음'} → {'쓸 수 있음' if can else '안내만'}")
     print(said[-1])
 asyncio.run(main())

@@ -421,16 +421,18 @@ async def start(msg, user, amt_tok) -> None:
           "d": [draw_card(), draw_card()], "t": time.time()}
     mid = f"{random.getrandbits(40):x}"  # 게임 번호 (버튼을 사진과 함께 한 번에 보내려고)
     _save(chat_id, mid, st)
+    from fast import Fast
+    at = Fast(msg, f"🃏 <b>블랙잭</b> · {G.mention(user)} · 베팅 <b>{G.fmt(bet)}</b>\n🂠 카드 나누는 중…")
     try:
         vid = await asyncio.to_thread(deal_video, st)
-        sent = await msg.reply_animation(io.BytesIO(vid), filename="blackjack.mp4", width=W, height=H, caption=G.prem_fn(
+        sent = await at.reply_animation(io.BytesIO(vid), filename="blackjack.mp4", width=W, height=H, caption=G.prem_fn(
             f"🃏 <b>블랙잭</b> · {G.mention(user)} · 베팅 <b>{G.fmt(bet)}</b>"), parse_mode="HTML",
             reply_markup=_kb(mid, st, G.balance(chat_id, user)), read_timeout=60, write_timeout=60)
     except Exception as e:  # 못 보냈으면 돈 돌려줌
         log.warning("bj start failed: %r", e)
         _drop(chat_id, mid)
         G.change(chat_id, user.id, bet)
-        await G.say(msg, "⚠️ 블랙잭 판을 못 열었어요. 베팅은 돌려드렸어요. 다시 해 주세요!")
+        await at.fail("⚠️ 블랙잭 판을 못 열었어요. 베팅은 돌려드렸어요. 다시 해 주세요!")
         return
     log.info("bj start %s mid=%s bet=%s", user.id, mid, bet)
     _arm(sent, chat_id, mid)
