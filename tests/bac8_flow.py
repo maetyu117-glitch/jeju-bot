@@ -42,7 +42,7 @@ for k in ("뱅", "플페어"):
         assert asyncio.run(f()); G.g_bac8 = real; d = pt() - 10**14
         ok(d == (10**12 * round(G.BAC8_PAY[k] * 100) // 100 - 10**12 if win else -10**12) and N in m.cap and len(m.vid[-1]) > 90000, f"{k} {'이김' if win else '짐'} {d}")
 print(m.cap); ok(len(G.shoe_now(5, "8")[0]) == 6 and G.shoe_now(5)[0] == "P", "8바카라 그림장에만 적힘")
-asyncio.run(G.handle(M(), U, "8바카라")); ok("항상 8" in said[-1], "사용법"); print(said[-1])
+asyncio.run(G.handle(M(), U, "8")); ok("항상 8" in said[-1], "사용법"); print(said[-1])
 class R(M):
     async def reply_photo(s, b, caption=None, **k): s.cap = caption; s.vid.append(b)
 m = R(); asyncio.run(G.handle(m, U, "8그림장")); ok("8바카라 그림장" in m.cap and "6/60" in m.cap, m.cap)
