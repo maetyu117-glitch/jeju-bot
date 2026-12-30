@@ -34,7 +34,7 @@ from typing import Optional
 
 import httpx
 from dotenv import load_dotenv
-from telegram import (BotCommand, BotCommandScopeAllGroupChats, ChatPermissions,
+from telegram import (BotCommand, BotCommandScopeAllGroupChats, CallbackQuery, ChatPermissions,
                       InlineKeyboardButton, InlineKeyboardMarkup, Message, Update)
 from telegram.constants import ChatMemberStatus, ParseMode
 from telegram.ext import (Application, CallbackQueryHandler, ChatMemberHandler, CommandHandler, ContextTypes, MessageHandler, TypeHandler,
@@ -792,8 +792,9 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         if cmd in KEYWORDS:
             await KEYWORDS[cmd](msg, user)
             return
+        t0 = time.time()
         if await games.handle(msg, user, cmd):
-            log.info("cmd ok %s: %s", user.id, cmd[:40])
+            log.info("cmd ok %s: %s (%.1f초)", user.id, cmd[:40], time.time() - t0)
             return
         log.info("cmd unknown %s: %s", user.id, cmd[:40])
     else:
@@ -892,6 +893,26 @@ async def log_update(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     log.debug("update chat=%s type=%s", c.id if c else None, c.type if c else None)
 
 
+_answer, _answering = CallbackQuery.answer, set()
+
+
+async def _answer_later(self, *a, **k) -> bool:
+    """버튼 눌림 표시는 뒤에서 보냄. 텔레그램이 늦거나 실패해도 게임은 멈추지 않음."""
+    async def run():
+        t = time.time()
+        try:
+            await _answer(self, *a, **k)
+        except Exception as e:
+            log.warning("button answer failed (%.1f초): %r", time.time() - t, e)
+    task = asyncio.ensure_future(run())
+    _answering.add(task)
+    task.add_done_callback(_answering.discard)
+    return True
+
+
+CallbackQuery.answer = _answer_later
+
+
 async def skip_old(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
     """꺼져 있는 동안 쌓인 1분 넘은 글은 건너뜀 (재시작 직후 옛 명령이 쏟아지지 않게)."""
     from telegram.ext import ApplicationHandlerStop
@@ -910,10 +931,11 @@ async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 def main() -> None:
+    # 놀고 있는 연결은 4개만 둠: keep_warm 이 못 건드린 오래된 연결은 조용히 죽어 있다가 다음 명령을 십몇 초씩 붙잡았음
     # 텔레그램 연결을 끊지 않고 계속 씀 (기본값은 5초만 쉬어도 끊겨서, 답할 때마다 새로 연결하느라 2초씩 느려졌음)
     alive = [(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1), (socket.IPPROTO_TCP, 0x10, 20), (socket.IPPROTO_TCP, 0x101, 10), (socket.IPPROTO_TCP, 0x102, 3)]
     req = HTTPXRequest(connection_pool_size=64, connect_timeout=20, read_timeout=60, write_timeout=60, media_write_timeout=180, pool_timeout=30,
-                       socket_options=alive, httpx_kwargs={"limits": httpx.Limits(max_connections=64, max_keepalive_connections=16, keepalive_expiry=300)})
+                       socket_options=alive, httpx_kwargs={"limits": httpx.Limits(max_connections=64, max_keepalive_connections=4, keepalive_expiry=90)})
     app = (Application.builder().token(TOKEN).post_init(post_init).concurrent_updates(32).request(req).build())  # 영상 만드는 동안 다른 명령도 바로 처리
     app.job_queue.run_repeating(keep_warm, interval=40, first=3)
     app.add_handler(TypeHandler(Update, log_update), group=-1)
