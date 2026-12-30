@@ -93,10 +93,12 @@ CAT_ALIAS = {"부동산": "부동산", "내부동산": "부동산", "자동차":
              "명품관": "명품관", "명품": "명품관", "내명품": "명품관"}
 SHELF_ALIAS = {"오토바이": "오토바이", "바이크": "오토바이", "모터사이클": "오토바이", "시계보석": "시계보석", "요트비행기": "요트비행기", "분양": "분양", "땅": "땅", "랜드마크": "랜드마크", "우주": "우주", "신의영역": "신의영역", "신": "신의영역", "가방": "가방", "시계": "시계보석", "보석": "시계보석",
                "요트": "요트비행기", "비행기": "요트비행기"}
-DOCKS = {"요트": (fx_dock.yacht, "항구", "정박", "🛥"), "비행기": (fx_dock.plane, "격납고", "입고", "🛩")}
-DOCK_WORDS = {"정박": "요트", "항구": "요트", "내요트": "요트", "요트정박": "요트", "격납고": "비행기", "착륙": "비행기", "착률": "비행기", "내비행기": "비행기", "입고": "비행기"}
+_PORT, _BASE = (fx_dock.harbor, "항구", "정박", "🛥", ("항공모함", "크루즈", "요트")), (fx_dock.hangar, "격납고", "입고", "🛩", ("전투기", "비행기", "헬기"))
+DOCKS = {"요트": _PORT, "크루즈": _PORT, "항공모함": _PORT, "비행기": _BASE, "헬기": _BASE, "전투기": _BASE}
+DOCK_WORDS = {"정박": "요트", "항구": "요트", "내요트": "요트", "요트정박": "요트", "크루즈정박": "요트", "비행기격납고": "비행기", "비행기착륙": "비행기", "내크루즈": "요트", "내배": "요트", "내헬기": "비행기", "내전투기": "비행기", "격납고": "비행기", "착륙": "비행기", "착률": "비행기", "내비행기": "비행기", "입고": "비행기"}
 SIDE_SYN = {"구입": "구매", "구매하기": "구매", "구입하기": "구매", "매입": "구매", "살래": "구매", "사줘": "구매", "판매하기": "판매", "매각": "판매", "팔래": "판매", "팔아": "판매"}
 BUY_ALIAS = {"제우스": "제우스의왕좌", "올림포스": "올림포스산"}  # 이름만 치면 번개신전 게임이라 구매·판매·자랑에서만 씀
+RANK_WORDS = ("재산순위", "재산랭킹", "자산순위", "자산랭킹", "부자순위", "부자랭킹", "명품순위", "명품랭킹", "부동산순위", "부동산랭킹", "품격랭킹")
 STORE_WORDS = ("쇼핑", "상점", "샵", "쇼핑몰")
 PARK_WORDS = ("주차", "주차하기", "차고", "내차고", "주차장")
 ALL_WORDS = ("전부", "다", "전량", "올인")
@@ -330,7 +332,20 @@ NAV_PARK = [("🏁 다시 주차", "park"), ("🚗 자동차 보기", "s.자동�
 
 
 def _dock_nav(names):
-    return [("🛥 요트 정박", "dock.요트") if n == "요트" else ("🛩 비행기 격납고", "dock.비행기") for n in names]
+    got = {DOCKS[n][1] for n in names}
+    return [b for p, b in (("항구", ("🛥 항구 정박", "dock.요트")), ("격납고", ("🛩 격납고", "dock.비행기"))) if p in got]
+
+
+def _fleet(chat, uid, name, only=False):
+    """같은 자리에 세울 것 전부: ((이름, 대수), …) 비싼 순"""
+    have = owned(chat, uid)
+    return tuple((n, have[n][0]) for n in ((name,) if only else DOCKS[name][4]) if have.get(n, (0,))[0])
+
+
+def _dock_plan(who, fleet):
+    fn, place, verb = DOCKS[fleet[0][0]][:3]
+    foot = " · ".join(f"{n} {q:,}" if q > 1 else n for n, q in fleet) + f" {verb} 완료"
+    return fn, (fleet, f"{who}님의 {place}", foot), (who, "dock", fleet)
 
 
 _sale = {}  # (방, 사람) → 방금 판 것 [(이름, 개수, 받은 돈)]
@@ -466,26 +481,24 @@ async def park(msg, chat, user, only=None, note=None):
 
 
 @busy
-async def dock(msg, chat, user, name, note=None):
-    """요트가 항구에 정박 / 비행기가 내려앉아 격납고로. 2대까지 화면에 나옴."""
-    fn, place, verb, icon = DOCKS[name]
-    qty = owned(chat, user.id).get(name, (0, 0))[0]
-    if not qty:
-        await G.say(msg, f"{icon} 아직 {name}가 없어요. <b>.{name}</b> 에서 골라 보세요!")
+async def dock(msg, chat, user, name, note=None, only=False):
+    """배는 항구에, 비행기는 격납고에. 가진 것이 한 화면에 모두 들어옴. only = 그 물건만."""
+    _, place, _, icon, kinds = DOCKS[name]
+    fleet = _fleet(chat, user.id, name, only)
+    if not fleet:
+        await G.say(msg, f"{icon} {place}에 세울 {name if only else '·'.join(reversed(kinds))} 아직 없어요. <b>.요트비행기</b> 에서 골라 보세요!")
         return
-    key = (chat, user.id, name)
+    key = (chat, user.id, place, name if only else "")
     if time.time() - _park_at.get(key, 0) < 3:
         return
     _park_at[key] = time.time()
-    who = user.full_name[:12]
-    cap = note or f"{icon} {G.mention(user)} 님의 <b>{place}</b>\n{name} <b>{qty:,}</b> · 평가액 <b>{short(ITEMS[name]['price'] * qty)}</b>"
-    vk = (who, name, qty)
+    fn, args, vk = _dock_plan(user.full_name[:12], fleet)
+    cap = note or f"{icon} {G.mention(user)} 님의 <b>{place}</b>\n" + " · ".join(f"{n} <b>{q:,}</b>" for n, q in fleet) + f"\n평가액 <b>{short(sum(ITEMS[n]['price'] * q for n, q in fleet))}</b>"
     nav = [(f"{icon} 다시 보기", f"dock.{name}"), ("🛥 요트·비행기", "s.요트비행기"), ("💎 내 진열장", "m.명품관")]
     try:
         media = _parked.get(vk)
         if not media:
-            foot = f"{name}{f' {qty:,}대' if qty > 1 else ''} {verb} 완료"
-            media = io.BytesIO(await asyncio.to_thread(fn, qty, f"{who}님의 {place}", foot))
+            media = io.BytesIO(await asyncio.to_thread(fn, *args))
         m = await msg.reply_animation(media, filename="dock.mp4", width=fx_park.W, height=fx_park.H,
                                       caption=G.prem_fn(cap), parse_mode="HTML", reply_markup=_kb(user.id, (), nav))
         if m.animation:
@@ -505,8 +518,7 @@ def _video_plan(chat, user, name):
     if ITEMS[name]["cat"] == "자동차" and name in fx_park.CARS:
         return fx_park.video, ([name], f"{who}님의 차고", f"{name} 주차 완료"), (who, (name,))
     if name in DOCKS:
-        fn, place, verb, _ = DOCKS[name]
-        return fn, (qty, f"{who}님의 {place}", f"{name}{f' {qty:,}대' if qty > 1 else ''} {verb} 완료"), (who, name, qty)
+        return _dock_plan(who, ((name, qty),))
     foot = "로켓 발사 성공" if name == "로켓" else f"{name} · {short(price_of(name))}"
     return fx_show.show, (name, f"{who}님의 {name}", foot), (who, "show", name, foot)
 
@@ -1053,10 +1065,12 @@ async def on_button(update, context) -> None:
 async def handle(msg, user, t) -> bool:
     """상점 명령이면 처리하고 True. t = 띄어 쓴 단어 목록."""
     t = [SIDE_SYN.get(x, x) for x in (["신의영역"] + t[2:] if t[:2] == ["신의", "영역"] else t)]
+    if len(t) == 2 and ("".join(t) in RANK_WORDS or "".join(t) in DOCK_WORDS):   # '재산 순위', '요트 정박'
+        t = ["".join(t)]
     w, chat = t[0], msg.chat_id
-    dk = DOCK_WORDS.get(w) if len(t) == 1 else ALIAS.get(t[1].lower()) if len(t) == 2 and w in PARK_WORDS + ("정박", "착륙") else None
+    dk = DOCK_WORDS.get(w) if len(t) == 1 else ALIAS.get(t[1].lower()) if len(t) == 2 and w in PARK_WORDS + ("정박", "항구", "착륙", "격납고", "입고") else None
     if dk in DOCKS:
-        await dock(msg, chat, _target(msg, user) if len(t) == 1 else user, dk)
+        await dock(msg, chat, _target(msg, user) if len(t) == 1 else user, dk, only=len(t) == 2)
         return True
     if w in PARK_WORDS and len(t) <= 2:
         only = ALIAS.get(t[1].lower()) if len(t) == 2 else None
@@ -1078,7 +1092,7 @@ async def handle(msg, user, t) -> bool:
         if w in ("월세", "월세받기"):
             await rent_show(msg, chat, user)
             return True
-        if w in ("명품랭킹", "부동산랭킹", "재산랭킹", "품격랭킹"):
+        if w in RANK_WORDS:
             await rank_show(msg, chat)
             return True
         text = (assets_text(chat, _target(msg, user)) if w in ("재산", "내재산", "자산", "내자산") else
@@ -1156,7 +1170,7 @@ async def handle(msg, user, t) -> bool:
                 await park(msg, chat, user, name, cap)
                 return True
             if name in DOCKS:
-                _park_at.pop((chat, user.id, name), None)
+                _park_at.pop((chat, user.id, DOCKS[name][1], ""), None)
                 await dock(msg, chat, user, name, cap)
                 return True
             _park_at.pop((chat, user.id, name), None)

@@ -63,7 +63,7 @@ def _vocab():
         import games as G, salary, shop, talk
         names = {x for x in shop.ALIAS if len(x) > 2 and re.fullmatch("[가-힣]+", x)}
         FIRST = {w for w in (set(KEYWORDS) | set(G.SIMPLE) | set(G.GAME_WORDS) | set(G.BAC_ALIAS) | set(G.RPS_BEATS) | set(shop.STORE_WORDS)
-                 | set(shop.CAT_ALIAS) | set(shop.SHELF_ALIAS) | set(shop.PARK_WORDS) | set(shop.DOCK_WORDS) | set(talk.WORDS) | set(salary.WORDS) | names | CAREFUL
+                 | set(shop.CAT_ALIAS) | set(shop.SHELF_ALIAS) | set(shop.PARK_WORDS) | set(shop.DOCK_WORDS) | set(shop.RANK_WORDS) | set(talk.WORDS) | set(salary.WORDS) | names | CAREFUL
                  | {"블랙잭", "블잭", "바카라", "룰렛", "슬롯", "주사위", "경마", "사다리", "월세", "재산", "내재산", "자랑", "발사", "로켓발사", "명품랭킹",
                     "부동산랭킹", "재산랭킹", "격투", "격투기", "한라산", "초성퀴즈", "초성", "퀴즈", "이벤트", "명단", "홍", "청", "판정", "서브미션", "착륙", "정박"})
                  if re.fullmatch("[가-힣]+", w)} - {"타", "오", "왼", "보"}
