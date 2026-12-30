@@ -239,7 +239,7 @@ async def run(bot, f) -> None:
             try:
                 import fx_fight, shop
                 vid = await shop.busy(lambda _m: asyncio.to_thread(fx_fight.video, f["a"], f["b"], f["win"], f["how"], f["id"]))(_At(bot, f["chat"]))
-                sent = await bot.send_animation(f["chat"], io.BytesIO(vid), filename="fight.mp4", width=960, height=640, parse_mode="HTML", write_timeout=90, read_timeout=60,
+                sent = await bot.send_video(f["chat"], io.BytesIO(vid), filename="fight.mp4", supports_streaming=True, width=960, height=640, parse_mode="HTML", write_timeout=90, read_timeout=60,
                                                 caption=G.prem_fn(f"🥊 <b>제주 파이트 나이트</b>\n🔴 <b>{f['a']}</b> 🆚 🔵 <b>{f['b']}</b>\n⏳ 경기 중…"))
                 await asyncio.sleep(fx_fight.reveal(f["how"]) + G.REVEAL_LAG)
             except Exception as e:

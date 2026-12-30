@@ -242,7 +242,7 @@ async def show(message, chat, d, ra, rb, won) -> None:
             men = list(fx_fight.MEN)
             nm = names if names[0] != names[1] else (names[0], names[1] + " ")
             vid = await shop.busy(lambda _m: asyncio.to_thread(fx_fight.video, *nm, 0 if won else 1, ra, random.randrange(10**6), [men[k] for k in rb]))(message)
-            sent = await message.reply_animation(io.BytesIO(vid), filename="duel.mp4", width=960, height=640, parse_mode="HTML", caption=cap, write_timeout=90, read_timeout=60)
+            sent = await message.reply_video(io.BytesIO(vid), filename="duel.mp4", width=960, height=640, parse_mode="HTML", caption=cap, supports_streaming=True, write_timeout=90, read_timeout=60)
             reveal = fx_fight.reveal(ra)
         elif game not in ("카드", "주사위"):
             import fx_duel2

@@ -12,7 +12,7 @@ class M:
     chat_id = B.GROUP_ID; message_id = 5; reply_to_message = None
     async def reply_photo(s, *a, **k): out.append(k["caption"]); return s
 class Bot:
-    async def send_animation(s, c, a, **k): out.append("[영상]" + k["caption"]); return M()
+    async def send_video(s, c, a, **k): out.append("[영상]" + k["caption"]); return M()
     async def edit_message_caption(s, caption, **k): caps.append(caption)
     async def edit_message_text(s, t, **k): caps.append(t)
     async def send_message(s, c, t, **k): out.append(t)

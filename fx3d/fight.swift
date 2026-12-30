@@ -424,6 +424,10 @@ for k in 0..<10 {
     let n = SCNNode(geometry: g), h = SCNNode(), y = SCNNode(); n.position.y = -3.7; n.castsShadow = false; h.addChildNode(n); y.position = V(cos(a) * 8.6, 5.6, sin(a) * 8.6); y.eulerAngles.y = CGFloat(-a - .pi / 2); y.addChildNode(h); root.addChildNode(y); beams.append(h)
     let lamp = SCNSphere(radius: 0.13); lamp.materials = [pbr(NSColor.black, rough: 1, emit: tint.blended(withFraction: 0.5, of: .white))]; let ln = SCNNode(geometry: lamp); ln.position = y.position; ln.castsShadow = false; root.addChildNode(ln)
 }
+let neon = SCNTorus(ringRadius: R - 0.16, pipeRadius: 0.022); neon.ringSegmentCount = 120; let neonM = flat(rgb(1, 0.72, 0.2)); neon.materials = [neonM]; let nn0 = SCNNode(geometry: neon); nn0.position.y = 0.03; nn0.castsShadow = false; root.addChildNode(nn0)
+let glowT = canvas(64, 64) { c in for i in 0..<32 { let q = Double(i) / 31; c.setFillColor(rgb(1, 1, 1, 0.004 + 0.9 * pow(q, 9)).cgColor); let r = 32 * (1 - q); c.fillEllipse(in: CGRect(x: 32 - r, y: 32 - r, width: 2 * r, height: 2 * r)) } }
+let pops = (0..<110).map { _ -> SCNNode in let p = SCNPlane(width: 0.44, height: 0.44), m = flat(glowT); m.blendMode = .add; m.writesToDepthBuffer = false; p.materials = [m]; let n = SCNNode(geometry: p), a = rnd(0, 6.283); n.position = V(cos(a) * 10.9, rnd(0.6, 4.4), sin(a) * 10.9); n.constraints = [SCNBillboardConstraint()]; n.castsShadow = false; root.addChildNode(n); return n }
+func flash(_ t: Double, _ p: Double) { let f = Int(t * 15); for (k, n) in pops.enumerated() { let h = UInt64(bitPattern: Int64(f &* 7919 &+ k &* 104729)) &* 0x9E3779B97F4A7C15; n.isHidden = Double(h >> 44) / Double(1 << 20) > p } }
 let A = Fighter(inp.men[0], face: 1), B = Fighter(inp.men[1], face: -1)
 let judge = Fighter(Man(skin: [0.80, 0.58, 0.45], hair: "short", hairc: [0.06, 0.05, 0.05], bulk: 1.0, color: [0, 0, 0]), face: 1, ref: true)
 for f in [A, B, judge] { root.addChildNode(f.root) }
@@ -431,7 +435,7 @@ for f in [A, B, judge] { root.addChildNode(f.root) }
 let dg = SCNSphere(radius: 1); dg.segmentCount = 8; dg.materials = [flat(rgb(0.95, 0.98, 1))]
 struct Drop { let n: SCNNode, h: Int, v: D, s: Double }
 var drops = [Drop]()
-for (k, h) in inp.hits.enumerated() where h.land { for _ in 0..<(h.t >= inp.at - 0.01 ? 46 : 16) { let n = SCNNode(geometry: dg); n.castsShadow = false; root.addChildNode(n); drops.append(Drop(n: n, h: k, v: D(rnd(0.2, 3.4), rnd(-0.3, 2.9), rnd(-1.5, 1.5)), s: rnd(0.008, 0.022))) } }
+for (k, h) in inp.hits.enumerated() where h.land { for _ in 0..<(h.t >= inp.at - 0.01 ? 90 : 24) { let n = SCNNode(geometry: dg); n.castsShadow = false; root.addChildNode(n); drops.append(Drop(n: n, h: k, v: D(rnd(0.2, 3.4), rnd(-0.3, 2.9), rnd(-1.5, 1.5)), s: rnd(0.008, 0.022))) } }
 
 // ------------------------------------------------ 장면
 let GAP = 0.56, loser = 1 - inp.win
@@ -446,7 +450,8 @@ func fight(_ i: Int, _ t: Double) -> Pose {
         let kick = ["high", "body", "low"].contains(h.kind), pre = kick ? 0.30 : 0.20, back = kick ? 0.36 : 0.26
         if u < -pre || u > back + 0.06 { continue }
         let (a, b) = strike(h.kind, g)
-        p = u < -pre * 0.45 ? mix(g, a, smooth((u + pre) / (pre * 0.55))) : u < 0 ? mix(a, b, pow((u + pre * 0.45) / (pre * 0.45), 1.6)) : u < 0.06 ? b : mix(b, g, smooth((u - 0.06) / back))
+        var from = p; from.pos = .zero
+        p = u < -pre * 0.45 ? mix(from, a, smooth((u + pre) / (pre * 0.55))) : u < 0 ? mix(a, b, pow((u + pre * 0.45) / (pre * 0.45), 1.6)) : u < 0.06 ? b : mix(b, g, smooth((u - 0.06) / back))
         p.pos.x += 0.05 * sin(t * 1.9 + Double(i) * 2)
     }
     for h in inp.hits where h.who != i {
@@ -491,11 +496,12 @@ func pose(_ t: Double) {
         var r = ref0; r.pel.y -= 0.03; r.lh.y += 0.03 * sin(t * 3); var rx = D(-w * 2.0 + 0.25 * sin(t * 0.8), 0, -2.2)
         if u > 0.6 { let k = smooth(prog(u, 0.6, 0.6)); rx = rx + (D(w * 2.35, 0, -0.80) - rx) * k; r = mix(r, { var q = ref0; q.a = D(0.55, 0, 0); q.pel.y = 0.74; q.lh = D(0.42, 1.28 + 0.12 * sin(t * 13), -0.30); q.rh = D(0.42, 1.28 - 0.12 * sin(t * 13), 0.30); return q }(), k) }
         r.tip.y = -.pi / 2; judge.set(r, at: rx)
-        let a0 = -0.62 * (1 - smooth(prog(t, 0, 2.0))) + 0.17 * sin(t * 0.55), d0 = 4.1 - 0.35 * smooth(prog(t, 0.2, 1.7))
+        let a0 = -0.62 * (1 - smooth(prog(t, 0, 2.0))) + 0.34 * sin(t * 0.95 + 0.4) * smooth(prog(t, 1.2, 1.0)) * (1 - smooth(prog(t, T - 0.9, 0.5))), d0 = 3.95 - 0.35 * smooth(prog(t, 0.2, 1.7))
         eye = D(sin(a0) * d0, 1.42 + 0.35 * (1 - smooth(prog(t, 0, 1.8))), cos(a0) * d0); look = D(0, 1.13 + 0.52 * air, 0); eye.y += 0.10 * air; fov += 15 * air + 9 * (1 - smooth(prog(t, 0.2, 1.5)))
         if u > -0.35 { let z = smooth(prog(u, -0.30, 0.30)) * (1 - smooth(prog(u, 0.06, 0.3))), e = smooth(prog(u, 0.03, 0.55))
             eye += (D(w * 0.30, 1.30 + 0.3 * air, 3.1) - eye) * z * 0.8; look += (D(w * 0.10, 1.42 + 0.35 * air, 0) - look) * z * 0.8
             eye += (D(w * 0.75, 1.45, 4.0) - eye) * e; look += (D(w * 1.10, 1.02 + 0.2 * air, 0) - look) * e; fov += (47 - fov) * e }
+        for h in inp.hits where h.land && h.t < T - 0.01 { let v = t - h.t; if v > -0.10 && v < 0.5 { let k = smooth((v + 0.10) / 0.10) * (1 - smooth(v / 0.5)); fov -= 4.5 * k } }
         var sk = 0.0; for h in inp.hits where h.land { let v = t - h.t; if v >= 0 { sk += (h.t >= T - 0.01 ? 0.10 : 0.028) * exp(-v * 11) * sin(v * 75) } }
         eye.y += sk; look.y += sk * 0.8; look.x += sk * 0.5
     } else if inp.end == "SUB" {   // 뒤에서 목 조르기: 앉은 채로
@@ -537,17 +543,22 @@ let ctx = CGContext(data: &buf, width: inp.w, height: inp.h, bitsPerComponent: 8
 ctx.interpolationQuality = .high
 func scr(_ v: SCNVector3) -> String { let q = ren.projectPoint(v), k = Double(inp.h) * inp.ss; return String(format: "%.1f %.1f", Double(q.x) / inp.ss, (k - Double(q.y)) / inp.ss) }
 for tt in inp.times {
-    let face = tt >= 1000, t = face ? tt - 1000 : tt
+    let mode = Int(tt / 1000), face = mode == 1 || mode >= 4, t = tt - Double(mode) * 1000, who = mode == 4 ? 0 : mode == 5 ? 1 : inp.win   // 1 이긴 쪽 얼굴 · 2,3 다른 각도 · 4,5 홍·청 얼굴
     autoreleasepool {
-        SCNTransaction.begin(); SCNTransaction.disableActions = true; pose(t)
+        SCNTransaction.begin(); SCNTransaction.disableActions = true; pose(t); flash(t, t > inp.at ? 0.30 : t < 1.6 ? 0.16 : 0.05); neonM.diffuse.contents = [rgb(1, 0.72, 0.2), rgb(1, 0.25, 0.2), rgb(0.25, 0.6, 1)][Int(t * 5) % 3]
+        if mode == 2 {   // 바닥에서 올려다봄
+            let w = inp.win == 0 ? 1.0 : -1.0; cn.position = V(w * 1.75, 0.34, 1.75); cn.look(at: V(w * 0.10, 1.32, 0), up: V(0.16 * w, 1, 0), localFront: V(0, 0, -1)); cam.fieldOfView = 50
+        } else if mode == 3 {   // 이긴 쪽 어깨 너머
+            let w = inp.win == 0 ? 1.0 : -1.0; cn.position = V(-w * 1.75, 2.15, 1.55); cn.look(at: V(w * 0.35, 1.35, 0), up: V(-0.18 * w, 1, 0), localFront: V(0, 0, -1)); cam.fieldOfView = 44
+        }
         if face {   // 필살기 직전 얼굴: 손을 내리고 노려봄
             var p = idle(t, 0); p.lh = D(0.25, 1.02, -0.30); p.rh = D(0.22, 1.00, 0.30); p.a = D(0.10, 0, -0.10); p.hd = D(-0.10, 0, 0.05)
-            let f = [A, B][inp.win]; f.set(p, at: D(-f.face * GAP, 0, 0)); let h = f.head.worldPosition, s = f.face, k = 0.35 * (tt - 1000 - inp.at + 1.1)
+            let f = [A, B][who]; f.set(p, at: D(-f.face * GAP, 0, 0)); let h = f.head.worldPosition, s = f.face, k = mode == 1 ? 0.35 * (t - inp.at + 1.1) : 0.0
             cn.position = V(Double(h.x) + s * (0.62 - k), Double(h.y) - 0.13, Double(h.z) + 0.36); cn.look(at: V(Double(h.x) + s * 0.02, Double(h.y) + 0.005, Double(h.z)), up: V(0.10 * s, 1, 0), localFront: V(0, 0, -1)); cam.fieldOfView = 30 }
-        judge.root.isHidden = face; judge.extra.forEach { $0.isHidden = face }; let o = [A, B][1 - inp.win]; o.root.isHidden = face; o.extra.forEach { $0.isHidden = face }
+        judge.root.isHidden = face; judge.extra.forEach { $0.isHidden = face }; let o = [A, B][1 - who], me = [A, B][who]; me.root.isHidden = false; me.extra.forEach { $0.isHidden = false }; o.root.isHidden = face; o.extra.forEach { $0.isHidden = face }
         SCNTransaction.commit(); SCNTransaction.flush()
         let im = ren.snapshot(atTime: t, with: CGSize(width: Double(inp.w) * inp.ss, height: Double(inp.h) * inp.ss), antialiasingMode: .multisampling4X)
-        let ha = A.head.worldPosition, hb = B.head.worldPosition; FileHandle.standardError.write((scr(ha) + " " + scr(hb) + " " + scr(A.bones[0].worldPosition) + " " + scr(B.bones[0].worldPosition) + "\n").data(using: .utf8)!)
+        let ha = A.head.worldPosition, hb = B.head.worldPosition; FileHandle.standardError.write((scr(ha) + " " + scr(hb) + " " + scr(A.bones[0].worldPosition) + " " + scr(B.bones[0].worldPosition) + [A, B].map { f in [f.gl[0], f.gl[1], f.bones[11], f.bones[12]].map { " " + scr($0.worldPosition) }.joined() }.joined() + "\n").data(using: .utf8)!)
         var r = CGRect(x: 0, y: 0, width: Double(inp.w) * inp.ss, height: Double(inp.h) * inp.ss)
         ctx.draw(im.cgImage(forProposedRect: &r, context: nil, hints: nil)!, in: CGRect(x: 0, y: 0, width: inp.w, height: inp.h))
         buf.withUnsafeBytes { FileHandle.standardOutput.write(Data($0)) }
