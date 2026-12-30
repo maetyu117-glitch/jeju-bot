@@ -12,7 +12,7 @@ import fx
 import fx_bac as X
 from fx import GOLD, GOLD_D, SANS, SERIF, back_out, ease_in_out, ease_out, font, ko, prog
 
-FPS = 20
+FPS = 12 if fx.SLOW else 20
 W, TH = 960, 720
 H = TH + fx.FOOT_H
 SYMS = ["🍒", "🍋", "🍊", "🍉", "⭐", "💎", "7️⃣"]
@@ -253,7 +253,7 @@ def slot_video(result, mult, footer_top, footer_res) -> bytes:
         X._mix(snd, t_end, wav)
         cmd = [fx.FFMPEG, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
                "-r", str(FPS), "-i", "-", "-i", wav, "-c:v", "libx264", "-preset", "veryfast", "-crf", "27",
-               "-pix_fmt", "yuv420p", "-vf", f"tpad=stop_mode=clone:stop_duration={fx.HOLD},scale=540:-2,fps=20", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", mp4]
+               "-pix_fmt", "yuv420p", "-vf", f"tpad=stop_mode=clone:stop_duration={fx.HOLD},scale=540:-2,fps={fx.OUT_FPS}", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", mp4]
         p = subprocess.Popen(cmd, stdin=subprocess.PIPE)
         for fr in frames():
             p.stdin.write(fr.tobytes())

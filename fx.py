@@ -2,6 +2,7 @@
 import io
 import math
 import os
+import platform
 import random
 import subprocess
 import tempfile
@@ -12,7 +13,9 @@ import cards as C
 
 FFMPEG = next((p for p in (os.path.expanduser("~/.local/bin/ffmpeg"), "/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg")
                if os.path.exists(p)), "ffmpeg")
-FPS = 30
+SLOW = platform.machine() == "x86_64" or os.environ.get("JEJU_SLOW") == "1"  # 인텔 맥은 몇 배 느려서 장면 수를 줄임
+FPS = 15 if SLOW else 30
+OUT_FPS = 12 if SLOW else 20  # 내보내는 장면 수
 HOLD = 15  # 결과 화면을 영상 끝에 이만큼(초) 멈춰서 보여 줌 (자동 반복돼도 결과에 머묾)
 GOLD = (236, 200, 110)
 GOLD_D = (160, 120, 50)

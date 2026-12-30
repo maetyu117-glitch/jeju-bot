@@ -13,7 +13,7 @@ import fx_bac as X
 import thunder as T
 from fx import GOLD, GOLD_D, SANS, SERIF, back_out, ease_in_out, ease_out, font, ko, prog
 
-FPS = 30
+FPS = 12 if fx.SLOW else 20  # 내보낼 때 어차피 20장
 W, TH = 960, 720
 H = TH + fx.FOOT_H
 CELL = 86
@@ -449,7 +449,7 @@ def thunder_video(res, bet, footer_top, footer_res) -> bytes:
         X._mix(snd, t_end, wav)
         cmd = [fx.FFMPEG, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
                "-r", str(FPS), "-i", "-", "-i", wav, "-c:v", "libx264", "-preset", "veryfast", "-crf", "27",
-               "-pix_fmt", "yuv420p", "-vf", f"tpad=stop_mode=clone:stop_duration={fx.HOLD},scale=540:-2,fps=20", "-c:a", "aac",
+               "-pix_fmt", "yuv420p", "-vf", f"tpad=stop_mode=clone:stop_duration={fx.HOLD},scale=540:-2,fps={fx.OUT_FPS}", "-c:a", "aac",
                "-b:a", "96k", "-movflags", "+faststart", mp4]
         p = subprocess.Popen(cmd, stdin=subprocess.PIPE)
         for fr in frames():
@@ -469,7 +469,7 @@ def _encode(frames, snd, t_end, hold=5):
         X._mix(snd, t_end, wav)
         cmd = [fx.FFMPEG, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
                "-r", str(FPS), "-i", "-", "-i", wav, "-c:v", "libx264", "-preset", "veryfast", "-crf", "28",
-               "-pix_fmt", "yuv420p", "-vf", f"tpad=stop_mode=clone:stop_duration={hold},scale=540:-2,fps=20", "-c:a", "aac",
+               "-pix_fmt", "yuv420p", "-vf", f"tpad=stop_mode=clone:stop_duration={hold},scale=540:-2,fps={fx.OUT_FPS}", "-c:a", "aac",
                "-b:a", "96k", "-movflags", "+faststart", mp4]
         p = subprocess.Popen(cmd, stdin=subprocess.PIPE)
         for fr in frames:

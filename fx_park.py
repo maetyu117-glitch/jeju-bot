@@ -8,7 +8,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageOp
 
 import fx
 
-W, H, FPS = 960, 640, 20
+W, H, FPS = 960, 640, 12 if fx.SLOW else 20
 BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "shop")
 WALL = 372          # 뒷벽과 바닥이 만나는 높이
 DOOR_TOP = 172
