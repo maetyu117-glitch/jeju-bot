@@ -69,7 +69,7 @@ def setup(owner, chat) -> None:
         refill(chat)
 
 
-def refill(chat, mark="restock:2026-12-30-b") -> None:
+def refill(chat, mark="restock:2026-12-30-c") -> None:
     """방장이 부탁한 재입고 (한 번만): 품절된 한정품을 원래 수량만큼 다시 채움."""
     if G.db.execute("SELECT 1 FROM kv WHERE k=?", (mark,)).fetchone():
         return
