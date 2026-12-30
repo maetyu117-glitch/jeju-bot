@@ -38,7 +38,7 @@ GAME_HELP = ("🎰 <b>제주유흥도감 포인트 게임</b>\n"
              "🎡 .룰렛 빨강 1000 · .룰렛 검정 · .룰렛 7  (x2 / 숫자 x36)\n"
              "🎰 .슬롯 1000  (최대 x50)\n"
              "🌊 .해녀 1억  (해녀 대박 슬롯: 당첨 길 최대 7,776개 · 연쇄 · 배수 해녀 최대 x50 · 진주 5개면 진주 모으기)\n"
-             "🤿 .무료스핀 10억  (해녀 무료 스핀 7번 구매 · 가격=1회 베팅의 50배 · 끝나면 꼭 진주 모으기)\n"
+             "🤿 .해녀 프리스핀 10억  (해녀 프리스핀 7번 구매 · 가격=1회 베팅의 50배 · 끝나면 꼭 진주 모으기)\n"
              "💎 .잭팟  (15칸을 다 채우면 가져가는 공동 잭팟 보기)\n"
              "🃏 .그림장  (바카라 본매·빅로드·통계)\n"
              "💥 .올인  (마지막 게임 같은 선택으로 전 재산) · .올인 플 · .올인 번개\n"
@@ -357,7 +357,7 @@ def g_pearlfree(_pick):
     r = pearl.free_spins()
     n = len(r["vals"]) + sum(map(len, r["rounds"]))
     most = max(r["spins"], key=lambda q: q["base"])
-    line = (f"🌊 <b>무료 스핀 {pearl.FREE}번</b> · 당첨 {sum(1 for q in r['spins'] if q['steps'])}번 → x{r['base']:,.1f}"
+    line = (f"🌊 <b>프리스핀 {pearl.FREE}번</b> · 당첨 {sum(1 for q in r['spins'] if q['steps'])}번 → x{r['base']:,.1f}"
             + (f" (제일 큰 판 x{most['base']:,.1f})" if most["base"] else "")
             + f"\n🦪 <b>진주 모으기</b> · 진주 {n}/{pearl.CELLS}개 → x{r['total'] - r['base']:,.1f}"
             + f"\n합계 1회 베팅의 <b>x{r['total']:,.1f}</b> (구매가의 x{r['total'] / pearl.BUY:,.2f})")
@@ -532,15 +532,19 @@ def parse(text: str):
         pick = {"빨": "빨강", "레드": "빨강", "검": "검정", "블랙": "검정"}.get(t[1], t[1])
         if pick in ("빨강", "검정") or (pick.isdigit() and 0 <= int(pick) <= 36):
             return g_roulette, pick, (t[2] if len(t) > 2 else None), "룰렛"
+    if w == "프리스핀구매" or w == "프리스핀" and len(t) == 3 and t[1] == "구매":  # 이름을 안 붙이면 번개신전
+        t = ["프리스핀"] + (t[2:] if t[0] == "프리스핀" else t[1:])
+        w = t[0]
     if w in FREESPIN_WORDS and len(t) <= 2:
         return g_freespin, None, (t[1] if len(t) > 1 else None), "번개 프리스핀"
     if w in THUNDER_WORDS and len(t) == 3 and t[1] in ("구매", "프리스핀", "프리"):
         return g_freespin, None, t[2], "번개 프리스핀"
     if w in THUNDER_WORDS and len(t) <= 2:
         return g_thunder, None, (t[1] if len(t) > 1 else None), "번개신전"
-    m = re.fullmatch(r"(?:해녀|진주)(?:슬롯)?(?:무료스핀|무료|프리스핀|프리|구매)(?:구매)?(.*)", "".join(t)) or re.fullmatch(r"무료(?:스핀)?(?:구매)?(.*)", "".join(t))
+    m = re.fullmatch(r"(?:해녀|진주)(?:슬롯)?(?:무료스핀|무료|프리스핀|프리|구매)(?:구매)?(.*)", "".join(t)) or re.fullmatch(r"무료(?:스핀)?(?:구매)?(.*)", "".join(t)) \
+        or re.fullmatch(r"(?:무료스핀|프리스핀|프리)(?:구매)?(?:해녀|진주)(?:슬롯)?(?:구매)?(.*)", "".join(t))
     if m and (not m[1] or re.fullmatch(r"(?:[\d,]|경|조|억|만|천|백)+[Pp원]?|올인|전부", m[1])):  # '.무료스핀 10억' '.해녀 무료스핀 구매 10억' '.진주구매 10억'
-        return g_pearlfree, None, m[1] or None, "해녀 무료스핀"
+        return g_pearlfree, None, m[1] or None, "해녀 프리스핀"
     if w in ("해녀", "진주") and len(t) in (2, 3) and t[1] in ("슬롯", "대박"):
         t = ["해녀슬롯"] + t[2:]
         w = t[0]
@@ -567,7 +571,7 @@ FREESPIN_WORDS = {"프리스핀", "프리", "번개구매", "프리구매", "보
 PEARL_WORDS = {"해녀슬롯", "해녀대박", "진주", "진주슬롯"}
 THUNDER_WORDS = {"번개", "번개신전", "신전", "제우스", "올림포스"}
 BAC_ALIAS = {"플레이어": "플", "플레": "플", "뱅커": "뱅", "무승부": "타이", "타": "타이"}
-GAME_WORDS = {"무료스핀", "무료스핀구매", "해녀무료스핀", "해녀프리스핀", "해녀구매", "진주구매", "해녀", "해녀슬롯", "해녀대박", "진주", "진주슬롯", "드래곤", "용", "타이거", "호랑이", "하이로우", "하이로", "드래곤타이거", "드타", "용호", "프리스핀", "프리", "번개구매", "프리구매", "보너스구매", "번개", "번개신전", "신전", "제우스", "올림포스", "홀", "짝", "플", "뱅", "타이", "플레이어", "뱅커", "바카라", "룰렛", "슬롯", "주사위", "가위", "바위", "보", "경마", "사다리"}
+GAME_WORDS = {"프리스핀구매", "무료스핀", "무료스핀구매", "해녀무료스핀", "해녀프리스핀", "해녀구매", "진주구매", "해녀", "해녀슬롯", "해녀대박", "진주", "진주슬롯", "드래곤", "용", "타이거", "호랑이", "하이로우", "하이로", "드래곤타이거", "드타", "용호", "프리스핀", "프리", "번개구매", "프리구매", "보너스구매", "번개", "번개신전", "신전", "제우스", "올림포스", "홀", "짝", "플", "뱅", "타이", "플레이어", "뱅커", "바카라", "룰렛", "슬롯", "주사위", "가위", "바위", "보", "경마", "사다리"}
 LADDER_PICKS = {"좌", "우", "3줄", "4줄", "좌3", "좌4", "우3", "우4"}
 # 좌3짝 좌4홀 우3홀 우4짝 은 조합(좌3 등)과 같은 뜻
 LADDER_ALIAS = {"왼": "좌", "왼쪽": "좌", "오": "우", "오른쪽": "우", "3": "3줄", "4": "4줄",
@@ -596,7 +600,7 @@ async def play(msg, user, parsed) -> None:
     mult, detail = out[0], out[1]
     media = out[2] if len(out) > 2 else None
     win = int(bet * mult)
-    if name in ("해녀 슬롯", "해녀 무료스핀"):  # 베팅의 2%가 방 잭팟에 쌓이고, 다 채운 사람이 가져감 (기다림 없이 한 번에)
+    if name in ("해녀 슬롯", "해녀 프리스핀"):  # 베팅의 2%가 방 잭팟에 쌓이고, 다 채운 사람이 가져감 (기다림 없이 한 번에)
         import pearl
         free = name != "해녀 슬롯"
         win, media.pot = bet * round(mult * 100) // (100 * (pearl.BUY if free else 1)), pearl.pot(db, msg.chat_id)
@@ -1043,7 +1047,7 @@ async def handle(msg, user, text=None) -> bool:
         import pearl
         await say(msg, f"💎 <b>공동 잭팟</b>  <b>{fmt(pearl.pot(db, msg.chat_id))}</b>\n\n"
                        f"🌊 <b>.해녀 1억</b> 을 돌릴 때마다 건 돈의 2%가 쌓여요.\n진주 {pearl.NEED}개가 나오면 <b>진주 모으기</b> 시작, "
-                       f"{pearl.CELLS}칸을 다 채운 한 명이 가져가요!\n<i>한 번에 건 돈의 {pearl.POT_MAX}배까지, <b>.무료스핀</b>은 {pearl.FREE_POT}배까지 받을 수 있어요</i>")
+                       f"{pearl.CELLS}칸을 다 채운 한 명이 가져가요!\n<i>한 번에 건 돈의 {pearl.POT_MAX}배까지, <b>.해녀 프리스핀</b>은 {pearl.FREE_POT}배까지 받을 수 있어요</i>")
         return True
     if t[0] in DT_WORDS and (len(t) == 1 or t[1] not in DT_ALIAS):
         await say(msg, "🐉🐯 <b>드래곤타이거</b> · 카드 한 장씩, 높은 쪽이 이겨요 (A가 가장 낮고 K가 가장 높음)\n"

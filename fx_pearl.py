@@ -177,7 +177,7 @@ def video(res, bet, pot, got, pay, top, footer, div=1) -> bytes:
     amt = lambda m: X.short_amount(bet * round(m * 100) // (100 * div))
     end = p["res"] + 1.6
     good = pay > bet
-    potim, title = _pot(X.short_amount(pot)), _w("해녀 무료 스핀" if p["free"] else "해녀 대박 슬롯", 46, AQUA)
+    potim, title = _pot(X.short_amount(pot)), _w("해녀 프리스핀" if p["free"] else "해녀 대박 슬롯", 46, AQUA)
     final = _w(f"+{X.short_amount(pay)}" if pay else "다음 기회에…", 118 if pay else 84, GOLD if pay else WHITE)
     parts = fx.confetti(130, W, TH, 7)
     pre, posts = Image.new("RGBA", (W, fx.FOOT_H)), {}
@@ -318,7 +318,7 @@ def video(res, bet, pot, got, pay, top, footer, div=1) -> bytes:
                     fr = Image.blend(fr, Image.new("RGB", (W, TH), (6, 40, 80)), .6 * min(1, (1.5 - t) / .2))
                     fr = ImageChops.screen(fr, _rays(W / 2, TH / 2, t * 2, (90, 210, 255), .7 * min(1, (1.5 - t) / .3)))
                     q = min(1, (1.5 - t) / .2)
-                    _stamp(fr, _w(f"무료 스핀 {len(p['segs'])}번!", 124, GOLD), W / 2, TH * .44, fx.back_out(min(1, .3 + t / .35)) + .02 * math.sin(t * 20), q)
+                    _stamp(fr, _w(f"프리스핀 {len(p['segs'])}번!", 124, GOLD), W / 2, TH * .44, fx.back_out(min(1, .3 + t / .35)) + .02 * math.sin(t * 20), q)
                     _stamp(fr, _w("진주를 모아서 마지막에 한 방", 48, WHITE), W / 2, TH * .63, 1, q)
             else:
                 n_have = sum(1 for i in got_at if t >= got_at[i])
