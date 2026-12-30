@@ -48,7 +48,7 @@ async def nums():
     await asyncio.gather(*(say_(f"{a}", i) for i in (6, 7, 8))); d = NU._get(C); ok("셋이 동시에 맞혀도 한 명", len(d["names"]) == 1 and d["phase"] == "gap")
     d["at"] -= 9; NU._put(C, d); await NU.tick(ctx); a = NU._get(C)["ans"]; NU._hit.clear(); await say_(str(a), 6); ok("받은 사람은 또 못 받음", NU.active(C)); await say_(f"{a}!", 7)
     ok("끝나면 명단", not NU.active(C) and "정답자 명단" in sent[-1][1] and "사람6" in sent[-1][1] and "사람7" in sent[-1][1]); print(sent[-1][1])
-    await h("숫자맞추기 배민쿠폰 1만원 정답 237"); ok("방에서 정답 정하면 지우고 안내", dele and not NU.active(C)); await h("숫자맞추기 배민쿠폰 1만원 정답 237", 1, 1); ok("1:1 에서 정답 정하기", NU._get(C)["ans"] == 237); NU._hit.clear(); await say_("237", 1); ok("방장은 못 맞힘", NU.active(C)); await h("숫자그만"); ok("멈추기", not NU.active(C))
+    await h("숫자맞추기 배민쿠폰 1만원 정답 237"); ok("방에서 정답 정하면 지우고 안내", dele and not NU.active(C)); await h("숫자맞추기 배민쿠폰 1만원 정답 237", 1, 1); ok("1:1 에서 정답 정하기", NU._get(C)["ans"] == 237); NU._hit.clear(); await say_("237", 1); ok("방장은 못 맞힘", NU.active(C)); ok("안 적으면 3명", NU._get(C)["rounds"] == 3); await h("숫자그만"); ok("멈추기", not NU.active(C))
     await h("숫자맞추기 1경"); a = NU._get(C)["ans"]; NU._hit.clear(); await say_(str(a), 31); ok("포인트도 됨", (pts(31) or 0) >= 10**16)
     await h("정답자 배민쿠폰 1만원", 1, C, N(from_user=U(9), sender_chat=None)); ok("직접 진행한 정답자 넣기", "인물맞추기" in sent[-1][1] and "사람9" in sent[-1][1]); await h("정답자 배민쿠폰", 5, C, N(from_user=U(5), sender_chat=None)); ok("남은 못 넣음", "사람5" not in WI.text(C)); await h("정답자취소", 1, C, N(from_user=U(9), sender_chat=None)); ok("빼기", "사람9" not in WI.text(C))
     ox._award(C, {"alive": {"77": "최후"}, "prize": 0, "gift": "배민쿠폰 2만원", "no": 5, "joined": 9}); ok("OX 우승자도 명단에", "최후" in WI.text(C) and "OX 퀴즈" in WI.text(C))

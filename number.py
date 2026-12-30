@@ -54,7 +54,7 @@ async def _ask(bot, chat, d) -> None:
     log.info("number ask %s/%s", d["no"], d["rounds"])
     n = f" {d['no']}/{d['rounds']}" if d["rounds"] > 1 else ""
     await quiz._photo(bot, chat, ("???", f"숫자 맞추기{n}  ·  1 ~ {d['top']}", f"상품: {_gift(d)}"),
-                      f"🔢 <b>숫자 맞추기!</b>{n}\n\n수빈이가 생각한 숫자는 <b>1 ~ {d['top']}</b> 중 하나예요.\n💬 <b>채팅으로 숫자만</b> 쳐 주세요!\n🎁 제일 먼저 맞힌 분께 <b>{html.escape(_gift(d))}</b>\n\n"
+                      f"🔢 <b>숫자 맞추기!</b>{n}\n\n수빈이가 생각한 숫자는 <b>1 ~ {d['top']}</b> 중 하나예요.\n💬 <b>채팅으로 숫자만</b> 쳐 주세요!\n🎁 제일 먼저 맞힌 분께 <b>{html.escape(_gift(d))}</b>" + (f"\n👑 숫자 {d['rounds']}개, <b>딱 {d['rounds']}명만</b> 받아요! (한 사람당 한 번)" if d["rounds"] > 1 else "") + "\n\n"
                       f"<i>1분마다 범위가 줄어들어요 · 한 사람은 {COOL}초에 한 번</i>")
 
 
@@ -126,7 +126,7 @@ async def tick(context) -> None:
         await bot.send_message(chat, G.prem_fn(f"💡 <b>범위가 줄었어요!</b>\n🔢 <b>{d['lo']} ~ {d['hi']}</b> 사이예요\n<i>지금까지 {d['tries']:,}번 도전 · 🎁 {html.escape(_gift(d))}</i>"), parse_mode="HTML")
 
 
-HOW = ("🔢 <b>숫자 맞추기</b>\n<b>.숫자맞추기 배민쿠폰 1만원</b>  한 명\n<b>.숫자맞추기 배민쿠폰 1만원 3명</b>  숫자 3개로 3명 (한 사람당 한 번, 10명까지)\n<b>.숫자맞추기 1경</b>  포인트로\n<b>.숫자그만</b>  멈추기\n\n"
+HOW = ("🔢 <b>숫자 맞추기</b>\n<b>.숫자맞추기 배민쿠폰 1만원</b>  무작위 숫자 3개로 딱 3명 (한 사람당 한 번)\n<b>.숫자맞추기 배민쿠폰 1만원 5명</b>  인원 바꾸기 (10명까지)\n<b>.숫자맞추기 1경</b>  포인트로\n<b>.숫자그만</b>  멈추기\n\n"
        "정답을 직접 정하려면 <b>봇 1:1 대화</b>에서\n<b>.숫자맞추기 배민쿠폰 1만원 정답 237</b>")
 
 
@@ -158,9 +158,9 @@ async def handle(msg, user, cmd, bot) -> bool:
             await bot.send_message(GROUP, G.prem_fn("🤫 정답을 직접 정할 때는 보이지 않게 <b>봇 1:1 대화</b>에서 해 주세요."), parse_mode="HTML")
             return True
     k = re.search(r"(\d{1,2})\s*(?:명|문제|번)$", rest)
-    rounds = int(k[1]) if k else 1
     rest = " ".join((rest[:k.start()] if k else rest).split())
     gift = rest[:30] if quiz.gift_like(rest) else ""
+    rounds = int(k[1]) if k else 3 if gift else 1  # 쿠폰은 따로 안 적으면 3명
     prize = 0 if gift else G.parse_amount("".join(rest.split()), 0) if rest else None
     num = int(own[1]) if own else 0
     if (not gift and (not prize or prize > 100 * 10**16)) or not 1 <= rounds <= 10 or (own and not 1 <= num <= TOP):
