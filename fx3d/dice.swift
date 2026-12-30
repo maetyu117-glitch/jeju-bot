@@ -1,4 +1,5 @@
 // 3D 주사위 (SceneKit). 물리로 한 번 굴린 뒤, 같은 움직임에 눈만 바꿔 36가지 결과를 그림. deploy/make_dice.py 가 미리 만들어 둠 (봇이 도는 동안에는 안 씀)
+// combos 가 [a, b, 당첨] 이면 홀짝·대결용: 둘 다 빨간 주사위, 당첨이면 가운데서 금화
 // 표준입력 JSON {seed, combos:[[나, 수빈이]], w, h, fps, only?, dir} → dir/<나><수빈이>.raw (BGRA) + dir/hits.json
 import SceneKit
 import Metal
@@ -172,12 +173,12 @@ let cn = SCNNode(); cn.camera = cam; root.addChildNode(cn)
 func at(_ i: Int, _ t: Double) -> (simd_double3, simd_quatd) { let p = best[i].path; return p[max(0, min(p.count - 1, Int(t / DT)))] }
 func pose(_ t: Double, _ win: Int) {
     for i in 0..<2 { let (p, q) = at(i, t); dice[i].simdPosition = simd_float3(p); dice[i].simdOrientation = simd_quatf(ix: Float(q.imag.x), iy: Float(q.imag.y), iz: Float(q.imag.z), r: Float(q.real)) }
-    let on = win < 0 ? 0 : prog(t, WIN, 0.3), u = t - WIN, c = at(max(0, win), 9).0
+    let on = win < 0 ? 0 : prog(t, WIN, 0.3), u = t - WIN, both = win == 2, mid = (at(0, 9).0 + at(1, 9).0) / 2, c = both ? mid : at(max(0, win), 9).0
     gn.position = V(c.x, 0.012, c.z); gm.transparency = CGFloat(on * (0.85 + 0.15 * sin(u * 7))); gn.isHidden = on <= 0
-    let k = 0.7 + 0.45 * (1 - pow(1 - on, 3)); ring.position = V(c.x, 0.03, c.z); ring.scale = V(k, k, k); ring.isHidden = on <= 0
+    let k = (0.7 + 0.45 * (1 - pow(1 - on, 3))) * (both ? 1.95 : 1), gs = both ? 2.0 : 1; gn.scale = V(gs, gs, 1); ring.position = V(c.x, 0.03, c.z); ring.scale = V(k, k, k); ring.isHidden = on <= 0
     wn.position = V(c.x, 2.7, c.z + 1.6); wl.intensity = CGFloat(on * (260 + 900 * exp(-max(0, u) * 5)))
     sl.intensity = CGFloat(1500 - 450 * on)
-    for b in bits { b.n.isHidden = win != 0 || u <= 0; if b.n.isHidden { continue }  // 내가 이기면 금화가 튐
+    for b in bits { b.n.isHidden = !(win == 0 || both) || u <= 0; if b.n.isHidden { continue }  // 내가 이기면 금화가 튐
         var y = 0.6 + Double(b.v.y) * u - 10 * u * u; let done = y < 0.03; if done { y = 0.03 }
         let g = done ? (Double(b.v.y) + (Double(b.v.y) * Double(b.v.y) + 24).squareRoot()) / 20 : u, e = min(u, g)
         b.n.position = V(c.x + Double(b.v.x) * e * 0.9, y, c.z + Double(b.v.z) * e * 0.9); b.n.eulerAngles = done ? V(0, Double(b.w.y), 0) : V(Double(b.w.x) * u, Double(b.w.y) * u, Double(b.w.z) * u) }
@@ -193,8 +194,8 @@ var buf = [UInt8](repeating: 0, count: inp.w * inp.h * 4)
 let ctx = CGContext(data: &buf, width: inp.w, height: inp.h, bitsPerComponent: 8, bytesPerRow: inp.w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
 let times = inp.only.map { $0.map { $0 < 0 ? END : $0 } } ?? (0...Int(END * Double(inp.fps))).map { Double($0) / Double(inp.fps) }
 for c in inp.combos {
-    for i in 0..<2 { dice[i].geometry!.materials = order(best[i].face, c[i]).map { (i == 0 ? red : ivory)[$0 - 1] } }
-    let win = c[0] > c[1] ? 0 : c[1] > c[0] ? 1 : -1, path = "\(inp.dir)/\(c[0])\(c[1]).raw"
+    for i in 0..<2 { dice[i].geometry!.materials = order(best[i].face, c[i]).map { (i == 0 || c.count == 3 ? red : ivory)[$0 - 1] } }
+    let win = c.count == 3 ? (c[2] == 1 ? 2 : -1) : c[0] > c[1] ? 0 : c[1] > c[0] ? 1 : -1, path = inp.dir + "/" + c.map { String($0) }.joined() + ".raw"
     FileManager.default.createFile(atPath: path, contents: nil); let out = FileHandle(forWritingAtPath: path)!
     for t in times { autoreleasepool {
         SCNTransaction.begin(); SCNTransaction.disableActions = true; pose(t, win); SCNTransaction.commit(); SCNTransaction.flush()

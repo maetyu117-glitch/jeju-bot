@@ -194,12 +194,19 @@ async def show(message, chat, d, ra, rb, won) -> None:
             f"💰 {_m(d, 'a')} {G.fmt(bal['a'])}\n💰 {_m(d, 'b')} {G.fmt(bal['b'])}")
     try:
         import fx_duel, fx_misc, shop
-        vid = await shop.busy(lambda _m: asyncio.to_thread(fx_duel.video, d["game"], fx_misc.clean(d["an"]), fx_misc.clean(d["bn"]), ra, rb, won, short(amt)))(message)
-        sent = await message.reply_animation(io.BytesIO(vid), filename="duel.mp4", width=960, height=640, parse_mode="HTML",
-                                             caption=G.prem_fn(f"{head}\n💰 각자 <b>{G.fmt(amt)}</b>\n⏳ 승부 중…"))
+        names, cap = (fx_misc.clean(d["an"]), fx_misc.clean(d["bn"])), G.prem_fn(f"{head}\n💰 각자 <b>{G.fmt(amt)}</b>\n⏳ 승부 중…")
+        if card:
+            vid = await shop.busy(lambda _m: asyncio.to_thread(fx_duel.video, d["game"], *names, ra, rb, won, short(amt)))(message)
+            sent = await message.reply_animation(io.BytesIO(vid), filename="duel.mp4", width=960, height=640, parse_mode="HTML", caption=cap)
+            reveal = fx_duel.REVEAL
+        else:
+            import fx_dice
+            vid = await shop.busy(lambda _m: asyncio.to_thread(fx_dice.duel_video, *names, ra, rb, won, short(amt)))(message)
+            sent = await message.reply_video(io.BytesIO(vid), filename="duel.mp4", width=720, height=528, parse_mode="HTML", caption=cap, supports_streaming=True)
+            reveal = vid.reveal
     except Exception as e:
         log.warning("duel video failed: %r", e)
         await G.say(message, text)
         return
-    G._reveal_save(chat, sent.message_id, text, time.time() + fx_duel.REVEAL + G.REVEAL_LAG)
-    asyncio.ensure_future(G._reveal_caption(sent, text, fx_duel.REVEAL))
+    G._reveal_save(chat, sent.message_id, text, time.time() + reveal + G.REVEAL_LAG)
+    asyncio.ensure_future(G._reveal_caption(sent, text, reveal))

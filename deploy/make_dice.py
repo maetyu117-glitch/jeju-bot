@@ -1,5 +1,6 @@
 """주사위 3D 영상 재료 만들기 (맥에서 한 번만): assets/dice/<굴림>_<나><수빈이>.mp4 + throws.json
-python deploy/make_dice.py [굴림 번호 …]"""
+assets/dice/s<굴림>_<작은눈><큰눈><당첨>.mp4 = 홀짝·대결용
+python deploy/make_dice.py [vs|sum]"""
 import json, os, subprocess, sys, tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT)
 import numpy as np, wave
@@ -31,14 +32,21 @@ def sound(j, res, path):
 info = {}
 with tempfile.TemporaryDirectory() as td:
     exe = os.path.join(td, "dice"); subprocess.run(["swiftc", "-O", os.path.join(ROOT, "fx3d", "dice.swift"), "-o", exe], check=True)
-    for s in map(int, sys.argv[1:] or ("2", "3")):
-        for a in range(1, 7):
-            subprocess.run([exe], input=json.dumps({"seed": s, "combos": [[a, b] for b in range(1, 7)], "w": W, "h": H, "fps": FPS, "dir": td}).encode(), check=True)
-            j = json.load(open(os.path.join(td, "hits.json"))); info[str(s)] = {"win": round(j["win"], 3), "end": round(j["end"], 3)}
-            for b in range(1, 7):
-                raw, wav = os.path.join(td, f"{a}{b}.raw"), os.path.join(td, "a.wav"); sound(j, (a > b) - (a < b), wav)
-                subprocess.run([fx.FFMPEG, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr0", "-s", f"{W}x{H}", "-r", str(FPS), "-i", raw, "-i", wav,
-                                "-c:v", "libx264", "-preset", "veryslow", "-crf", "22", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "96k", os.path.join(OUT, f"{s}_{a}{b}.mp4")], check=True)
-                os.unlink(raw)
-            print(s, a, flush=True)
-json.dump(info, open(os.path.join(OUT, "throws.json"), "w"))
+    for kind in sys.argv[1:] or ("vs", "sum"):
+        for s in (2, 3) if kind == "vs" else (4, 5):
+            combos = [[a, b] for a in range(1, 7) for b in range(1, 7)] if kind == "vs" else [[a, b, w] for a in range(1, 7) for b in range(a, 7) for w in (0, 1)]
+            for k in range(0, len(combos), 6):
+                part = combos[k:k + 6]
+                subprocess.run([exe], input=json.dumps({"seed": s, "combos": part, "w": W, "h": H, "fps": FPS, "dir": td}).encode(), check=True)
+                j = json.load(open(os.path.join(td, "hits.json"))); info[("" if kind == "vs" else "s") + str(s)] = {"win": round(j["win"], 3), "end": round(j["end"], 3)}
+                for c in part:
+                    n = "".join(map(str, c)); raw, wav = os.path.join(td, n + ".raw"), os.path.join(td, "a.wav")
+                    sound(j, (c[0] > c[1]) - (c[0] < c[1]) if kind == "vs" else c[2], wav)
+                    subprocess.run([fx.FFMPEG, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr0", "-s", f"{W}x{H}", "-r", str(FPS), "-i", raw, "-i", wav,
+                                    "-c:v", "libx264", "-preset", "veryslow", "-crf", "22" if kind == "vs" else "25", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "96k",
+                                    os.path.join(OUT, f"{'' if kind == 'vs' else 's'}{s}_{n}.mp4")], check=True)
+                    os.unlink(raw)
+                print(kind, s, k, flush=True)
+P = os.path.join(OUT, "throws.json")
+info = (json.load(open(P)) if os.path.exists(P) else {}) | info
+json.dump(info, open(P, "w"))

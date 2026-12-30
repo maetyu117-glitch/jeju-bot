@@ -5,7 +5,11 @@ import bot as B, games as G, duel, shop, fx_duel
 db = sqlite3.connect(":memory:", check_same_thread=False); sqlite3.connect(os.path.join(ROOT, "jeju.db")).backup(db)
 kb, last, ans, vids = [None], [""], [""], [0]
 fake = "--video" not in sys.argv
+import fx_dice
+class V(bytes): reveal = 0
 if fake: fx_duel.video = lambda *a: b"x"
+_dv = fx_dice.duel_video
+fx_dice.duel_video = (lambda *a: V(b"x")) if fake else (lambda *a: V(_dv(*a)))
 class U:
     is_bot = False
     def __init__(s, i, n): s.id, s.full_name = i, n
@@ -14,6 +18,7 @@ class M:
     chat_id = B.GROUP_ID; message_id = 5; reply_to_message = None
     async def edit_text(s, t, **k): last[0] = t; kb[0] = None
     async def reply_animation(s, *a, **k): vids[0] += 1; return s
+    reply_video = reply_animation
     async def edit_caption(s, t, **k): last[0] = t
 async def say(m, t, *a, reply_markup=None, **k): last[0] = t; kb[0] = reply_markup; return M()
 G.setup(db, say, B.mention, B.prem); shop.init(db); G.REVEAL_LAG = 0; fx_duel.REVEAL = 0

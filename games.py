@@ -177,19 +177,16 @@ def parse_amount(tok, bal: int):
 
 # ---------------------------------------------------------------- 게임 판정
 def g_oddeven(pick: str):
-    d1, d2 = random.randint(1, 6), random.randint(1, 6)
+    d1, d2 = sorted((random.randint(1, 6), random.randint(1, 6)))
     s = d1 + d2
     res = "홀" if s % 2 else "짝"
     mult = 1.95 if res == pick else 0
     line = f"🎲 {d1} + {d2} = <b>{s}</b> → <b>{res}</b>"
-    try:
-        import cards
-        txt, col = ("적중!", (200, 30, 50)) if mult else ("꽝", (60, 60, 70))
-        return mult, line, cards.oddeven_gif(d1, d2, res, txt, col)
-    except Exception as e:
-        import logging
-        logging.getLogger("jejubot").warning("gif build failed: %r", e)
-        return mult, line
+
+    def video(top, footer_res, chat_id, bet, win):
+        import fx_dice
+        return fx_dice.oddeven_video(d1, d2, s % 2 == 1, mult > 0, top, footer_res)
+    return mult, line, video
 
 
 CARD_NAMES = {1: "A", 11: "J", 12: "Q", 13: "K"}
