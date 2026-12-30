@@ -7,7 +7,7 @@ db = sqlite3.connect(":memory:", check_same_thread=False); sqlite3.connect(os.pa
 db.execute("DELETE FROM kv WHERE k='ox_prize'")
 room, dm, ans, edits, C, nodm, texts, gone = [], [], [], [], -7, [False], [], []
 async def say(m, t, **k): (room if m.chat_id == C else dm).append(t)
-G.setup(db, say, B.mention, B.prem); X.setup(1, C); Q.setup(1, C); X.card = lambda *a: b"x"; LONG = X.ASK + 1
+G.setup(db, say, B.mention, B.prem); __import__("winners").setup(1); X.setup(1, C); Q.setup(1, C); X.card = lambda *a: b"x"; LONG = X.ASK + 1
 class Bot:
     async def send_photo(s, c, p, caption, **k): room.append(caption); return N(message_id=50)
     async def send_message(s, c, t, **k):

@@ -6,7 +6,7 @@ import bot as B, games as G, quiz as Q
 db = sqlite3.connect(":memory:", check_same_thread=False); sqlite3.connect(os.path.join(ROOT, "jeju.db")).backup(db)
 sent, dele, C = [], [], -7
 async def say(m, t, **k): sent.append((m.chat_id, t))
-G.setup(db, say, B.mention, B.prem); Q.setup(1, C); Q.card = lambda *a: b"x"
+G.setup(db, say, B.mention, B.prem); Q.setup(1, C); __import__("winners").setup(1); Q.card = lambda *a: b"x"
 class Bot:
     async def send_photo(s, c, p, caption, **k): sent.append((c, caption))
     async def send_message(s, c, t, **k): sent.append((c, t))
@@ -39,7 +39,7 @@ async def main():
     await cmd("초성퀴즈 랜덤"); await cmd("퀴즈그만"); ok("멈추기", not st() and "멈췄" in sent[-1][1])
     await cmd("출제 흑돼지, 고기"); ok("방에서 출제 → 지우고 안내", dele == [C] and "1:1" in sent[-1][1] and not st())
     await cmd("출제 흑돼지, 제주 고기, 배민쿠폰 1만원", 1, 1); ok("1:1 출제 → 방에 문제", any(c == C and "ㅎ ㄷ ㅈ" in t and "배민쿠폰 1만원" in t and "흑돼지" not in t for c, t in sent[-3:]) and sent[-1][0] == 1)
-    await Q.on_chat(M("흑돼지"), U(1)); ok("낸 사람은 못 맞힘", st()); p = pts(5); await Q.on_chat(M("흑 돼지!!"), U(5)); ok("상품은 방장이 직접 (포인트 안 줌)", "방장이 직접" in sent[-2][1] and sent[-1][0] == 1 and pts(5) == p)
+    await Q.on_chat(M("흑돼지"), U(1)); ok("낸 사람은 못 맞힘", st()); p = pts(5); await Q.on_chat(M("흑 돼지!!"), U(5)); ok("상품은 방장이 직접 (포인트 안 줌)", "방장이 직접" in sent[-3][1] and sent[-2][0] == 1 and "정답자 명단" in sent[-1][1] and pts(5) == p)
     await cmd("출제 우도, 섬, 2경", 1, 1); await Q.on_chat(M("나 우도 가봄"), U(5)); ok("두 글자 답은 똑같을 때만", st()); await Q.on_chat(M("우도"), U(5)); ok("포인트 상품 2경", pts(5) == p + 2 * 10**16)
     await cmd("출제 abc", 1, 1); ok("한글 없는 정답 거절", "한글" in sent[-1][1] and not st())
     await cmd("초성퀴즈 99문제"); ok("너무 많은 문제 → 사용법", "직접 정하기" in sent[-1][1] and not st())

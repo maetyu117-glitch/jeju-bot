@@ -11,6 +11,7 @@ import time
 from PIL import Image, ImageDraw
 
 import games as G
+import winners
 
 log = logging.getLogger("jejubot")
 OWNER = GROUP = 0
@@ -185,16 +186,7 @@ async def on_chat(msg, user) -> None:
             + (" <i>(방장이 직접 드려요)</i>" if d["gift"] else " 획득!") + bal + (_final(d) if last else f"\n\n<i>잠시 뒤 다음 문제가 나와요 ({d['no'] + 1}/{d['rounds']})</i>"))
     await _photo(msg.get_bot(), msg.chat_id, (d["ans"], f"{clean(user.full_name)}님 정답!", f"+{_gift(d)}" if not d["gift"] else d["gift"], True), text, reply_to_message_id=msg.message_id)
     if d["gift"]:
-        await tell(msg.get_bot(), user, "초성 퀴즈", d["gift"])
-
-
-async def tell(bot, user, what, gift) -> None:
-    """진짜 상품은 방장이 보내야 하니 받을 사람을 1:1 로 알려 줌."""
-    at = f" @{user.username}" if getattr(user, "username", None) else ""
-    try:
-        await bot.send_message(OWNER, G.prem_fn(f"🎁 <b>상품 보낼 분</b>\n{what} · {G.mention(user)}{at}\n<b>{html.escape(gift)}</b>"), parse_mode="HTML")
-    except Exception as e:
-        log.warning("prize note failed: %r", e)
+        await winners.won(msg.get_bot(), msg.chat_id, user, "초성 퀴즈", d["gift"], last)
 
 
 async def tick(context) -> None:

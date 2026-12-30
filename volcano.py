@@ -198,8 +198,8 @@ async def on_button(update, context) -> None:
     log.info("game volcano pick id=%s %s no=%s amt=%s", vid, u.id, n + 1, amt)
     await q.answer(f"{n + 1}등으로 {gift or _short(amt)} 주웠어요! {'🎁' if gift else '💰'}")
     if gift:
-        import quiz
-        await quiz.tell(context.bot, u, f"한라산 분화 {n + 1}등", gift)
+        import winners
+        await winners.won(context.bot, chat, u, "한라산 분화", gift, False)  # 줍기 글에 명단이 이미 있음
     if vid not in _edit_wait:  # 한꺼번에 눌러도 글은 모아서 고침
         _edit_wait.add(vid)
         try:

@@ -18,6 +18,8 @@ import subin
 import loan
 import salary
 import work
+import number
+import winners
 import news9
 import give
 import talk
@@ -476,7 +478,7 @@ async def on_private(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         return
     if msg is not None and user and user.id == quiz.OWNER and (msg.text or "")[:1] == "." and await ox.handle(msg, user, msg.text[1:].strip(), context.bot):
         return
-    if msg is not None and user and user.id == quiz.OWNER and (msg.text or "")[:1] == "." and await quiz.handle(msg, user, msg.text[1:].strip(), context.bot):
+    if msg is not None and user and user.id == quiz.OWNER and (msg.text or "")[:1] == "." and (await number.handle(msg, user, msg.text[1:].strip(), context.bot) or await quiz.handle(msg, user, msg.text[1:].strip(), context.bot)):
         return
     if msg is not None and user and (await ox.on_private(msg, user, context.bot) or await quiz.on_private(msg, user, context.bot)):
         return
@@ -567,7 +569,7 @@ async def guard(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
         context.application.create_task(warn(context, msg.chat_id,
                                              f"🚫 {mention(user)} 님, 링크·홍보 글은 올릴 수 없습니다."))
         return True
-    if not FLOOD_MUTE or quiz.active(msg.chat_id) or (msg.text or "").strip()[:1] in (".", "/"):  # 게임·명령어는 도배로 안 셈
+    if not FLOOD_MUTE or quiz.active(msg.chat_id) or number.active(msg.chat_id) or (msg.text or "").strip()[:1] in (".", "/"):  # 게임·명령어는 도배로 안 셈
         return False
     q = _recent[(msg.chat_id, user.id)]
     now = time.time()
@@ -790,7 +792,7 @@ async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 async def run_command(msg, user, cmd, context) -> bool:
     """명령 하나를 실행. 아는 명령이면 True."""
-    if await boss.handle(msg, user, cmd, context.bot) or await give.handle(msg, user, cmd, context.bot) or await leave.handle(msg, user, cmd, context.bot) or await evad.handle(msg, user, cmd, context.bot) or await event.handle(msg, user, cmd, context.bot) or await volcano.handle(msg, user, cmd) or await fight.handle(msg, user, cmd, context.bot) or await news9.handle(msg, user, cmd) or await clips.handle(msg, user, cmd) or await subin.handle(msg, user, cmd) or await loan.handle(msg, user, cmd) or await salary.handle(msg, user, cmd) or await work.handle(msg, user, cmd) or await talk.handle(msg, user, cmd) or await ox.handle(msg, user, cmd, context.bot) or await quiz.handle(msg, user, cmd, context.bot):
+    if await boss.handle(msg, user, cmd, context.bot) or await give.handle(msg, user, cmd, context.bot) or await leave.handle(msg, user, cmd, context.bot) or await evad.handle(msg, user, cmd, context.bot) or await event.handle(msg, user, cmd, context.bot) or await volcano.handle(msg, user, cmd) or await fight.handle(msg, user, cmd, context.bot) or await news9.handle(msg, user, cmd) or await clips.handle(msg, user, cmd) or await subin.handle(msg, user, cmd) or await loan.handle(msg, user, cmd) or await salary.handle(msg, user, cmd) or await work.handle(msg, user, cmd) or await talk.handle(msg, user, cmd) or await ox.handle(msg, user, cmd, context.bot) or await number.handle(msg, user, cmd, context.bot) or await winners.handle(msg, user, cmd, context.bot) or await quiz.handle(msg, user, cmd, context.bot):
         return True
     if cmd in KEYWORDS:
         await KEYWORDS[cmd](msg, user)
@@ -826,6 +828,8 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         if await clips.quick(msg, user, cmd):
             return
         log.info("cmd unknown %s: %s", user.id, cmd[:40])
+    elif await number.on_chat(msg, user):
+        pass  # 숫자 맞추기로 찍은 숫자
     else:
         news9.chat_one(msg.chat_id, user.id)
         talk.on_chat(msg, user)  # 채팅왕
@@ -1008,6 +1012,7 @@ def main() -> None:
     evad.setup(kv_get, kv_set, prem, lambda: InlineKeyboardMarkup([[btn('📢 공식 채널 바로가기', CHANNEL_URL, '📢')]]) if CHANNEL_URL else None, games.say, event.OWNER, GROUP_ID)
     boss.setup(prem, shop.OWNER_ID)
     quiz.setup(shop.OWNER_ID, GROUP_ID)
+    number.setup(shop.OWNER_ID, GROUP_ID)
     ox.setup(shop.OWNER_ID, GROUP_ID)
     typo.setup(run_command, KEYWORDS)
     app.add_handler(CallbackQueryHandler(typo.on_button, pattern=r"^ty:"))
@@ -1015,9 +1020,11 @@ def main() -> None:
     if GROUP_ID:
         app.job_queue.run_repeating(evad.tick, interval=60, first=20)  # 이벤트 공지 5시간마다
         app.job_queue.run_repeating(quiz.tick, interval=3, first=5, data=GROUP_ID)
+        app.job_queue.run_repeating(number.tick, interval=3, first=7, data=GROUP_ID)
         app.job_queue.run_repeating(ox.tick, interval=3, first=6, data=GROUP_ID)
     games.setup(db, say, mention, prem)
     volcano.setup(shop.OWNER_ID)
+    winners.setup(shop.OWNER_ID)
     fight.setup(shop.OWNER_ID)
     news9.setup(shop.OWNER_ID)
     clips.setup(shop.OWNER_ID, [*KEYWORDS, *games.SIMPLE])

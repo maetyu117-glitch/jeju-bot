@@ -370,6 +370,11 @@ def _award(chat, d) -> str:
         for u, name in d["alive"].items():
             G.db.execute("INSERT OR IGNORE INTO wallet(chat_id,user_id,name,points) VALUES(?,?,?,?)", (chat, int(u), name, G.START_POINTS))
             G.add_points(chat, int(u), each)
+    else:
+        import types
+        import winners
+        for u, name in d["alive"].items():
+            winners.add(chat, types.SimpleNamespace(id=int(u), full_name=name), "OX 퀴즈", d["gift"])
     log.info("game ox end no=%s joined=%s win=%s", d["no"], d["joined"], list(d["alive"]))
     t = f"🏆 <b>{'최후의 1인!' if n == 1 else f'공동 우승 {n}명!'}</b>\n👑 {_names(d['alive'], 30)}\n🎁 "
     t += f"<b>{_gift(d)}</b> <i>(방장이 직접 드려요)</i>" if d["gift"] else f"{'한 사람당 ' if n > 1 else ''}<b>+{_short(each)}</b>"
