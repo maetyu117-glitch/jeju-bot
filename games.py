@@ -318,15 +318,12 @@ def g_dice(_pick):
     me, bot = random.randint(1, 6), random.randint(1, 6)
     mult = 1.95 if me > bot else 1 if me == bot else 0
     line = f"🎲 나 <b>{me}</b> vs 수빈이 <b>{bot}</b>"
-    try:
-        import cards
-        txt, col = (("승리!", (200, 30, 50)) if me > bot else ("무승부", (120, 90, 20)) if me == bot
-                    else ("패배", (60, 60, 70)))
-        return mult, line, cards.dice_gif(me, bot, result_text=txt, result_color=col)
-    except Exception as e:
-        import logging
-        logging.getLogger("jejubot").warning("gif build failed: %r", e)
-        return mult, line
+
+    def video(top, res, chat_id, bet, win):
+        import fx_dice
+        name = top.split(" · ")[0].strip() or "나"
+        return fx_dice.dice_video(me, bot, name, top, res)
+    return mult, line, video
 
 
 RPS_BEATS = {"가위": "보", "바위": "가위", "보": "바위"}
