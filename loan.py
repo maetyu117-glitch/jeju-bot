@@ -14,6 +14,7 @@ import uuid
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
 import games as G
+import salary
 from duel import _User, short
 
 log = logging.getLogger("jejubot")
@@ -22,7 +23,7 @@ H = 3600
 RATES = (0, 5, 15, 20, 30, 40)
 BANK = ((H, "1시간", 0), (6 * H, "6시간", 5), (24 * H, "1일", 15), (48 * H, "2일", 20), (72 * H, "3일", 30), (168 * H, "7일", 40))
 ASK_WAIT, SEIZE_GAP, MAX_OPEN = 300, 600, 5
-MAX_AMT = 600 * 10**16  # 은행 한도는 없음. 이자까지 더해도 지갑 한도(900경)를 넘지 않게만 막음
+MAX_AMT = 600 * 10**16  # 이자까지 더해도 지갑 한도(900경)를 넘지 않게. 은행 한도는 레벨에 따라 (salary.py)
 WORDS = {"대출": "bank", "은행": "bank", "은행대출": "bank", "빌려줘": "ask", "빌려주세요": "ask", "꿔줘": "ask",
          "빌려줄게": "offer", "빌려줄께": "offer", "빌려주기": "offer", "꿔줄게": "offer",
          "갚기": "pay", "상환": "pay", "갚아": "pay", "갚을게": "pay", "대출상환": "pay",
@@ -149,7 +150,7 @@ async def handle(msg, user, cmd) -> bool:
     if m[1] == "대출" and raw and r and r.sender_chat is None and r.from_user and not r.from_user.is_bot and r.from_user.id != user.id:
         act = "ask"  # 다른 사람 글에 답장으로 .대출 → 그 사람에게
     if act == "bank" and not raw:
-        await G.say(msg, HOW)
+        await G.say(msg, f"{HOW}\n\n🏦 {_limit(chat, user.id)}")
         return True
     try:
         tok, rate, sec = parse(raw)
@@ -199,12 +200,20 @@ async def handle(msg, user, cmd) -> bool:
 def _bank_no(chat, uid, amt) -> str:
     if _rows("chat_id=? AND user_id=? AND lender=0", chat, uid):
         return "🏦 은행 대출은 한 번에 하나만 돼요. <b>.갚기</b>로 갚고 다시 빌려 주세요."
-    return blocked(chat, uid) or (f"🏦 지갑에 다 안 들어가요. 한 번에 <b>{short(MAX_AMT)}</b>까지 빌려 주세요." if amt > MAX_AMT else "")
+    lim = salary.bank_limit(chat, uid)
+    return blocked(chat, uid) or (f"🏦 {_limit(chat, uid)}" if amt > lim else "")
+
+
+def _limit(chat, uid) -> str:
+    lv = salary.level(chat, uid)
+    up = f" · Lv.{lv + 1}이 되면 {short(salary.job(lv + 1)[2])}" if lv < len(salary.JOBS) else ""
+    return f"은행 한도 <b>{short(salary.job(lv)[2])}</b> (지금 Lv.{lv}{up})"
 
 
 async def _bank(msg, user, tok) -> None:
     chat = msg.chat_id
-    amt = MAX_AMT if tok in ("최대", "한도") else G.parse_amount(tok, MAX_AMT) if tok else None
+    lim = salary.bank_limit(chat, user.id)
+    amt = lim if tok in ("최대", "한도") else G.parse_amount(tok, lim) if tok else None
     if not amt or amt <= 0:
         await G.say(msg, "🤔 금액을 이해하지 못했어요. 예) <b>.은행대출 1억</b> · <b>.은행대출 최대</b>")
         return

@@ -4,7 +4,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import games as G, loan as L
 ok = lambda c, n: print("OK " if c else "!!!", n)
 G.db = sqlite3.connect(":memory:")
-G.db.execute("CREATE TABLE kv(k TEXT PRIMARY KEY, v TEXT)"); G.db.execute("CREATE TABLE wallet(chat_id INTEGER, user_id INTEGER, name TEXT, points INTEGER, last_claim REAL DEFAULT 0, last_lotto TEXT, PRIMARY KEY(chat_id,user_id))"); L.setup()
+G.db.execute("CREATE TABLE kv(k TEXT PRIMARY KEY, v TEXT)"); G.db.execute("CREATE TABLE wallet(chat_id INTEGER, user_id INTEGER, name TEXT, points INTEGER, last_claim REAL DEFAULT 0, last_lotto TEXT, PRIMARY KEY(chat_id,user_id))"); L.setup(); G.db.execute("CREATE TABLE users(chat_id, user_id, xp, PRIMARY KEY(chat_id,user_id))")
+lv = lambda u, n: G.db.execute("INSERT OR REPLACE INTO users VALUES(5,?,?)", (u, n * 100 - 100))
 G.prem_fn, G.mention = (lambda t: t), (lambda u: u.full_name)
 said, kbs, ans, edits = [], [], [], []
 async def say(m, t, reply_markup=None, **k): said.append(t); kbs.append(reply_markup)
@@ -29,7 +30,7 @@ def bad(a):
     except ValueError: return True
 ok(bad("1조 50%") and bad("1조 10%") and bad("1조 20% 30일"), "정한 이자·기간만")
 put(1, 0); put(2, 10 * 조); put(3, 0)
-ok(cmd(1, "대출") and "은행 대출" in said[-1], "안내"); cmd(1, "은행대출 700경"); ok("다 안 들어" in said[-1], "지갑에 들어갈 만큼만"); cmd(1, "은행대출 600경"); ok("골라" in said[-1] and "840경" in said[-1], "한도 없음")
+ok(cmd(1, "대출") and "은행 대출" in said[-1], "안내"); cmd(1, "은행대출 700경"); ok("한도 <b>1조" in said[-1] and "Lv.2이 되면 10조" in said[-1], "레벨 한도"); lv(1, 5); cmd(1, "은행대출 1000조"); ok("골라" in said[-1] and "1,400조" in said[-1], "5레벨 1000조"); cmd(1, "은행대출 1001조"); ok("한도" in said[-1], "넘으면 거절"); lv(1, 1)
 cmd(1, "대출 10억"); kb = kbs[-1]; press(2, 2, kb); ok("신청한 사람만" in ans[-1] and pt(1) == 0, "남이 못 누름")
 press(1, 2, kb); ok(pt(1) == 10 * 억 and "11억 5,000만" in edits[-1], "은행 1일 15%"); press(1, 2, kb); ok(pt(1) == 10 * 억, "두 번 눌러도 한 번")
 cmd(1, "갚기"); ok(pt(1) == 0 and L._rows("1=1")[0]["owe"] == 15 * 10**7, "있는 만큼 갚음"); put(1, 2 * 억); cmd(1, "갚기"); ok(pt(1) == 5 * 10**7 and "다 갚음" in said[-1], "다 갚음")

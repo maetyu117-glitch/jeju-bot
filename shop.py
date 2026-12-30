@@ -188,10 +188,16 @@ def rent_due(have, now=None) -> int:
     return sum(_accrued(i, q, t, now) for i, (q, t) in have.items())
 
 
+def with_bonus(chat, uid, n) -> int:
+    """레벨 혜택이 붙은 월세."""
+    import salary
+    return n * (100 + salary.rent_bonus(chat, uid)) // 100
+
+
 def _collect(chat, uid) -> int:
     """쌓인 월세를 지갑에 넣고 시계를 다시 시작 (commit 은 부르는 쪽에서)."""
     now = time.time()
-    due = rent_due(owned(chat, uid), now)
+    due = with_bonus(chat, uid, rent_due(owned(chat, uid), now))
     if due > 0:
         G.add_points(chat, uid, due)
         G.db.execute("UPDATE assets SET rent_from=? WHERE chat_id=? AND user_id=?", (now, chat, uid))
@@ -643,7 +649,7 @@ def view_mine(chat, user, cat, viewer=None):
     if names:
         cap += " · ".join(f"{n} <b>{have[n][0]:,}</b>" for n in reversed(names)) + f"\n평가액 <b>{short(total)}</b>"
         if cat == "부동산":
-            cap += f"\n💵 쌓인 월세 <b>{G.fmt(rent_due(have))}</b> (24시간치까지)"
+            cap += f"\n💵 쌓인 월세 <b>{G.fmt(with_bonus(chat, user.id, rent_due(have)))}</b> (24시간치까지)"
         cap += f"\n💰 지갑 {G.fmt(bal)}\n<i>팔기: 아래 팔기 버튼 또는 .판매 {names[-1]}</i>"
         render = (board_png, (f"{user.full_name[:12]}님의 {NAMES[cat]}", f"평가액 {short(total)}", _tiles(chat, names, have),
                               _strip() if cat == "부동산" else None))
@@ -881,9 +887,12 @@ def do_rent(chat, user) -> str:
     got = _collect(chat, user.id)
     G.db.commit()
     hourly = sum(int(ITEMS[i]["price"] * RENT_PER_HOUR) * q for i, (q, _) in have.items())
+    import salary
+    up, hourly = salary.rent_bonus(chat, user.id), with_bonus(chat, user.id, hourly)
+    more = f" (레벨 혜택 +{up}% 포함)" if up else ""
     if not got:
-        return f"⏳ 아직 쌓인 월세가 없어요. (1시간에 {G.fmt(hourly)})"
-    return (f"💵 {G.mention(user)} 님 월세 <b>+{G.fmt(got)}</b>\n1시간마다 {G.fmt(hourly)} · 최대 24시간치까지 쌓여요\n"
+        return f"⏳ 아직 쌓인 월세가 없어요. (1시간에 {G.fmt(hourly)}{more})"
+    return (f"💵 {G.mention(user)} 님 월세 <b>+{G.fmt(got)}</b>\n1시간마다 {G.fmt(hourly)}{more} · 최대 24시간치까지 쌓여요\n"
             f"💰 지갑 <b>{G.fmt(G.balance(chat, user))}</b>")
 
 

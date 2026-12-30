@@ -13,8 +13,10 @@ import event
 import games
 import leave
 import clips
+from duel import short as duel_short
 import subin
 import loan
+import salary
 import news9
 import give
 import talk
@@ -126,6 +128,7 @@ async def add_xp(msg: Message, user, amount: int) -> None:
         text = f"🎉 {mention(user)} 님 레벨 업! <b>Lv.{after}</b>"
         if new_t != old_t:
             text += f"\n칭호가 <b>{new_t}</b>(으)로 바뀌었습니다!"
+        text += salary.level_up(msg.chat_id, user, after)
         await msg.chat.send_message(prem(text), parse_mode=ParseMode.HTML)
 
 
@@ -640,6 +643,7 @@ async def do_myinfo(msg: Message, user) -> None:
                    f"┣ 칭호 <b>{title_of(lv)}</b>\n"
                    f"┣ 레벨 <b>Lv.{lv}</b>  {bar}\n"
                    f"┣ 경험치 <b>{row['xp']} XP</b> (다음 레벨까지 {nxt})\n"
+                   f"┣ 💼 직업 <b>{salary.job(lv)[0]}</b> · 월급 <b>{duel_short(salary.job(lv)[1])}</b>\n"
                    f"┗ 📅 출석 총 {row['attend_total']}일 · 🔥 연속 {row['streak']}일")
 
 
@@ -785,7 +789,7 @@ async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 async def run_command(msg, user, cmd, context) -> bool:
     """명령 하나를 실행. 아는 명령이면 True."""
-    if await boss.handle(msg, user, cmd, context.bot) or await give.handle(msg, user, cmd, context.bot) or await leave.handle(msg, user, cmd, context.bot) or await evad.handle(msg, user, cmd, context.bot) or await event.handle(msg, user, cmd, context.bot) or await volcano.handle(msg, user, cmd) or await fight.handle(msg, user, cmd, context.bot) or await news9.handle(msg, user, cmd) or await clips.handle(msg, user, cmd) or await subin.handle(msg, user, cmd) or await loan.handle(msg, user, cmd) or await talk.handle(msg, user, cmd) or await ox.handle(msg, user, cmd, context.bot) or await quiz.handle(msg, user, cmd, context.bot):
+    if await boss.handle(msg, user, cmd, context.bot) or await give.handle(msg, user, cmd, context.bot) or await leave.handle(msg, user, cmd, context.bot) or await evad.handle(msg, user, cmd, context.bot) or await event.handle(msg, user, cmd, context.bot) or await volcano.handle(msg, user, cmd) or await fight.handle(msg, user, cmd, context.bot) or await news9.handle(msg, user, cmd) or await clips.handle(msg, user, cmd) or await subin.handle(msg, user, cmd) or await loan.handle(msg, user, cmd) or await salary.handle(msg, user, cmd) or await talk.handle(msg, user, cmd) or await ox.handle(msg, user, cmd, context.bot) or await quiz.handle(msg, user, cmd, context.bot):
         return True
     if cmd in KEYWORDS:
         await KEYWORDS[cmd](msg, user)
@@ -1019,6 +1023,7 @@ def main() -> None:
     talk.setup(shop.OWNER_ID, GROUP_ID)
     subin.setup(shop.OWNER_ID)
     loan.setup()
+    salary.setup()
     app.add_handler(CallbackQueryHandler(loan.on_button, pattern=r"^ln:"))
     app.job_queue.run_repeating(loan.tick, interval=60, first=25)  # 대출 만기
     give.setup(shop.OWNER_ID, GROUP_ID)
