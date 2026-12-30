@@ -54,7 +54,8 @@ GAME_HELP = ("🎰 <b>제주유흥도감 포인트 게임</b>\n"
              "🌋 <b>.한라산</b> (채팅으로 용암을 채우면 분화, 먼저 줍는 10명이 상금!)\n"
              "👑 <b>.채팅왕</b> (하루·일주일 채팅 1등에게 상품!)\n"
              "📺 <b>오늘의 뉴스</b> (매일 밤 9시, 오늘 방에서 있었던 일)\n"
-             "🎣 <b>.낚시</b> (5분마다 무료, 다금바리 2만P!)\n"
+             "🏝 <b>.일터</b> – 제주에서 돈 벌기 (공짜, 일터마다 5분에 한 번)\n"
+             "┗ 🎣 <b>.낚시</b> · 🤿 <b>.물질</b> · 🍊 <b>.귤따기</b> · 🌱 <b>.고사리</b> · 🧰 <b>.장비</b> · <b>.일꾼순위</b>\n"
              "📈 <b>.주식</b> 시세 · <b>.매수 감귤 5</b> · <b>.매도 감귤 5</b> · <b>.내주식</b>\n"
              "\n🛍 <b>상점</b> · 포인트로 사고팔기\n"
              "<blockquote>🛍 .쇼핑  (전부 모아 보기)\n"
@@ -775,43 +776,10 @@ async def do_gift(msg, user, amt_tok) -> None:
     await clip(msg, ("send", a, b, amt), fx_misc.send, (a, b, amt), f"🎁 {mention(user)} 님이 {mention(target)} 님에게 <b>{fmt(amt)}</b> 선물! 💝")
 
 
-# ---------------------------------------------------------------- 낚시
-FISH_COOLDOWN = 5 * 60
-FISH = [  # (이름, 이모지, 포인트, 가중치)
-    ("꽝", "💨", 0, 25), ("낡은 장화", "👢", 0, 8), ("멸치", "🐟", 100, 20), ("자리돔", "🐠", 300, 14),
-    ("고등어", "🐟", 600, 12), ("한치", "🦑", 1000, 8), ("옥돔", "🐡", 1800, 6), ("은갈치", "🗡", 3000, 4),
-    ("참돔", "🎏", 6000, 2), ("돌문어", "🐙", 8000, 0.7), ("다금바리", "👑", 20000, 0.3),
-]
-
-
+# ---------------------------------------------------------------- 낚시 (제주 일터, work.py)
 async def do_fish(msg, user) -> None:
-    balance(msg.chat_id, user)
-    db.execute("INSERT OR IGNORE INTO fishing(chat_id,user_id,last) VALUES(?,?,0)", (msg.chat_id, user.id))
-    last, caught, best, best_pts = db.execute(
-        "SELECT last, caught, best, best_pts FROM fishing WHERE chat_id=? AND user_id=?",
-        (msg.chat_id, user.id)).fetchone()
-    left = FISH_COOLDOWN - (time.time() - (last or 0))
-    if left > 0:
-        await say(msg, f"🎣 아직 미끼를 끼우는 중… <b>{int(left // 60)}분 {int(left % 60)}초</b> 뒤에 다시!")
-        return
-    name, emo, pts, _ = random.choices(FISH, [f[3] for f in FISH])[0]
-    newbest = pts > (best_pts or 0)
-    db.execute("UPDATE fishing SET last=?, caught=caught+?, best=CASE WHEN ? THEN ? ELSE best END, "
-               "best_pts=MAX(best_pts, ?) WHERE chat_id=? AND user_id=?",
-               (time.time(), 1 if pts else 0, newbest, name, pts, msg.chat_id, user.id))
-    new = change(msg.chat_id, user.id, pts)
-    if pts == 0:
-        body = f"{emo} <b>{name}</b>… 아쉽네요 😢"
-    else:
-        body = f"{emo} <b>{name}</b> 낚았다! <b>+{fmt(pts)}</b>"
-        if name == "다금바리":
-            body = f"🎉🎉 <b>전설의 다금바리!!</b> 🎉🎉\n{body}"
-        if newbest:
-            body += "\n🏆 개인 최고 기록!"
-    import fx_misc
-    who = fx_misc.clean(user.full_name)
-    await clip(msg, ("fish", who, name), fx_misc.fishing, (f"{who}님의 낚시", name, pts), f"🎣 {mention(user)} 님의 낚시\n{body}\n💰 지갑 <b>{fmt(new)}</b>",
-               pending=f"🎣 {mention(user)} 님의 낚시\n🌊 찌를 보는 중…", reveal=fx_misc.FISH_REVEAL)
+    import work
+    await work.do(msg, user, "낚시")
 
 
 # ---------------------------------------------------------------- 주식

@@ -17,6 +17,7 @@ from duel import short as duel_short
 import subin
 import loan
 import salary
+import work
 import news9
 import give
 import talk
@@ -244,7 +245,7 @@ COMMANDS = ("🎮 <b>놀거리</b> <i>(앞에 . 이나 / 붙이기!)</i>\n"
             "┣ 📅 .출석 · 🔮 .운세 · 📰 .뉴스\n"
             "┣ 👤 .내정보 · 🏆 .랭킹 · 📢 .채널 · 🎮 .메뉴\n"
             "┣ 🎰 .게임 · 💰 .지갑 · 💵 .돈받기 · 🎟 .로또\n"
-            "┗ 🏇 .경마 · 🪜 .사다리 · 🎣 .낚시 · 📈 .주식")
+            "┗ 🏇 .경마 · 🪜 .사다리 · 🏝 .일터 · 📈 .주식")
 
 ROADMAP = "🧳 → 🍊 → 🐴 → 🌊 → 🌋 → 👑"
 
@@ -281,7 +282,7 @@ def game_rows() -> list:
             [cbtn("👤 내정보", "g:내정보", "👤"), cbtn("🏆 랭킹", "g:랭킹", "🏆", "danger")],
             [cbtn("🎰 게임", "g:게임", "🎰", "success"), cbtn("💰 지갑", "g:지갑", "💰"),
              cbtn("💵 돈받기", "g:돈받기", "💵", "primary")],
-            [cbtn("🎣 낚시", "g:낚시", "🎣", "primary"), cbtn("📈 주식", "g:주식", "📈", "danger"),
+            [cbtn("🏝 일터", "g:일터", "🏝", "primary"), cbtn("📈 주식", "g:주식", "📈", "danger"),
              cbtn("💼 내주식", "g:내주식", "💼")]]
 
 
@@ -773,7 +774,7 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 KEYWORDS = {"출석": do_attend, "운세": do_fortune, "내정보": do_myinfo, "랭킹": do_rank, "뉴스": do_news,
             "채널": do_channel, "메뉴": do_menu,
             "게임": games.do_help, "지갑": games.do_wallet, "돈받기": games.do_claim,
-            "낚시": games.do_fish, "주식": games.do_market, "내주식": games.do_portfolio}
+            "낚시": games.do_fish, "주식": games.do_market, "내주식": games.do_portfolio, **work.KEYS}
 
 
 async def cmd_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -789,7 +790,7 @@ async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 async def run_command(msg, user, cmd, context) -> bool:
     """명령 하나를 실행. 아는 명령이면 True."""
-    if await boss.handle(msg, user, cmd, context.bot) or await give.handle(msg, user, cmd, context.bot) or await leave.handle(msg, user, cmd, context.bot) or await evad.handle(msg, user, cmd, context.bot) or await event.handle(msg, user, cmd, context.bot) or await volcano.handle(msg, user, cmd) or await fight.handle(msg, user, cmd, context.bot) or await news9.handle(msg, user, cmd) or await clips.handle(msg, user, cmd) or await subin.handle(msg, user, cmd) or await loan.handle(msg, user, cmd) or await salary.handle(msg, user, cmd) or await talk.handle(msg, user, cmd) or await ox.handle(msg, user, cmd, context.bot) or await quiz.handle(msg, user, cmd, context.bot):
+    if await boss.handle(msg, user, cmd, context.bot) or await give.handle(msg, user, cmd, context.bot) or await leave.handle(msg, user, cmd, context.bot) or await evad.handle(msg, user, cmd, context.bot) or await event.handle(msg, user, cmd, context.bot) or await volcano.handle(msg, user, cmd) or await fight.handle(msg, user, cmd, context.bot) or await news9.handle(msg, user, cmd) or await clips.handle(msg, user, cmd) or await subin.handle(msg, user, cmd) or await loan.handle(msg, user, cmd) or await salary.handle(msg, user, cmd) or await work.handle(msg, user, cmd) or await talk.handle(msg, user, cmd) or await ox.handle(msg, user, cmd, context.bot) or await quiz.handle(msg, user, cmd, context.bot):
         return True
     if cmd in KEYWORDS:
         await KEYWORDS[cmd](msg, user)
@@ -1024,6 +1025,7 @@ def main() -> None:
     subin.setup(shop.OWNER_ID)
     loan.setup()
     salary.setup()
+    work.setup()
     app.add_handler(CallbackQueryHandler(loan.on_button, pattern=r"^ln:"))
     import hilo
     app.add_handler(CallbackQueryHandler(hilo.on_button, pattern=r"^hl:"))
