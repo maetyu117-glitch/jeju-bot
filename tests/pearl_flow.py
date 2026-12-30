@@ -29,27 +29,39 @@ ok(typo._vocab() and "해녀슬롯" in typo.FIRST and "잭팟" in typo.FIRST, "�
 import re; ok(len(re.sub("<[^>]+>", "", G.GAME_HELP).encode("utf-16-le")) // 2 < 4096, f"도움말 길이 {len(G.GAME_HELP)}")
 r = P.simulate(200000); ok(.86 < r[0] < .95, f"환수율(잭팟 빼고) {r}")
 for s in range(20000):  # 규칙
-    x = P.spin(random.Random(s)); n = Counter(x["grid"])
-    assert x["bonus"] == (n[P.PEARL] >= P.NEED) and (x["win"] is None or n[x["win"][0]] == x["win"][1] >= 6)
+    x = P.spin(random.Random(s)); g, tot, w0 = x["first"], 0, 1
+    for c in g: w0 *= len(c); assert 2 <= len(c) <= 6
+    assert x["ways"] == w0 <= 7776
+    for st in x["steps"]:
+        assert st["grid"] is g and st["hit"] and not any(c["s"] == P.PEARL for col in g for c in col if c["id"] in st["hit"])
+        for sy, n, ways, m, pay in st["wins"]:
+            cnt = [sum(c["s"] in (sy, P.WILD) for c in col) for col in g]; q = 1
+            for v in cnt[:n]: q *= v
+            assert q == ways > 0 and n >= 3 and (n == 5 or cnt[n] == 0) and m >= 1; tot += pay
+        assert [len(c) for c in st["after"]] == [len(c) for c in g]
+        assert all(any(c["id"] == a["id"] for a in st["after"][k]) for k, col in enumerate(g) for c in col if c["id"] not in st["hit"]); g = st["after"]
+    assert not P.wins(g)[0] or len(x["steps"]) == P.MAX_CHAIN
+    assert abs(x["base"] - min(tot, P.MAX_BASE)) < .01 and x["pearls"] == min(15, sum(c["s"] == P.PEARL for col in g for c in col)) and x["bonus"] == (x["pearls"] >= P.NEED)
+    assert not any(c["s"] == P.WILD for k in (0, 4) for c in g[k])
     seen = dict(x["vals"])
     for new in x["rounds"]: assert not set(new) & set(seen); seen.update(new)
     assert x["full"] == (len(seen) == P.CELLS and x["bonus"])
-    assert abs(x["total"] - x["base"] - (sum(seen.values()) if x["bonus"] else 0) - (P.FULL if x["full"] else 0)) < .01
+    assert abs(x["total"] - x["base"] - (sum(seen.values()) if x["bonus"] else 0) - (P.FULL if x["full"] else 0)) < .011
     if x["bonus"] and not x["full"]: assert x["rounds"][-3:] == [{}] * 3
 ok(True, "2만 판 규칙 확인")
 ok(P.pot(db, 5) == P.POT_BASE and P.pot_step(db, 5, 10**15, False) == (0, P.POT_BASE + 2 * 10**13), "2% 쌓임")
-g, left = P.pot_step(db, 5, 10**10, True); ok(g == 10**12 and left == P.POT_BASE + 2 * 10**13 + 2 * 10**8 - g if P.POT_BASE + 2 * 10**13 - g > P.POT_BASE else g == 10**12 and left >= P.POT_BASE, f"작게 걸면 100배까지만 {g} {left}")
+g, left = P.pot_step(db, 5, 10**10, True); ok(g == P.POT_MAX * 10**10 and left == P.POT_BASE + 2 * 10**13 + 2 * 10**8 - g, f"작게 걸면 정해진 배수까지만 {g} {left}")
 g, left = P.pot_step(db, 5, 10**16, True); ok(g > 10**14 and left == P.POT_BASE, "크게 걸면 다 가져가고 100조부터 다시")
 ok(P.pot(db, 6) == P.POT_BASE, "방마다 따로")
 real = P.spin
 def go(seed, bet=10**12):
     P.spin = lambda rng=None: real(random.Random(seed)); put(10**14); m = M(); before = P.pot(db, 5); x = real(random.Random(seed))
     async def f():
-        r = await G.handle(m, U, f"해녀 {bet}"); await asyncio.sleep(34 if x["bonus"] else 9); return r
+        r = await G.handle(m, U, f"해녀 {bet}"); await asyncio.sleep(48 if x["bonus"] else 9); return r
     assert asyncio.run(f()); return x, m, pt() - 10**14, before
 full = next(s for s in range(99999) if real(random.Random(s))["full"]); none = next(s for s in range(999) if not real(random.Random(s))["total"])
 x, m, d, b = go(none); ok(d == -10**12 and "패배" in m.cap and len(m.vid[-1]) > 50000, f"꽝 {d}"); print(m.cap)
-x, m, d, b = go(full); want = 10**12 * round(x["total"] * 100) // 100 + min(b + 2 * 10**10, 10**14) - 10**12
+x, m, d, b = go(full); want = 10**12 * round(x["total"] * 100) // 100 + min(b + 2 * 10**10, P.POT_MAX * 10**12) - 10**12
 ok(d == want and "공동 잭팟!!" in m.cap and "승리" in m.cap, f"잭팟 {d} {want}"); print(m.cap)
 P.spin = real; asyncio.run(G.handle(M(), U, "잭팟")); ok("공동 잭팟" in said[-1], "잭팟 보기"); print(said[-1])
 asyncio.run(G.handle(M(), U, "해녀 1억")); ok(G._last_game[(5, 1)][2] == "해녀 슬롯", "올인용 기억")

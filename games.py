@@ -37,7 +37,7 @@ GAME_HELP = ("🎰 <b>제주유흥도감 포인트 게임</b>\n"
              "🎴 .하이로우 1000  (다음 카드 높을까 낮을까, 맞힐수록 배수가 쌓임)\n"
              "🎡 .룰렛 빨강 1000 · .룰렛 검정 · .룰렛 7  (x2 / 숫자 x36)\n"
              "🎰 .슬롯 1000  (최대 x50)\n"
-             "🌊 .해녀 1억  (해녀 대박 슬롯: 같은 해산물 6개↑ 당첨 · 진주 5개면 진주 모으기)\n"
+             "🌊 .해녀 1억  (해녀 대박 슬롯: 당첨 길 최대 7,776개 · 연쇄 · 배수 해녀 최대 x50 · 진주 5개면 진주 모으기)\n"
              "💎 .잭팟  (15칸을 다 채우면 가져가는 공동 잭팟 보기)\n"
              "🃏 .그림장  (바카라 본매·빅로드·통계)\n"
              "💥 .올인  (마지막 게임 같은 선택으로 전 재산) · .올인 플 · .올인 번개\n"
@@ -329,17 +329,19 @@ def g_thunder(_pick):
 
 
 def g_pearl(_pick):
-    """해녀 대박 슬롯: 같은 해산물 6개 이상 당첨, 진주 5개면 진주 모으기, 다 채우면 공동 잭팟."""
+    """해녀 대박 슬롯: 왼쪽부터 3줄 이어지면 당첨·연쇄, 배수 해녀, 진주 5개면 진주 모으기, 다 채우면 공동 잭팟."""
     import pearl
     r = pearl.spin()
-    out = []
-    if r["win"]:
-        s, n, m = r["win"]
-        out.append(f"🐚 <b>{s} {n}개</b> 당첨 x{m:,.2f}")
+    out = [f"🌊 당첨 길 <b>{r['ways']:,}개</b>"]
+    if r["steps"]:
+        s, n, ways, m, _p = max((w for st in r["steps"] for w in st["wins"]), key=lambda w: w[4])
+        out.append(f"🐚 <b>{s} {n}줄</b> · {ways}길" + (f" · 해녀 배수 x{m}" if m > 1 else "") + (f" · <b>{len(r['steps'])}연쇄</b>" if len(r["steps"]) > 1 else "") + f" → x{r['base']:,.2f}")
     if r["bonus"]:
         n = len(r["vals"]) + sum(map(len, r["rounds"]))
-        out.append(f"🦪 <b>진주 모으기</b> · 진주 {n}/{pearl.CELLS}개 x{r['total'] - r['base']:,.1f}")
-    line = "\n".join(out) or f"🌊 같은 해산물 6개가 안 모였어요 (진주 {len(r['vals'])}개)"
+        out.append(f"🦪 <b>진주 모으기</b> · 진주 {n}/{pearl.CELLS}개 → x{r['total'] - r['base']:,.1f}")
+    if not r["total"]:
+        out.append(f"같은 해산물이 3줄 이어지지 않았어요 (진주 {r['pearls']}개)")
+    line = "\n".join(out)
 
     def render(top, footer_res, chat_id=0, bet=0, payout=0):
         import fx_pearl
