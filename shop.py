@@ -553,17 +553,18 @@ async def show_item(msg, chat, user, name, note=None):
 
 
 OWNER_ID = int(os.environ.get("OWNER_ID", "0") or 0)  # 방장 (.env 에서)
+POWER_ITEM = "제우스의왕좌"
 POWER_WORDS = ("신의권능", "권능", "천벌", "신의심판")
 
 
 @busy
 async def power(msg, chat, user):
     """신의 권능 짤 (답장하면 그 사람에게 천벌). 재미용이라 포인트는 안 변함."""
-    gods = [x[0] for x in SHELVES["신의영역"][3]]
-    if not any(n in owned(chat, user.id) for n in gods):  # 신의 영역 보유자 전용
-        rest = [f"{ITEMS[n]['emoji']} <b>.{n}</b> {short(price_of(n))}" for n in gods if left_of(chat, n) != 0]
-        await G.say(msg, f"⚡ {G.mention(user)} 님, <b>신의 권능</b>은 <b>신의 영역</b> 물건을 가진 분만 쓸 수 있어요.\n"
-                    + ("하나만 사면 바로 쓸 수 있어요. 지금 남은 물건:\n" + "\n".join(rest) if rest else "지금은 전부 주인이 있어요. 누가 팔면 살 수 있어요.")
+    if POWER_ITEM not in owned(chat, user.id):  # 제우스의왕좌 주인 전용
+        left = left_of(chat, POWER_ITEM) != 0
+        await G.say(msg, f"⚡ {G.mention(user)} 님, <b>신의 권능</b>은 <b>{POWER_ITEM}</b> 주인만 쓸 수 있어요.\n"
+                    + (f"{ITEMS[POWER_ITEM]['emoji']} <b>.{POWER_ITEM}</b> {short(price_of(POWER_ITEM))} 을 사면 바로 쓸 수 있어요." if left
+                       else "지금은 전부 주인이 있어요. 누가 팔면 살 수 있어요.")
                     + f"\n💰 내 지갑 {G.fmt(G.balance(chat, user))} · 구경은 <b>.신의영역</b>")
         return
     key = (chat, user.id, "power")
