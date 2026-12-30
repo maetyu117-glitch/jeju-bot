@@ -26,7 +26,7 @@ jobs:
           ln -sf "$(python -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')" ~/.local/bin/ffmpeg
           ~/.local/bin/ffmpeg -hide_banner -encoders 2>/dev/null | grep -c libx264
       - run: swiftc -O fx3d/podium.swift -o fx3d/podium && swiftc -O fx3d/fight.swift -o fx3d/fight
-      - run: sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; time python deploy/netprobe.py
+      - run: sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; python deploy/gametime.py
       - run: python deploy/probe.py
       - run: time python tests/cmds.py "바카라 플 1억" "슬롯 1억" "명령어" "쇼핑"
       - uses: actions/upload-artifact@v4
