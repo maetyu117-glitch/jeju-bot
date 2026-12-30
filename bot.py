@@ -823,7 +823,7 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         news9.chat_one(msg.chat_id, user.id)
         talk.on_chat(msg, user)  # 채팅왕
         await quiz.on_chat(msg, user)  # 초성 퀴즈 정답
-        await clips.play(msg, text)  # 등록한 단어면 영상
+        await clips.play(msg, text, True)  # 등록한 단어면 영상
         context.application.create_task(volcano.on_chat(msg, user))  # 한라산 용암
     row = get_user(msg.chat_id, user)  # 채팅 경험치: 1분에 한 번 +2
     if time.time() - (row["last_msg"] or 0) > 60:

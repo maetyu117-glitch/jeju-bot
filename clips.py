@@ -8,7 +8,7 @@ import games as G
 
 log = logging.getLogger("jejubot")
 OWNER = 0
-COOL = 10  # 같은 단어로 도배되지 않게 쉬는 초
+COOL, COOL_IN = 10, 30  # 도배되지 않게 쉬는 초: 단어만 쳤을 때 · 문장 속에 들어 있을 때
 KINDS = ("video", "animation", "video_note", "photo", "sticker", "voice", "audio", "document")  # 움직이는 그림은 document 로도 오니 순서 중요
 _last, _reserved = {}, set()
 
@@ -32,15 +32,19 @@ def _media(m):
     return None
 
 
-async def play(msg, text) -> bool:
-    """글 전체가 등록된 단어일 때만."""
-    if not text or len(text) > 30:
+async def play(msg, text, inside=False) -> bool:
+    """글이 등록된 단어일 때. inside = 문장 속에 들어 있어도 (여러 개면 가장 긴 단어)."""
+    t = _key(text)
+    if not t or len(t) > (300 if inside else 30):
         return False
-    w = _key(text)
-    r = G.db.execute("SELECT kind, file_id FROM clips WHERE chat_id=? AND word=?", (msg.chat_id, w)).fetchone() if w else None
+    r, w = None, t
+    for word, *got in G.db.execute("SELECT word, kind, file_id FROM clips WHERE chat_id=? ORDER BY length(word) DESC", (msg.chat_id,)).fetchall():
+        if word == t or (inside and len(word) > 1 and word in t):
+            r, w = got, word
+            break
     if not r:
         return False
-    if time.time() - _last.get((msg.chat_id, w), 0) >= COOL:
+    if time.time() - _last.get((msg.chat_id, w), 0) >= (COOL if w == t else COOL_IN):
         _last[(msg.chat_id, w)] = time.time()
         try:
             await getattr(msg, f"reply_{r[0]}")(r[1])
