@@ -43,14 +43,24 @@ async def main():
     r, s, v = await do(1, "탑승 스피노"); ok(not v, "안 가진 공룡은 못 탐")
     r, s, v = await do(1, "탑승 롤스로이스"); ok(not v and "공룡만" in s[-1], "차는 탑승 안 됨")
     r, s, v = await do(1, "탑승 할리"); ok(r and not v and "주인이 아니" in s[-1] and ".구매 할리데이비슨" in s[-1], "안 가진 오토바이")
+    from telegram.error import RetryAfter
+    import fast; tries = []
+    async def flood():
+        tries.append(1)
+        if len(tries) < 2: raise RetryAfter(0)
+        return "ok"
+    ok(await fast.patient(flood) == "ok" and len(tries) == 2, "도배 제한이면 기다렸다 다시 보냄")
     G.balance(-7, u(3)); G.add_points(-7, 3, 500 * 10**20)
     for n, a in zip(D.RIDES, ("할리", "두카티", "가와사키", "아구스타", "브로슈페리어", "요트", "비행기", "헬기", "전투기")):
         r, s, v = await do(3, "구매 " + n)
         r, s, v = await do(3, "탑승 " + a); ok(v and plans[-1][1][0] == n and os.path.exists(os.path.join(D.RIDE, n + ".mp4")), f".탑승 {a} → {v and v[0][-30:]}")
+    S._park_at.clear(); k = len(vids)
+    for a in ("가와사키", "요트", "요트"): await S.handle(msg(), u(3), ["탑승", a])
+    ok(len(vids) - k == 2, "연달아 다른 것을 타도 무시 안 함")
     r, s, v = await do(1, "포효", u(2)); ok(v and "꿀꺽" in v[0] and plans[-1][1] == ("회원1", "회원2"), "답장 포효")
     r, s, v = await do(1, "포효"); ok(v and plans[-1][1][1] is None, "그냥 포효")
     r, s, v = await do(2, "포효", u(1)); ok(not v, "주인 아니면 포효 못 씀")
-    db.execute("UPDATE assets SET rent_from=rent_from-3600*5 WHERE item='티라노사우루스'")
+    db.execute("UPDATE assets SET rent_from=? WHERE item='티라노사우루스'", (__import__("time").time() - 3600 * 5,))
     ok(abs(S.rent_due({"티라노사우루스": S.owned(-7, 1)["티라노사우루스"]}, __import__("time").time()) - 5 * 10**19) < 10**17, "월세 5시간 = 5천경")
     cr = S.credits_text(); ok(all(n in cr for n in want), "그림 출처")
     ok(all(w in G.HELP for w in (".공룡시대", ".탑승", ".포효")) if hasattr(G, "HELP") else True, "도움말")

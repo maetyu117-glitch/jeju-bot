@@ -9,6 +9,18 @@ from telegram.error import RetryAfter, TimedOut
 log = logging.getLogger("jejubot")
 
 
+async def patient(send, tries=3):
+    """보내기. 텔레그램이 '너무 빨라요'(RetryAfter) 하면 그만큼 기다렸다가 다시 보냄. send 는 부를 때마다 새로 보내는 함수."""
+    for n in range(tries):
+        try:
+            return await send()
+        except RetryAfter as e:
+            if n == tries - 1:
+                raise
+            w = e.retry_after
+            await asyncio.sleep(float(w.total_seconds() if hasattr(w, "total_seconds") else w) + .5)
+
+
 class Fast:
     """msg 처럼 reply_animation · reply_video · reply_photo 를 부르면 먼저 띄운 글이 영상·사진으로 바뀜."""
 
@@ -49,7 +61,7 @@ class Fast:
             kw["reply_markup"] = reply_markup
         if filename:
             kw["filename"] = filename
-        return await getattr(self.msg, how)(body(), caption=caption, parse_mode=parse_mode, **size, **kw)
+        return await patient(lambda: getattr(self.msg, how)(body(), caption=caption, parse_mode=parse_mode, **size, **kw))
 
     async def reply_animation(self, media, **kw):
         return await self._put("reply_animation", InputMediaAnimation, media, **kw)

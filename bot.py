@@ -10,6 +10,7 @@ from telegram.request import HTTPXRequest
 import boss
 import evad
 import event
+import fast
 import games
 import leave
 import clips
@@ -181,7 +182,8 @@ def prem(text: str) -> str:
 
 async def say(msg: Message, text: str, **kw) -> Message:
     kw.setdefault("parse_mode", ParseMode.HTML)
-    return await msg.reply_text(prem(text), **kw)
+    text = prem(text)
+    return await fast.patient(lambda: msg.reply_text(text, **kw))
 
 
 def btn(text: str, url: str, emoji: Optional[str] = None, style: str = "primary") -> InlineKeyboardButton:

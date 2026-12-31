@@ -16,6 +16,7 @@ import fx
 import fx_dino
 import fx_dock
 import fx_park
+import fast
 from fast import Fast
 import fx_misc
 import fx_power
@@ -677,11 +678,11 @@ async def ride(msg, chat, user, name=None):
         go = f"<b>.구매 {name}</b> 로" if name in fx_dino.RIDES else "<b>.공룡시대</b> 에서" if name else "<b>.오토바이</b> · <b>.요트비행기</b> · <b>.공룡시대</b> 에서"
         await G.say(msg, f"{ITEMS[name]['emoji'] if name else '🏍'} {G.mention(user)} 님, 아직 <b>{want}</b> 주인이 아니에요.\n{go} 사면 바로 탈 수 있어요.\n💰 내 지갑 {G.fmt(G.balance(chat, user))}")
         return
-    key = (chat, user.id, "ride")
+    name, who = name or mine[-1], user.full_name[:12]
+    key = (chat, user.id, "ride", name)  # 같은 것만 연타 방지: 다른 탈것은 바로 이어서 탈 수 있음
     if time.time() - _park_at.get(key, 0) < 3:
         return
     _park_at[key] = time.time()
-    name, who = name or mine[-1], user.full_name[:12]
     how = {"프테라노돈": "타고 하늘을 납니다", "모사사우루스": "타고 바닷속을 누빕니다", "요트": "몰고 바다로 나갑니다", "비행기": "몰고 활주로에 내려앉습니다",
            "헬기": "몰고 산을 넘습니다", "전투기": "몰고 골짜기를 뒤집어 납니다"}.get(name, "타고 달립니다")
     await _perform(msg, (fx_dino.ride, (name, who), (who, "ride", name)), f"{ITEMS[name]['emoji']} {G.mention(user)} 님이 <b>{name}</b>{josa.add(name, '을')[len(name):]} {how}!")
@@ -1148,8 +1149,11 @@ async def on_button(update, context) -> None:
     (fn, args), cap, kb = view
     turn = _turn[key] = _turn.get(key, 0) + 1
     img = await asyncio.to_thread(fn, *args)
+    async def show():  # 도배 제한으로 기다리는 사이 다른 버튼을 눌렀으면 새 화면에 맡김
+        if _turn.get(key) == turn:
+            await q.edit_message_media(InputMediaPhoto(img, caption=G.prem_fn(cap), parse_mode="HTML"), reply_markup=kb)
     try:
-        await q.edit_message_media(InputMediaPhoto(img, caption=G.prem_fn(cap), parse_mode="HTML"), reply_markup=kb)
+        await fast.patient(show)
     except Exception as e:
         if "not modified" in str(e):
             return
