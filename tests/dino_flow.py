@@ -42,6 +42,11 @@ async def main():
         r, s, v = await do(1, w); ok(v and plans[-1][1][0] == "벨로시랩터", f".{w}")
     r, s, v = await do(1, "탑승 스피노"); ok(not v, "안 가진 공룡은 못 탐")
     r, s, v = await do(1, "탑승 롤스로이스"); ok(not v and "공룡만" in s[-1], "차는 탑승 안 됨")
+    r, s, v = await do(1, "탑승 할리"); ok(r and not v and "주인이 아니" in s[-1] and ".구매 할리데이비슨" in s[-1], "안 가진 오토바이")
+    G.balance(-7, u(3)); G.add_points(-7, 3, 500 * 10**20)
+    for n, a in zip(D.RIDES, ("할리", "두카티", "가와사키", "아구스타", "브로슈페리어", "요트", "비행기", "헬기", "전투기")):
+        r, s, v = await do(3, "구매 " + n)
+        r, s, v = await do(3, "탑승 " + a); ok(v and plans[-1][1][0] == n and os.path.exists(os.path.join(D.RIDE, n + ".mp4")), f".탑승 {a} → {v and v[0][-30:]}")
     r, s, v = await do(1, "포효", u(2)); ok(v and "꿀꺽" in v[0] and plans[-1][1] == ("회원1", "회원2"), "답장 포효")
     r, s, v = await do(1, "포효"); ok(v and plans[-1][1][1] is None, "그냥 포효")
     r, s, v = await do(2, "포효", u(1)); ok(not v, "주인 아니면 포효 못 씀")

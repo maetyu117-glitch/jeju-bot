@@ -522,16 +522,18 @@ def still(name, w=1200, h=800):
 
 # ---------------------------------------------------------------- 1인칭 (실제 사진으로 미리 만든 영상: assets/make_dino_film.py)
 FILM = os.path.join(BASE, "dino", "film")
+RIDE = os.path.join(BASE, "ride")  # 오토바이·요트·비행기: 실제로 타며 찍은 영상 (assets/make_ride_film.py)
+RIDES = ("할리데이비슨", "두카티", "가와사키", "아구스타", "브로슈페리어", "요트", "비행기", "헬기", "전투기")
 
 
 def ride(name, who) -> bytes:
-    """내 공룡의 옆모습 → 눈 속으로 → 그 공룡의 눈으로 달림. 영상에 이름만 얹음."""
+    """내 공룡·오토바이·요트·비행기의 겉모습 → 1인칭으로 달림. 영상에 이름만 얹음."""
     t = Image.new("RGBA", (W, H))
     _titles(t, f"{who}님의 {name}", "", 0)
     with tempfile.TemporaryDirectory() as td:
         png, out = os.path.join(td, "t.png"), os.path.join(td, "o.mp4")
         t.save(png)
-        subprocess.run([fx.FFMPEG, "-y", "-loglevel", "error", "-i", os.path.join(FILM, name + ".mp4"), "-i", png, "-filter_complex",
+        subprocess.run([fx.FFMPEG, "-y", "-loglevel", "error", "-i", os.path.join(RIDE if name in RIDES else FILM, name + ".mp4"), "-i", png, "-filter_complex",
                         "[0][1]overlay,tpad=stop_mode=clone:stop_duration=25", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "25",
                         "-pix_fmt", "yuv420p", "-movflags", "+faststart", out], check=True, timeout=120)
         with open(out, "rb") as f:

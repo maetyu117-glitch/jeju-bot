@@ -21,6 +21,7 @@ import fx_misc
 import fx_power
 import fx_show
 import games as G
+import josa
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, InputMediaAnimation, InputMediaPhoto
 
 RENT_PER_HOUR = 0.001   # 부동산 1시간 월세 = 산 값의 0.1%
@@ -602,6 +603,8 @@ async def show_item(msg, chat, user, name, note=None):
         cap = f"🎬 {G.mention(user)} 님의 <b>재산 자랑</b>\n" + " · ".join(f"{n} {have[n][0]:,}" for n in reversed(names)) + f"\n물건 총 <b>{total}</b>"
     if name in fx_dino.DINOS:
         cap += "\n🦖 <b>.탑승</b> 으로 타 보기" + (" · 남의 글에 답장으로 <b>.포효</b>" if name == ROAR_ITEM else "")
+    elif name in fx_dino.RIDES:
+        cap += f"\n🏍 <b>.탑승 {name}</b> 으로 직접 몰아 보기"
     nav = [("🎬 전부 이어보기", "wall"), ("💸 팔기", "v"), ("🛍 상점", "store")]
     at = msg if _parked.get(plan[2]) else Fast(msg, cap)
     try:
@@ -658,27 +661,30 @@ async def _perform(msg, plan, cap):
         await (at.fail(cap) if at is not msg else G.say(msg, cap))
 
 
-RIDE_WORDS = ("탑승", "공룡탑승", "공룡타기", "라이딩")
+RIDE_WORDS = ("탑승", "공룡탑승", "공룡타기", "라이딩", "시승")
+RIDABLE = (*fx_dino.DINOS, *fx_dino.RIDES)
 ROAR_ITEM, ROAR_WORDS = "티라노사우루스", ("포효", "공룡포효", "티라노포효", "크아앙", "크아아앙")
 
 
 async def ride(msg, chat, user, name=None):
-    """내 공룡을 타고 달리는 1인칭 영상. 이름이 없으면 제일 비싼 공룡."""
-    mine = sorted((n for n in owned(chat, user.id) if n in fx_dino.DINOS), key=lambda n: ITEMS[n]["price"])
-    if name and name not in fx_dino.DINOS:
-        await G.say(msg, "🦖 탑승은 공룡만 할 수 있어요. 예) <b>.탑승 랩터</b> · 구경은 <b>.공룡시대</b>")
+    """내 공룡·오토바이·요트·비행기를 타는 1인칭 영상. 이름이 없으면 제일 비싼 것."""
+    mine = sorted((n for n in owned(chat, user.id) if n in RIDABLE), key=lambda n: ITEMS[n]["price"])
+    if name and name not in RIDABLE:
+        await G.say(msg, "🏍 탑승은 오토바이·요트·비행기·헬기·전투기·공룡만 돼요.\n예) <b>.탑승 할리</b> · <b>.탑승 요트</b> · <b>.탑승 랩터</b>")
         return
     if not mine or name and name not in mine:
-        want = name or "공룡"
-        await G.say(msg, f"🦖 {G.mention(user)} 님, 아직 <b>{want}</b> 주인이 아니에요.\n<b>.공룡시대</b> 에서 데려오면 바로 탈 수 있어요.\n💰 내 지갑 {G.fmt(G.balance(chat, user))}")
+        want = name or "탈것"
+        go = f"<b>.구매 {name}</b> 로" if name in fx_dino.RIDES else "<b>.공룡시대</b> 에서" if name else "<b>.오토바이</b> · <b>.요트비행기</b> · <b>.공룡시대</b> 에서"
+        await G.say(msg, f"{ITEMS[name]['emoji'] if name else '🏍'} {G.mention(user)} 님, 아직 <b>{want}</b> 주인이 아니에요.\n{go} 사면 바로 탈 수 있어요.\n💰 내 지갑 {G.fmt(G.balance(chat, user))}")
         return
     key = (chat, user.id, "ride")
     if time.time() - _park_at.get(key, 0) < 3:
         return
     _park_at[key] = time.time()
     name, who = name or mine[-1], user.full_name[:12]
-    how = {"프테라노돈": "타고 하늘을 납니다", "모사사우루스": "타고 바닷속을 누빕니다"}.get(name, "타고 달립니다")
-    await _perform(msg, (fx_dino.ride, (name, who), (who, "ride", name)), f"{ITEMS[name]['emoji']} {G.mention(user)} 님이 <b>{name}</b>{'을' if name == '프테라노돈' else '를'} {how}!")
+    how = {"프테라노돈": "타고 하늘을 납니다", "모사사우루스": "타고 바닷속을 누빕니다", "요트": "몰고 바다로 나갑니다", "비행기": "몰고 활주로에 내려앉습니다",
+           "헬기": "몰고 산을 넘습니다", "전투기": "몰고 골짜기를 뒤집어 납니다"}.get(name, "타고 달립니다")
+    await _perform(msg, (fx_dino.ride, (name, who), (who, "ride", name)), f"{ITEMS[name]['emoji']} {G.mention(user)} 님이 <b>{name}</b>{josa.add(name, '을')[len(name):]} {how}!")
 
 
 async def roar(msg, chat, user):
@@ -1033,7 +1039,7 @@ def credits_text(work=False) -> str:
             cr = json.load(f)
     except OSError:
         return "사진 출처 파일이 없어요."
-    head = "상점 사진 출처</b> (위키미디어 공용 · 크기 조절 · 일부 배경 바꿈 · 신의 영역은 만화풍으로 고침 · 공룡은 배경을 새로 그리고 움직이게 고침 · 공룡 1인칭 영상은 사진들을 합쳐 움직이게 고침, 원본과 같은 조건)"
+    head = "상점 사진 출처</b> (위키미디어 공용 · 크기 조절 · 일부 배경 바꿈 · 신의 영역은 만화풍으로 고침 · 공룡은 배경을 새로 그리고 움직이게 고침 · 공룡 1인칭 영상은 사진들을 합쳐 움직이게 고침 · 탈것 1인칭 영상은 자르고 빠르기·색을 고침, 원본과 같은 조건)"
     if work:
         import fx_work
         cr = fx_work.credits()
@@ -1235,7 +1241,7 @@ async def handle(msg, user, t) -> bool:
         word = "" if "".join(t) in RIDE_WORDS else t[1] if w in RIDE_WORDS else w
         name = ALIAS.get(word.lower())
         if word and not name:
-            await G.say(msg, "🦖 공룡 이름을 확인해 주세요. 예) <b>.탑승 랩터</b> · 그냥 <b>.탑승</b> 도 돼요")
+            await G.say(msg, "🏍 이름을 확인해 주세요. 예) <b>.탑승 할리</b> · <b>.탑승 요트</b> · <b>.탑승 랩터</b> · 그냥 <b>.탑승</b> 도 돼요")
         else:
             await ride(msg, chat, user, name)
         return True
