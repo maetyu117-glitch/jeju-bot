@@ -10,6 +10,7 @@ import os
 
 import fast
 import games as G
+import newbok
 
 log = logging.getLogger("jejubot")
 KST = dt.timezone(dt.timedelta(hours=9))
@@ -223,7 +224,11 @@ async def tick(context) -> None:
     chat, day = context.job.data, now.date()
     _kv("attend_post", day.isoformat())  # 먼저 적어 둠 → 두 번 안 올라감
     head = "🎉 <b>새해 첫 출석, 지금 시작!</b>" if day == START else f"🍊 <b>{day.month}월 {day.day}일 출석 시작!</b>"
-    kb = InlineKeyboardMarkup([[InlineKeyboardButton("🍊 출석하기", callback_data="g:출석", api_kwargs={"style": "success"})]])
+    rows = [[InlineKeyboardButton("🍊 출석하기", callback_data="g:출석", api_kwargs={"style": "success"})]]
+    if day == newbok.DAY:  # 새해 첫날: 세뱃돈도 같이
+        head += f"\n🧧 오늘 하루 <b>.세배</b> 하면 세뱃돈 <b>{_short(newbok.PRIZES[0][0])}~{_short(newbok.PRIZES[-1][0])}</b>!"
+        rows.append([InlineKeyboardButton("🙇 세배하고 세뱃돈 받기", callback_data="nb:go", api_kwargs={"style": "danger"})])
+    kb = InlineKeyboardMarkup(rows)
     try:
         img = await asyncio.to_thread(sample, day)
         m = await fast.patient(lambda: context.bot.send_photo(chat, io.BytesIO(img), caption=G.prem_fn(f"{head}\n아래 버튼을 눌러도 출석돼요! 👇\n\n" + rules(day)), parse_mode="HTML", reply_markup=kb))
