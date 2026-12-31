@@ -24,8 +24,8 @@ async def main():
     b0 = G.balance(-7, u(1))
     r = [A.mark(-7, u(i), D(2027, 1, 1)) for i in range(1, 13)]
     ok([x[0] for x in r] == list(range(1, 13)), "몇 번째")
-    ok([sum(a for _, a in x[2]) // A.조 for x in r] == [1010, 510, 310] + [110] * 7 + [10, 10], "선착순 상금")
-    ok(G.balance(-7, u(1)) - b0 == 1010 * A.조, "지갑에 들어감")
+    ok([sum(a for _, a in x[2]) // A.경 for x in r] == [10100, 5100, 3100] + [1100] * 7 + [100, 100], "선착순 상금")
+    ok(G.balance(-7, u(1)) - b0 == 10100 * A.경, "지갑에 들어감")
     ok(A.mark(-7, u(1), D(2027, 1, 1)) is None, "하루 두 번 안 됨")
     for n in range(2, 32):
         x = A.mark(-7, u(1), D(2027, 1, n))
@@ -52,6 +52,6 @@ async def main():
     ok(typo.fix("출석이밴트")[0] and typo.fix("출석이밴트")[0][0] == "출석이벤트", "오타")
     if "그림" in sys.argv:
         o = sys.argv[-1]; days = {1: 1, 2: 4, 3: 12, 4: 2, 5: 25, 6: 14, 7: 3}
-        open(o + "/c1.jpg", "wb").write(A.card("발타자르", D(2027, 1, 7), days, 7, 3, 3310 * A.조)); open(o + "/c2.jpg", "wb").write(A.card("abcdefghij", D(2027, 5, 31), {i: i for i in range(1, 31)}, 30))
+        open(o + "/c1.jpg", "wb").write(A.card("발타자르", D(2027, 1, 7), days, 7, 3, 53100 * A.경)); open(o + "/c2.jpg", "wb").write(A.card("abcdefghij", D(2027, 5, 31), {i: i for i in range(1, 31)}, 30))
     print("끝 실패", len(bad))
 asyncio.run(main())

@@ -13,11 +13,11 @@ import games as G
 
 log = logging.getLogger("jejubot")
 KST = dt.timezone(dt.timedelta(hours=9))
-조, 경 = 10**12, 10**16
+경, 해 = 10**16, 10**20
 START = dt.date(2027, 1, 1)  # 이날 0시부터 상금이 붙음. 그 전 출석은 경험치만
-BASE = 10 * 조
-FIRST = {1: 1000 * 조, 2: 500 * 조, 3: 300 * 조, **{n: 100 * 조 for n in range(4, 11)}}  # 그날 몇 번째
-STREAK = {3: 500 * 조, 7: 3000 * 조, 14: 경, 21: 2 * 경, 30: 10 * 경}  # 며칠 연속 (30일마다 처음부터 다시)
+BASE = 100 * 경
+FIRST = {1: 해, 2: 5000 * 경, 3: 3000 * 경, **{n: 1000 * 경 for n in range(4, 11)}}  # 그날 몇 번째
+STREAK = {3: 해, 7: 5 * 해, 14: 10 * 해, 21: 20 * 해, 30: 100 * 해}  # 며칠 연속 (30일마다 처음부터 다시) · 100해 = 티라노 값
 WORDS = {"출석이벤트": "rule", "출석상금": "rule", "출석보상": "rule", "출석판": "card", "출석도장": "card", "도장판": "card", "출첵": "go", "출석체크": "go",
          "출석왕": "king", "출석랭킹": "king", "출석순위": "king"}
 
@@ -83,7 +83,7 @@ def rules() -> str:
             f"하루 한 번 <b>.출석</b> 만 치면 끝!\n\n"
             f"💰 매일 <b>{_short(BASE)}</b>\n"
             f"🏁 <b>그날 선착순</b>\n┣ {top}\n┗ 4~10등 {_short(FIRST[4])}\n\n"
-            "🔥 <b>연속 출석 보너스</b>\n" + "\n".join(f"{'┗' if d == 30 else '┣'} {d}일 연속 <b>{_short(a)}</b>" for d, a in STREAK.items())
+            "🔥 <b>연속 출석 보너스</b>\n" + "\n".join(f"{'┗' if d == 30 else '┣'} {d}일 연속 <b>{_short(a)}</b>" + (" 🦖 티라노 한 마리 값!" if d == 30 else "") for d, a in STREAK.items())
             + "\n\n<i>하루 빠지면 연속은 1일부터 다시예요. 매일 0시에 새로 열려요.</i>\n"
             "🗓 <b>.출석판</b> 내 귤 도장판 · 👑 <b>.출석왕</b> 이번 달 순위")
 
