@@ -34,7 +34,7 @@ async def main():
     r = X.draw; X.draw = lambda: 6; await asyncio.gather(tap(3), tap(3)); X.draw = r
     ok(db.execute("SELECT COUNT(*) FROM newbok WHERE user_id=3").fetchone()[0] == 1 and G.balance(-7, u(3)) < 1300 * X.만, "연타해도 한 번")
     ok(await X.handle(msg, u(1), "세뱃돈 순위") and "10,000,000원" in said[-1].split("\n")[1] and "3명" in said[-1], "순위")
-    ok(await X.handle(msg, u(1), "세뱃돈 확률") and "0.1%" in said[-1], "확률"); print(said[-1])
+    ok(await X.handle(msg, u(1), "세뱃돈 확률") and "0.5%" in said[-1], "확률"); print(said[-1])
     ok(not await X.handle(msg, u(1), "세배 뭐임") and not await X.handle(msg, u(1), "안녕"), "다른 말 무시")
     X.today = lambda: X.DAY + dt.timedelta(days=1); n = len(clips); await X.handle(msg, u(9), "세배"); await tap(9); ok(len(clips) == n, "다음 날 닫힘")
     async def photo(chat, b, caption=None, reply_markup=None, **k): posts.append((caption, reply_markup)); return N(message_id=5)
