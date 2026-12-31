@@ -22,7 +22,13 @@ WORDS = {"출석이벤트": "rule", "출석상금": "rule", "출석보상": "rul
          "출석왕": "king", "출석랭킹": "king", "출석순위": "king"}
 
 
-def setup() -> None:
+OWNER = 0
+ALARM = ("출석알림", "출석공지")
+
+
+def setup(owner=0) -> None:
+    global OWNER
+    OWNER = owner
     G.db.execute("CREATE TABLE IF NOT EXISTS attend_log(chat_id INTEGER, user_id INTEGER, day TEXT, nth INTEGER, PRIMARY KEY(chat_id, user_id, day))")
     G.db.commit()
 
@@ -77,10 +83,10 @@ def month(chat, uid, day) -> dict:
     return {int(d[8:]): n for d, n in G.db.execute("SELECT day, nth FROM attend_log WHERE chat_id=? AND user_id=? AND day LIKE ?", (chat, uid, f"{day:%Y-%m}-%"))}
 
 
-def rules() -> str:
+def rules(day=None) -> str:
     top = " · ".join(f"{m} {_short(FIRST[i])}" for i, m in ((1, "🥇"), (2, "🥈"), (3, "🥉")))
-    return (f"🍊 <b>출석 이벤트</b> · {START.month}월 {START.day}일 0시부터\n"
-            f"하루 한 번 <b>.출석</b> 만 치면 끝!\n\n"
+    return ("🍊 <b>출석 이벤트</b>" + (f" · {START.month}월 {START.day}일 0시부터" if (day or today()) < START else "") + "\n"
+            + f"하루 한 번 <b>.출석</b> 만 치면 끝!\n\n"
             f"💰 매일 <b>{_short(BASE)}</b>\n"
             f"🏁 <b>그날 선착순</b>\n┣ {top}\n┗ 4~10등 {_short(FIRST[4])}\n\n"
             "🔥 <b>연속 출석 보너스</b>\n" + "\n".join(f"{'┗' if d == 30 else '┣'} {d}일 연속 <b>{_short(a)}</b>" + (" 🦖 티라노 한 마리 값!" if d == 30 else "") for d, a in STREAK.items())
@@ -189,7 +195,69 @@ async def paid(msg, user, day, got, xp) -> None:
     await _show(msg, user, day, cap, nth, total)
 
 
+# ---------------------------------------------------------------- 0시 안내
+def _kv(k, v=None):
+    if v is not None:
+        G.db.execute("INSERT OR REPLACE INTO kv VALUES(?,?)", (k, str(v)))
+        G.db.commit()
+        return v
+    r = G.db.execute("SELECT v FROM kv WHERE k=?", (k,)).fetchone()
+    return r[0] if r else ""
+
+
+def due(now) -> bool:
+    """0시 안내를 올릴 때인지: 시작하는 날은 꼭, 그 뒤로는 '매일' 로 켰을 때만. 0시에 꺼져 있었으면 30분 안에 켜질 때."""
+    return (now.hour == 0 and now.minute < 30 and (now.date() == START and _kv("attend_alarm") != "off" or now.date() > START and _kv("attend_alarm") == "daily")
+            and _kv("attend_post") != now.date().isoformat())
+
+
+def sample(day) -> bytes:
+    return card("예시", day.replace(day=7), {1: 1, 2: 4, 3: 12, 4: 2, 5: 25, 6: 14, 7: 3}, 7, 3, BASE + FIRST[3] + STREAK[7])
+
+
+async def tick(context) -> None:
+    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+    now = dt.datetime.now(KST)
+    if not due(now):
+        return
+    chat, day = context.job.data, now.date()
+    _kv("attend_post", day.isoformat())  # 먼저 적어 둠 → 두 번 안 올라감
+    head = "🎉 <b>새해 첫 출석, 지금 시작!</b>" if day == START else f"🍊 <b>{day.month}월 {day.day}일 출석 시작!</b>"
+    kb = InlineKeyboardMarkup([[InlineKeyboardButton("🍊 출석하기", callback_data="g:출석", api_kwargs={"style": "success"})]])
+    try:
+        img = await asyncio.to_thread(sample, day)
+        m = await fast.patient(lambda: context.bot.send_photo(chat, io.BytesIO(img), caption=G.prem_fn(f"{head}\n아래 버튼을 눌러도 출석돼요! 👇\n\n" + rules(day)), parse_mode="HTML", reply_markup=kb))
+    except Exception as e:
+        log.warning("attend post failed: %r", e)
+        _kv("attend_post", "")  # 다음 번에 다시
+        return
+    log.info("attend post %s", m.message_id)
+    old = _kv("attend_mid")
+    _kv("attend_mid", m.message_id)
+    if old:
+        try:
+            await context.bot.delete_message(chat, int(old))
+        except Exception:
+            pass
+
+
+async def alarm(msg, user, how) -> None:
+    if user.id != OWNER:
+        await G.say(msg, rules())
+        return
+    v = {"매일": "daily", "켜기": "daily", "한번": "once", "1번": "once", "끄기": "off", "꺼": "off"}.get(how)
+    if v:
+        _kv("attend_alarm", v)
+    v = _kv("attend_alarm") or "once"
+    await G.say(msg, "⏰ <b>출석 0시 안내</b> · " + {"daily": "매일 0시에 올려요 <i>(어제 글은 지워요)</i>", "once": f"{START.month}월 {START.day}일 0시에 한 번만 올려요", "off": "꺼져 있어요"}[v]
+                + "\n<b>.출석알림 매일</b> · <b>.출석알림 한번</b> · <b>.출석알림 끄기</b>")
+
+
 async def handle(msg, user, cmd, go=None) -> bool:
+    t = cmd.split()
+    if t and t[0] in ALARM and len(t) <= 2:
+        await alarm(msg, user, t[1] if len(t) > 1 else "")
+        return True
     act = WORDS.get("".join(cmd.split()))
     if not act:
         return False

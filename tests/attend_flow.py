@@ -48,6 +48,20 @@ async def main():
         ok(await A.handle(msg, u(3), "출석이벤트") and "선착순" in said[-1], ".출석이벤트")
         Now._t = real(2026, 12, 31, 20); await B.do_attend(msg, u(20)); ok("XP" in said[-1] and "내일" in said[-1], "오늘(시작 전) 출석")
     finally: B.dt.datetime = real
+    db.execute("CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT)"); posts, dels = [], []; T = B.dt.datetime
+    class BT:
+        async def send_photo(self, c, b, caption=None, reply_markup=None, **k): posts.append((c, caption, reply_markup)); return N(message_id=500 + len(posts))
+        async def delete_message(self, c, m): dels.append(m)
+    ctx = N(bot=BT(), job=N(data=-7)); real = B.dt.datetime; B.dt.datetime = Now; A.OWNER = 99
+    try:
+        for t, n, w in ((real(2026, 12, 31, 23, 59, 59), 0, "23:59:59 아직"), (real(2027, 1, 1, 0, 0, 1), 1, "0시에 올라감"), (real(2027, 1, 1, 0, 0, 3), 1, "두 번 안 올라감"), (real(2027, 1, 1, 0, 40), 1, "40분"), (real(2027, 1, 2, 0, 0, 1), 1, "기본은 한 번만")):
+            Now._t = t; await A.tick(ctx); ok(len(posts) == n, w)
+        ok("새해 첫 출석" in posts[0][1] and "1월 1일 0시부터" not in posts[0][1] and posts[0][2].inline_keyboard[0][0].callback_data == "g:출석", "글과 버튼")
+        await A.handle(msg, u(5), "출석알림 매일"); ok(A._kv("attend_alarm") == "", "멤버는 못 바꿈")
+        await A.handle(msg, u(99), "출석알림 매일"); await A.tick(ctx); ok(len(posts) == 2 and dels == [501], "매일 + 어제 글 지움")
+        await A.handle(msg, u(99), "출석알림 끄기"); Now._t = real(2027, 1, 3, 0, 1); await A.tick(ctx); ok(len(posts) == 2, "끄기")
+        print(posts[0][1])
+    finally: B.dt.datetime = real
     ok(not await A.handle(msg, u(1), "출석아 안녕"), "다른 말은 무시")
     ok(typo.fix("출석이밴트")[0] and typo.fix("출석이밴트")[0][0] == "출석이벤트", "오타")
     if "그림" in sys.argv:

@@ -1059,7 +1059,9 @@ def main() -> None:
     app.add_handler(CallbackQueryHandler(party.on_button, pattern=r"^pt:"))
     app.job_queue.run_repeating(party.tick, interval=5, first=20)  # 파티 나누기
     salary.setup()
-    attend.setup()
+    attend.setup(shop.OWNER_ID)
+    if GROUP_ID:
+        app.job_queue.run_repeating(attend.tick, interval=2, first=9, data=GROUP_ID)  # 출석 0시 안내
     work.setup()
     app.add_handler(CallbackQueryHandler(loan.on_button, pattern=r"^ln:"))
     import hilo
