@@ -1033,7 +1033,7 @@ def credits_text(work=False) -> str:
             cr = json.load(f)
     except OSError:
         return "사진 출처 파일이 없어요."
-    head = "상점 사진 출처</b> (위키미디어 공용 · 크기 조절 · 일부 배경 바꿈 · 신의 영역은 만화풍으로 고침 · 공룡은 배경을 새로 그리고 움직이게 고침)"
+    head = "상점 사진 출처</b> (위키미디어 공용 · 크기 조절 · 일부 배경 바꿈 · 신의 영역은 만화풍으로 고침 · 공룡은 배경을 새로 그리고 움직이게 고침 · 공룡 1인칭 영상은 사진들을 합쳐 움직이게 고침, 원본과 같은 조건)"
     if work:
         import fx_work
         cr = fx_work.credits()

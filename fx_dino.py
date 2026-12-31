@@ -1,8 +1,10 @@
-"""공룡시대: 등장 영상, 1인칭 탑승, 1인칭으로 쫓기다 잡아먹히는 포효. 공룡 그림은 위키미디어(TotalDino), 배경은 직접 그림."""
+"""공룡시대: 등장 영상, 1인칭 탑승, 1인칭으로 쫓기다 잡아먹히는 포효. 공룡 그림은 위키미디어(TotalDino), 등장 배경은 직접 그림, 1인칭 배경은 위키미디어 사진."""
 import functools
 import math
 import os
 import random
+import subprocess
+import tempfile
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
@@ -518,284 +520,38 @@ def still(name, w=1200, h=800):
     return ImageEnhance.Sharpness(im.resize((w, round(H * w / W)), Image.LANCZOS)).enhance(1.4)
 
 
-# ---------------------------------------------------------------- 1인칭
-@functools.lru_cache(4)
-def _world(tone, seed=2, n=64, depth=34.0):
-    """앞으로 달릴 때 다가오는 나무들: (가로, 깊이, 종류)"""
-    r = random.Random(seed)
-    out = []
-    for k in range(n):
-        sd = r.choice((-1, 1))
-        out.append((sd * r.uniform(1.0, 7.5), depth * (k + r.random()) / n, r.choice(("palm", "palm", "fern")), r.randrange(4), r.uniform(.8, 1.2)))
-    for k in range(40):
-        out.append((r.choice((-1, 1)) * r.uniform(.8, 3.0), depth * (k + r.random()) / 40, "fern", r.randrange(4), r.uniform(.5, 1)))
-    return out
-
-
-@functools.lru_cache(400)
-def _tree(kind, sd, tone, q, fog):
-    return _fog((palm if kind == "palm" else fern)(520 if kind == "palm" else 220, 500 + sd, tone), TONE[tone][3], fog / 10).resize((max(1, int(q * (1.0 if kind == "palm" else 2.2))), q), Image.BILINEAR)
-
-
-LONG = {"벨로시랩터": 1.3, "트리케라톱스": 3.6, "스테고사우루스": 3.6, "티라노사우루스": 5.2, "스피노사우루스": 5.6, "아르젠티노사우루스": 12, "프테라노돈": 2.6, "모사사우루스": 6}
-
-
-def _walker(fr, name, sx, sy, length, flip, ph, tone, z):
-    """길을 가로지르는 공룡 한 마리 (발이 sy)."""
-    w = int(length) // 8 * 8
-    if w < 24 or abs(sx - W / 2) > W / 2 + w * .6:
-        return
-    big = min(w, 1400)
-    a = beast(name, big, ph)
-    k = min(.8, .85 * (1 - math.exp(-z / 11)))
-    lum = np.array({"fire": (1.05, .82, .72), "sea": (.5, .8, .95)}.get(tone, (1, 1, .96)), np.float32)
-    a[..., :3] = a[..., :3] * lum * (1 - k) + np.array(TONE[tone][3], np.float32) * k * a[..., 3:] / 255
-    im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGBA")
-    if big != w:
-        im = im.resize((int(im.width * w / big), int(im.height * w / big)), Image.BILINEAR)
-    if flip:
-        im = im.transpose(Image.FLIP_LEFT_RIGHT)
-    y = sy - im.height + int(w * .06)
-    x0, y0, x1, y1 = max(0, int(sx - w * .6)), max(0, int(sy - w * .09)), min(W, int(sx + w * .6)), min(H, int(sy + w * .12))
-    if x1 - x0 > 4 and y1 - y0 > 4 and DINOS[name].get("legs"):
-        b = np.asarray(fr.crop((x0, y0, x1, y1)), np.float32).copy()
-        _shadow(b, sx - x0, sy - y0, w * .36, w * .035 + 2, .5)
-        fr.paste(_img(b), (x0, y0))
-    b = np.asarray(fr, np.float32).copy()
-    _paste(b, np.asarray(im, np.float32), sx - im.width / 2, y)
-    fr.paste(_img(b), (0, 0))
-
-
-def forward(tone, cz, hz, cx=0.0, back=False, tall=1.0, path=0.0, others=()):
-    """숲 속을 앞으로 달리는 화면. tall = 눈높이, others = [(이름, 가로, 거리, 왼쪽을 보는지, 걸음 시각)]"""
-    bg = sky(W + 240, H + 160, int(H * .55) + 80, tone, not back)
-    fr = bg.crop((120 + int(cx * 26), int(H * .55) + 80 - int(hz), 120 + int(cx * 26) + W, int(H * .55) + 80 - int(hz) + H))
-    _w = woods(1500, 260, tone, 3, 11, 210, .62)
-    _scroll(fr, _w, 300 + cx * 60 + (700 if back else 0), hz - 238)
-    a = np.asarray(fr, np.float32).copy()
-    g0 = max(0, int(hz))
-    a[g0:] = floor(W, H - g0, tone, cx / tall, cz / tall, path / tall)
-    fr = _img(a)
-    D, cam = 34.0, (H - hz) / tall
-    things = [((z - cz) % D, x, kind, sd, q) for x, z, kind, sd, q in _world(tone)] + [(z, x, n, flip, ph) for n, x, z, flip, ph in others]
-    for z, x, kind, sd, q in sorted(things, key=lambda v: -v[0]):
-        sx, sy = W / 2 + (x - cx) * cam / z, hz + cam * tall / z
-        if kind in DINOS:
-            _walker(fr, kind, sx, sy, LONG[kind] * cam / z, sd, q, tone, z)
-            continue
-        size = int((2.9 if kind == "palm" else .62) * q * cam / z)
-        if z < .75 * tall or not 6 <= size:
-            continue
-        size = size // 6 * 6 if size < 300 else size // 24 * 24
-        if size > 1700:
-            continue
-        t = _tree(kind, sd, tone, size, min(8, int(8.5 * (1 - math.exp(-z / 11)))))
-        if -t.width < sx - t.width / 2 < W:
-            fr.paste(t, (int(sx - t.width / 2), int(sy - size * .985)), t)
-    return fr
-
-
-def _under(t, cz):
-    """바닷속."""
-    y = np.linspace(0, 1, H, dtype=np.float32)[:, None, None]
-    a = np.array((70, 190, 214), np.float32) * (1 - y) ** 1.5 + np.array((6, 46, 84), np.float32) * (1 - (1 - y) ** 1.5) * np.ones((1, W, 1), np.float32)
-    ang, rad = _polar()
-    rays = np.clip(np.sin(ang * 26 + t * .7) + np.sin(ang * 41 - t * .5) - .7, 0, 1) * np.clip(1.1 - rad / 760, 0, 1)
-    a = a + rays[..., None] * np.array((120, 150, 130), np.float32) * .55
-    g0 = int(H * .62)
-    fl = floor(W, H - g0, "sea", 0, cz)
-    c = np.clip(np.sin(_grid(W, H - g0)[0] * 9 + t * 2) * np.sin(_grid(W, H - g0)[1] * 9 + cz * 9 + t) - .35, 0, 1)[..., None]
-    k = np.clip((np.arange(H - g0) / 130), 0, 1)[:, None, None]
-    a[g0:] = a[g0:] * (1 - k * .8) + (fl * np.array((.9, 1.25, 1.2), np.float32) + c * 90) * .8 * k
-    fr = _img(a)
-    d = ImageDraw.Draw(fr)
-    r = random.Random(5)
-    for k in range(9):  # 물고기 떼
-        px, py, q, v = r.uniform(0, W), r.uniform(.12, .55) * H, r.uniform(8, 22), r.uniform(30, 90) * r.choice((-1, 1))
-        for j in range(5):
-            x, y_ = (px + v * t + j * q * 2.6 * (1 if v < 0 else -1)) % (W + 200) - 100, py + (j % 3) * q * 1.2 + 6 * math.sin(t * 3 + j)
-            sg = 1 if v > 0 else -1
-            col = _mix((40, 110, 140), (180, 220, 220), .3 + .1 * j)
-            d.ellipse((x - q, y_ - q * .36, x + q, y_ + q * .36), fill=col)
-            d.polygon([(x - sg * q * .8, y_), (x - sg * q * 1.6, y_ - q * .5), (x - sg * q * 1.6, y_ + q * .5)], fill=col)
-    for k in range(60):  # 스쳐 가는 물방울
-        z = (r.uniform(0, 6) - cz * 1.2) % 6 + .25
-        x, y_, q = W / 2 + r.uniform(-2, 2) * 200 / z, H * .45 + r.uniform(-1.6, 1.6) * 190 / z, 5 / z
-        d.ellipse((x - q, y_ - q, x + q, y_ + q), outline=(210, 240, 250), width=max(1, int(q / 4)))
-    return fr
-
-
-@functools.lru_cache(2)
-def _polar():
-    y, x = np.mgrid[0:H, 0:W].astype(np.float32)
-    return np.arctan2(y + 160, x - W * .5), np.hypot(x - W * .5, y + 160)
-
-
-# 눈높이, 지평선, 달리는 빠르기, 출렁임, 앞을 가로지르는 공룡들 (이름, 나타나는 때, 만나는 거리, 빠르기(+ 오른쪽), 마릿수)
-VIEW = {
-    "벨로시랩터": (.62, .47, 5.4, 13, (("트리케라톱스", 1.6, 5.5, 1.5, 2), ("아르젠티노사우루스", 3.2, 12, -1.0, 1))),
-    "스테고사우루스": (1.0, .45, 2.7, 9, (("벨로시랩터", 1.3, 4.5, 3.4, 4), ("티라노사우루스", 3.0, 9, -1.9, 1))),
-    "트리케라톱스": (1.0, .45, 3.8, 11, (("벨로시랩터", 1.2, 4.5, -3.4, 4), ("스테고사우루스", 2.9, 6, 1.4, 2))),
-    "스피노사우루스": (1.35, .44, 4.0, 13, (("벨로시랩터", 1.2, 5, 3.4, 5), ("트리케라톱스", 2.9, 6.5, -1.7, 2))),
-    "아르젠티노사우루스": (2.1, .46, 2.2, 7, (("트리케라톱스", .9, 5.2, 1.5, 3), ("티라노사우루스", 2.4, 6.5, -2.0, 1))),
-    "티라노사우루스": (1.45, .43, 4.6, 15, (("벨로시랩터", 1.1, 5, 3.6, 5), ("트리케라톱스", 2.6, 6.5, -1.9, 3))),
-}
-SIDE, DIVE, RIDE_SEC = 1.75, 2.2, 8.2  # 옆모습 → 눈으로 빨려 들어감 → 1인칭
-
-
-def eye_frame(name, t):
-    """그 공룡의 눈으로 보는 화면. t = 1인칭이 시작된 뒤 초"""
-    if DINOS[name].get("swim"):
-        fr = _under(t, t * 1.7)
-        for k, (st, x0, v, y, w) in enumerate(((.5, -.5, .30, .30, 330), (2.0, 1.4, -.34, .46, 620))):
-            if t > st:
-                b = beast(name, w, t * .8 + k)
-                b[..., :3] = b[..., :3] * np.array((.38, .62, .72), np.float32) + np.array((14, 74, 108), np.float32) * .42 * b[..., 3:] / 255
-                a = np.asarray(fr, np.float32).copy()
-                _paste(a, b, W * (x0 + v * (t - st)) - w / 2, H * y, flip=v < 0)
-                fr = _img(a)
-        return _lens(fr)
-    if DINOS[name].get("fly"):
-        lean = math.sin(t * .8)
-        hz = H * (.50 + .10 * math.sin(t * .9))
-        bg = sky(W + 240, H + 160, int(H * .55) + 80, "sky")
-        y0 = max(0, int(H * .55) + 80 - int(hz))
-        a = np.asarray(bg.crop((120 + int(lean * 90), y0, 120 + int(lean * 90) + W, y0 + H)), np.float32).copy()
-        a[int(hz):] = _water(W, H - int(hz), t * 2.6, "sky")
-        for k, (st, x0, v, y, w, up) in enumerate(((.4, -.3, .33, .22, 300, 0), (.8, -.45, .33, .36, 210, 0), (2.4, 1.5, -.50, .44, 780, 1))):
-            if t > st:
-                b = beast(name, w, t * 1.3 + k * .4)
-                _paste(a, b, W * (x0 + v * (t - st)) - w / 2, H * y - b.shape[0] / 2 + 20 * math.sin(t * 2 + k), flip=v < 0)
-        fr = _img(a)
-        for k in range(9):  # 구름 뚫기
-            z = (k * .73 + 5 - t * 1.7) % 6.2 + .28
-            q = int(620 / z)
-            if q < 3200:
-                m = _clouds(700, 260, 3 + k % 3).resize((q, int(q * .42)), Image.BILINEAR)
-                if z < 1:
-                    m.putalpha(m.getchannel("A").point(lambda v, f=max(0, (z - .28) / .72): int(v * f)))
-                fr.paste(m, (int(W / 2 + (k * 1.7 % 3 - 1.4 - lean * .3) * 420 / z - q / 2), int(hz - (90 - 70 * (k % 2)) / z - m.height / 2)), m)
-        return _lens(_tilt(fr, -9 * math.cos(t * .8)))
-    tall, h0, speed, bob, herd = VIEW[name]
-    st = DINOS[name]["step"] * 1.1
-    end = RIDE_SEC - DIVE
-    roar_ = fx.ease_in_out(fx.prog(t, end - 1.5, .25)) * (1 - fx.ease_in_out(fx.prog(t, end - .35, .3)))
-    go = min(1, .5 + t)
-    dist = speed * (t - .55 * max(0, t - end + 1.5))  # 포효할 때는 느려짐
-    ph = t * st * (1 if t < end - 1.5 else .4)
-    q = bob * abs(math.sin(ph * math.pi)) * go
-    jolt = max(0, math.cos(ph * 2 * math.pi)) ** 8 * bob * .5
-    sx, sy = 9 * roar_ * math.sin(t * 103), 9 * roar_ * math.cos(t * 127) + jolt * math.sin(t * 90)
-    hz = H * h0 + q + sy
-    out = []
-    for nm, at, z, v, n in herd:  # 내가 다가가는 동안 길을 가로지름
-        for j in range(n):
-            u = t - at - j * .22
-            zz = z * .52 * tall ** .6 + (j % 2) * .7 + .5 - speed * .13 * u
-            x = (-1 if v > 0 else 1) * (3.4 + j * .35) * max(1, tall * .7) + v * 1.15 * u * max(1, tall * .7)
-            if u > -.8 and zz > .7 * tall:
-                out.append((nm, x, zz, v < 0, t * DINOS[nm]["step"] + j * .3))
-    fr = forward(DINOS[name]["tone"], dist, hz, .10 * tall * math.sin(ph * math.pi) + sx * .003, tall=tall, path=.75, others=out)
-    fr = _tilt(fr, 1.1 * math.sin(ph * math.pi) * go)
-    if roar_ > .02:
-        lay = Image.new("L", (W // 2, H // 2))
-        d = ImageDraw.Draw(lay)
-        for k in range(5):  # 내 입에서 앞으로 퍼지는 소리
-            p = (t * 1.6 + k / 5) % 1
-            rx = 40 + 420 * (1 - p)
-            d.ellipse((W / 4 - rx, H * .5 * (h0 + .55 * (1 - p)) - rx * .55, W / 4 + rx, H * .5 * (h0 + .55 * (1 - p)) + rx * .55), outline=int(150 * roar_ * (1 - p)), width=max(1, int(10 * (1 - p))))
-        fr.paste((255, 250, 235), (0, 0), lay.filter(Blur(2)).resize((W, H), Image.BILINEAR))
-        big = _word("크아아앙!!" if name in ("티라노사우루스", "스피노사우루스") else "캬아아악!" if name == "벨로시랩터" else "우워어어!", 150, ((255, 246, 214), (255, 120, 40), (170, 20, 14)))
-        _stamp(fr, big, W / 2 + sx, H * .80 + sy, 1.5 - .5 * roar_, roar_)
-    return _lens(fr)
-
-
-def _tilt(fr, deg):
-    m = 1 + abs(math.sin(math.radians(deg))) * 1.6
-    w, h = int(W * m) + 4, int(H * m) + 4
-    return fr.resize((w, h), Image.BILINEAR).rotate(deg, Image.BILINEAR).crop(((w - W) // 2, (h - H) // 2, (w - W) // 2 + W, (h - H) // 2 + H))
-
-
-@functools.lru_cache(1)
-def _vig():
-    y, x = np.mgrid[0:H, 0:W].astype(np.float32)
-    return np.clip(1.12 - ((x / W - .5) ** 2 * 1.5 + (y / H - .5) ** 2 * 1.5), .35, 1)[..., None]
-
-
-def _lens(fr):
-    return _img(np.asarray(fr, np.float32) * _vig())
-
-
-@functools.lru_cache(1)
-def _lid():
-    y, x = np.mgrid[0:H, 0:W].astype(np.float32)
-    return np.abs(y - H / 2) / H, np.clip(1 - ((x - W / 2) / (W * .62)) ** 2, 0, 1)
-
-
-def _blink(fr, k):
-    """눈꺼풀: k 0=감음 1=뜸"""
-    if k >= 1:
-        return fr
-    v, u = _lid()
-    m = np.clip((k * 1.15 * u ** .5 - v) * 26, 0, 1)[..., None]
-    return _img(np.asarray(fr, np.float32) * m)
+# ---------------------------------------------------------------- 1인칭 (실제 사진으로 미리 만든 영상: assets/make_dino_film.py)
+FILM = os.path.join(BASE, "dino", "film")
 
 
 def ride(name, who) -> bytes:
-    """내 공룡이 달리는 옆모습 → 눈 속으로 → 그 공룡의 눈으로 달림."""
-    f = scene(name)
-    n = int(RIDE_SEC * FPS)
-    sea = bool(DINOS[name].get("swim"))
-
-    def frames(idx):
-        for i in idx:
-            t = i / FPS if i else SIDE
-            if t < DIVE:
-                k = fx.prog(t, SIDE, DIVE - SIDE)
-                if sea:  # 물속으로 뛰어들며 전환
-                    fr = f(.30 + .22 * min(1, t / DIVE))
-                    fr = Image.blend(fr, Image.new("RGB", (W, H), (210, 240, 248)), k)
-                else:
-                    fr = f(.16 + .42 * t / DIVE)
-                    if k > 0:
-                        ex, ey = fr.info.get("eye", (W / 2, H / 2))
-                        z = 26 ** (k * k)
-                        cx, cy = W / 2 + (ex - W / 2) * min(1, k * 2.2), H / 2 + (ey - H / 2) * min(1, k * 2.2)
-                        w, h = W / z / 2, H / z / 2
-                        cx, cy = min(max(cx, w), W - w), min(max(cy, h), H - h)
-                        fr = fr.transform((W, H), Image.EXTENT, (cx - w, cy - h, cx + w, cy + h), Image.BICUBIC)
-                        fr = ImageEnhance.Brightness(fr).enhance(1 - max(0, k - .75) * 4)
-            else:
-                u = t - DIVE
-                fr = eye_frame(name, u)
-                if sea:
-                    fr = Image.blend(Image.new("RGB", (W, H), (210, 240, 248)), fr, min(1, u / .3))
-                else:
-                    fr = _blink(fr, fx.ease_out(min(1, u / .45)))
-            _titles(fr, f"{who}님의 {name}" + ("" if t < DIVE else " 시점"), "", 0)
-            yield fr
-    return encode(spread(frames, n + 1))
+    """내 공룡의 옆모습 → 눈 속으로 → 그 공룡의 눈으로 달림. 영상에 이름만 얹음."""
+    t = Image.new("RGBA", (W, H))
+    _titles(t, f"{who}님의 {name}", "", 0)
+    with tempfile.TemporaryDirectory() as td:
+        png, out = os.path.join(td, "t.png"), os.path.join(td, "o.mp4")
+        t.save(png)
+        subprocess.run([fx.FFMPEG, "-y", "-loglevel", "error", "-i", os.path.join(FILM, name + ".mp4"), "-i", png, "-filter_complex",
+                        "[0][1]overlay,tpad=stop_mode=clone:stop_duration=25", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "25",
+                        "-pix_fmt", "yuv420p", "-movflags", "+faststart", out], check=True, timeout=120)
+        with open(out, "rb") as f:
+            return f.read()
 
 
-# ---------------------------------------------------------------- 포효: 쫓기다가 잡아먹힘
+def _film(name):
+    """영상의 장면을 하나씩."""
+    p = subprocess.Popen([fx.FFMPEG, "-loglevel", "error", "-i", os.path.join(FILM, name + ".mp4"), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE)
+    try:
+        while len(b := p.stdout.read(W * H * 3)) == W * H * 3:
+            yield Image.frombytes("RGB", (W, H), b)
+    finally:
+        p.stdout.close()
+        p.kill()
+        p.wait()
+
+
+# ---------------------------------------------------------------- 포효
 LOOK, HUSH, NEAR, BITE, DARK, END = 1.7, 3.55, 4.15, 5.45, 5.82, 8.4  # 돌아봄, 조용해짐, 머리가 튀어나옴, 덮침, 암전
-
-
-def _shout(fr, r, t, hx, hy):
-    """왼쪽으로 뿜는 포효: 소리 물결 + 침 튀김."""
-    lay = Image.new("L", (W // 2, H // 2))
-    d = ImageDraw.Draw(lay)
-    for k in range(5):
-        p = (t * 1.9 + k / 5) % 1
-        q = 20 + 420 * p
-        d.arc((hx / 2 - q, hy / 2 - q * .8, hx / 2 + q, hy / 2 + q * .8), 125, 235, fill=int(150 * r * (1 - p)), width=max(1, int(9 * (1 - p))))
-    for k in range(40):
-        p = (t * 1.5 + k * .618) % 1
-        an = math.radians(150 + (k * k * 17 + k * 7) % 61)
-        x, y, e = hx / 2 + math.cos(an) * 420 * p, hy / 2 + math.sin(an) * 420 * p + 60 * p * p, 1 + (k % 3) * (1 + p)
-        d.ellipse((x - e, y - e, x + e, y + e), fill=int(170 * r * (1 - p)))
-    fr.paste((255, 246, 228), (0, 0), lay.filter(Blur(1.2)).resize((W, H), Image.BILINEAR))
-    return fr
 
 
 def _jaws(k, t):
@@ -835,47 +591,13 @@ def roar(who, target=None) -> bytes:
     run = _word(f"{target}님 도망쳐!" if target else "모두 도망쳐!", 74, ((255, 255, 255), (255, 226, 120), (240, 130, 30)))
     fit = [im.resize((W - 60, int(im.height * (W - 60) / im.width)), Image.LANCZOS) if im.width > W - 60 else im for im in (sub, run)]
     sub, run = fit
-    light = (1.08, .84, .72)
 
-    def world(t):
-        run_ph = t * 2.9
-        thump = max(0, math.cos((t * 2.1) * 2 * math.pi)) ** 8
-        q = (3 + 13 * thump * min(1, t / 1.4)) if t < HUSH else 1 if t < NEAR else 13 if t < BITE else 26
-        sx, sy = q * math.sin(t * 101), q * math.cos(t * 127)
-        if t < LOOK:
-            hz = H * .46 + 15 * abs(math.sin(run_ph * math.pi)) + sy
-            fr = forward("fire", t * 4.6, hz, .22 * math.sin(run_ph * math.pi) + sx * .004)
-            return fr.resize((W + 60, int((W + 60) * H / W)), Image.BILINEAR).rotate(2.0 * math.sin(run_ph * math.pi), Image.BILINEAR).crop((30, 20, 30 + W, 20 + H))
-        hz = H * .47 + sy
-        x = -6.2 + 12.4 * (t - LOOK) / (HUSH - LOOK)  # 나무 뒤로 쿵쿵 지나감
-        fr = forward("fire", 20 - min(t - LOOK, 1.9) * .9, hz, sx * .004, back=True, others=[(name, x, 3.5, False, t * 1.9)] if t < HUSH else ())
-        if t < NEAR:
-            return fr
-        k = fx.ease_out(min(1, (t - NEAR) / .22))  # 오른쪽에서 머리가 불쑥
-        lunge = max(0, (t - BITE + .36) / .34) ** 2
-        r = min(1, (t - NEAR) / .3)
-        w = min(4600, int(2700 * (.86 + .14 * k + .05 * math.sin(t * 9) + .95 * lunge)) // 8 * 8)
-        big = beast(name, 1600, 1.05, r)
-        im = Image.fromarray(np.clip(big, 0, 255).astype(np.uint8), "RGBA")
-        cut = im.crop((int(im.width * .66), 0, im.width, int(im.height * .74)))  # 머리와 목만
-        q = w / 1600
-        cut = cut.resize((int(cut.width * q), int(cut.height * q)), Image.BICUBIC).transpose(Image.FLIP_LEFT_RIGHT)
-        cut = cut.rotate(-7 * k + 5 * math.sin(t * 7) * (1 - min(1, lunge)), Image.BILINEAR, center=(cut.width * .7, cut.height * .5))
-        ex = W * (1.05 - .86 * k) + .10 * W * min(1.4, lunge) + sx * 2  # 주둥이 끝 위치
-        ey = H * .46 + sy * 2 + 40 * math.sin(t * 6)
-        a = np.asarray(fr, np.float32).copy() * (1 - .35 * k)
-        _paste(a, np.asarray(cut, np.float32), ex - cut.width * .12, ey - cut.height * .46, light)
-        fr = _img(a)
-        return _shout(fr, r * (1 if t < BITE else .5), t, ex + w * .035, ey)
-
-    def frames(idx):
-        for i in idx:
-            t = i / FPS if i else NEAR + .55
-            if t < DARK:
-                fr = world(t)
-                if abs(t - LOOK) < .16:  # 홱 돌아봄
-                    k = int(150 * (1 - abs(t - LOOK) / .16)) + 2
-                    fr = fr.resize((max(4, W // k), H), Image.BOX).resize((W, H), Image.BILINEAR)
+    def frames():
+        film = _film("포효")
+        for i in range(int(END * FPS) + 1):
+            t = i / FPS
+            fr = next(film, None) if t < DARK else None
+            if fr:
                 if t < LOOK:
                     p = (t * 2.1) % 1
                     if t > .3 and p < .45:
@@ -887,13 +609,8 @@ def roar(who, target=None) -> bytes:
                     p = t - NEAR
                     s = 2.2 - 1.2 * min(1, p / .14)
                     _stamp(fr, boom, W * .40 + 9 * math.sin(t * 140), H * .86 + 7 * math.cos(t * 120), s, min(1, p / .1))
-                if t > BITE - .12:
-                    k = fx.ease_in_out(min(1, (t - BITE + .12) / (DARK - BITE + .06)))
-                    fr = Image.blend(fr, Image.new("RGB", (W, H), (60, 8, 10)), .5 * k)
-                    j = _jaws(k, t)
-                    fr.paste(j, (0, 0), j)
             else:
-                p = t - DARK
+                p = max(0, t - DARK)
                 y, x = np.mgrid[0:H, 0:W].astype(np.float32)
                 g = np.clip(1 - np.hypot(x - W / 2, (y - H * .45) * 1.3) / 620, 0, 1)[..., None] * (.6 + .15 * math.sin(p * 6))
                 fr = _img(g * np.array((120, 22, 16), np.float32))
@@ -907,5 +624,4 @@ def roar(who, target=None) -> bytes:
                     _stamp(fr, sub, W / 2, H * .72 + 24 * (1 - q), 1, q)
             ImageDraw.Draw(fr).text((W - 32, 40), "제주유흥도감", font=fx.ko(20), fill=(255, 226, 150), anchor="rm", stroke_width=2, stroke_fill=(10, 8, 20))
             yield fr
-    roar.frames = frames
-    return encode(spread(frames, int(END * FPS) + 1))
+    return encode(frames())
