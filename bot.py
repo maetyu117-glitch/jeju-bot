@@ -10,6 +10,7 @@ from telegram.request import HTTPXRequest
 import boss
 import evad
 import attend
+import box
 import event
 import fast
 import games
@@ -818,7 +819,7 @@ async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 async def run_command(msg, user, cmd, context) -> bool:
     """명령 하나를 실행. 아는 명령이면 True."""
-    if await boss.handle(msg, user, cmd, context.bot) or await give.handle(msg, user, cmd, context.bot) or await leave.handle(msg, user, cmd, context.bot) or await evad.handle(msg, user, cmd, context.bot) or await event.handle(msg, user, cmd, context.bot) or await volcano.handle(msg, user, cmd) or await fight.handle(msg, user, cmd, context.bot) or await news9.handle(msg, user, cmd) or await clips.handle(msg, user, cmd) or await subin.handle(msg, user, cmd) or await loan.handle(msg, user, cmd) or await party.handle(msg, user, cmd) or await salary.handle(msg, user, cmd) or await attend.handle(msg, user, cmd, do_attend) or await work.handle(msg, user, cmd) or await talk.handle(msg, user, cmd) or await ox.handle(msg, user, cmd, context.bot) or await number.handle(msg, user, cmd, context.bot) or await winners.handle(msg, user, cmd, context.bot) or await quiz.handle(msg, user, cmd, context.bot):
+    if await boss.handle(msg, user, cmd, context.bot) or await give.handle(msg, user, cmd, context.bot) or await leave.handle(msg, user, cmd, context.bot) or await evad.handle(msg, user, cmd, context.bot) or await event.handle(msg, user, cmd, context.bot) or await volcano.handle(msg, user, cmd) or await fight.handle(msg, user, cmd, context.bot) or await news9.handle(msg, user, cmd) or await clips.handle(msg, user, cmd) or await subin.handle(msg, user, cmd) or await loan.handle(msg, user, cmd) or await party.handle(msg, user, cmd) or await salary.handle(msg, user, cmd) or await attend.handle(msg, user, cmd, do_attend) or await box.handle(msg, user, cmd) or await work.handle(msg, user, cmd) or await talk.handle(msg, user, cmd) or await ox.handle(msg, user, cmd, context.bot) or await number.handle(msg, user, cmd, context.bot) or await winners.handle(msg, user, cmd, context.bot) or await quiz.handle(msg, user, cmd, context.bot):
         return True
     if cmd in KEYWORDS:
         await KEYWORDS[cmd](msg, user)
@@ -1057,6 +1058,7 @@ def main() -> None:
     loan.setup()
     party.setup()
     app.add_handler(CallbackQueryHandler(party.on_button, pattern=r"^pt:"))
+    app.add_handler(CallbackQueryHandler(box.on_button, pattern=r"^bx:"))
     app.job_queue.run_repeating(party.tick, interval=5, first=20)  # 파티 나누기
     salary.setup()
     attend.setup(shop.OWNER_ID)
