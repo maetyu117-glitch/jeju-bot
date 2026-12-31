@@ -84,7 +84,7 @@ FREE_SPINS = 15
 FREE_ORB_CHANCE = 0.018  # 프리스핀 중 번개 구슬이 더 자주 나옴
 
 
-FREE_SCALE = 3.045         # 프리스핀 당첨금 비율: PAY_SCALE 에 곱해서 환수율 150% (1.0194 이면 50%)
+FREE_SCALE = 1.95          # 프리스핀 당첨금 비율: PAY_SCALE 에 곱해서 환수율 약 96% (3.045 이면 150%)
 
 
 def _cell_free(rng):

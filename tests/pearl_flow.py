@@ -72,7 +72,7 @@ ok(all(q(t) == ("10억", N) for t in ("무료스핀 10억", "무료스핀구매 
    and q("무료스핀") == (None, N) and q("무료스핀 올인") == ("올인", N) and q("해녀 올인") == ("올인", "해녀 슬롯"), "무료 스핀 명령")
 ok(all(q(t) == ("10억", "번개 프리스핀") for t in ("프리스핀 10억", "프리스핀구매 10억", "프리스핀 구매 10억", "번개 구매 10억")) and q("무료나눔") is None and q("무료 쿠폰") is None and q("해녀 1조") == ("1조", "해녀 슬롯"), "다른 말은 그대로")
 g = random.Random(5); R = [P.free_spins(g) for _ in range(60000)]; T = [x["total"] / P.BUY for x in R]; full = sum(x["full"] for x in R)
-rt = sum(T) / len(T); ok(1.45 < rt < 1.55, f"환수율 {rt:.3f} · 잭팟 1/{len(R) / full:.0f} · 잭팟 포함 최대 {rt + full / len(R) * P.FREE_POT:.3f} · 본전 이상 {100 * sum(t >= 1 for t in T) / len(T):.0f}% · 최대 {max(T):.0f}배")
+rt = sum(T) / len(T); ok(.87 < rt < .96, f"환수율 {rt:.3f} · 잭팟 1/{len(R) / full:.0f} · 잭팟 포함 최대 {rt + full / len(R) * P.FREE_POT:.3f} · 본전 이상 {100 * sum(t >= 1 for t in T) / len(T):.0f}% · 최대 {max(T):.0f}배")
 for x in R[:5000]:
     seen = dict(x["vals"]); assert len(x["spins"]) == P.FREE and len(seen) == max(P.NEED, x["pearls"]) and x["bonus"]
     for new in x["rounds"]: assert not set(new) & set(seen); seen.update(new)
