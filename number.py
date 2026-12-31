@@ -126,7 +126,7 @@ async def tick(context) -> None:
         await bot.send_message(chat, G.prem_fn(f"💡 <b>범위가 줄었어요!</b>\n🔢 <b>{d['lo']} ~ {d['hi']}</b> 사이예요\n<i>지금까지 {d['tries']:,}번 도전 · 🎁 {html.escape(_gift(d))}</i>"), parse_mode="HTML")
 
 
-HOW = ("🔢 <b>숫자 맞추기</b>\n<b>.숫자맞추기 배민쿠폰 1만원</b>  무작위 숫자 3개로 딱 3명 (한 사람당 한 번)\n<b>.숫자맞추기 배민쿠폰 1만원 5명</b>  인원 바꾸기 (10명까지)\n<b>.숫자맞추기 1경</b>  포인트로\n<b>.숫자그만</b>  멈추기\n\n"
+HOW = ("🔢 <b>숫자 맞추기</b>\n<b>.숫자맞추기 배민쿠폰 1만원</b>  무작위 숫자 3개로 딱 3명 (한 사람당 한 번)\n<b>.숫자맞추기 배민쿠폰 1만원 5명</b>  인원 바꾸기 (10명까지)\n<b>.숫자맞추기 100000</b>  포인트로\n<b>.숫자그만</b>  멈추기\n\n"
        "정답을 직접 정하려면 <b>봇 1:1 대화</b>에서\n<b>.숫자맞추기 배민쿠폰 1만원 정답 237</b>")
 
 
@@ -163,7 +163,7 @@ async def handle(msg, user, cmd, bot) -> bool:
     rounds = int(k[1]) if k else 3 if gift else 1  # 쿠폰은 따로 안 적으면 3명
     prize = 0 if gift else G.parse_amount("".join(rest.split()), 0) if rest else None
     num = int(own[1]) if own else 0
-    if (not gift and (not prize or prize > 100 * 10**16)) or not 1 <= rounds <= 10 or (own and not 1 <= num <= TOP):
+    if (not gift and (not prize or prize > 10 * 10**8)) or not 1 <= rounds <= 10 or (own and not 1 <= num <= TOP):
         await G.say(msg, HOW)
         return True
     await _ask(bot, GROUP, {"prize": prize, "gift": gift, "rounds": rounds, "no": 0, "own": num, "top": TOP, "won": [], "names": [], "phase": "gap", "at": 0})

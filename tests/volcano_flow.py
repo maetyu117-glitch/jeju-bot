@@ -3,6 +3,7 @@ import asyncio, os, re, sqlite3, sys, time
 from types import SimpleNamespace as N
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT)
 import bot as B, games as G, volcano as V, news9, fx_volcano, fx_news
+G.WALLET_MAX = 9999 * 10**20  # 계산 자체를 보려고 큰 금액 그대로 씀
 db = __import__("bigdb").connect(":memory:", check_same_thread=False); sqlite3.connect(os.path.join(ROOT, "jeju.db")).backup(db)
 if B.db.row_factory: db.row_factory = B.db.row_factory
 sent, ans, C = [], [""], -7
@@ -49,7 +50,7 @@ async def main():
     await tap(20, vid); ok("두 번 못 주움", "이미" in ans[0])
     db.execute("INSERT INTO volcano(chat_id, prize, ts) VALUES(?,?,?)", (C, 5, time.time() - 700)); await tap(50, vid + 1); ok("시간 지나면 못 주움", "식었" in ans[0])
     await V.handle(m(""), U(5), "한라산 상금 5경"); ok("남은 설정 못 바꿈", "방장만" in sent[-1] and V._get(C)["prize"] == 10**16)
-    await V.handle(m(""), U(1), "한라산 상금 2경 5000조"); ok("상금 바꾸기", V._get(C)["prize"] == 25 * 10**15)
+    await V.handle(m(""), U(1), "한라산 상금 2500만"); ok("상금 바꾸기", V._get(C)["prize"] == 25 * 10**6)
     await V.handle(m(""), U(1), "한라산 목표 200"); ok("목표 바꾸기", V._get(C)["goal"] == 200)
     await V.handle(m(""), U(1), "한라산 상금 많이"); ok("이상한 금액 → 사용법", "이렇게" in sent[-1])
     await V.handle(m(""), U(5), "한라산"); ok("누구나 보기", "용암" in sent[-1])

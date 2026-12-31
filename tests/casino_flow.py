@@ -2,6 +2,7 @@
 import asyncio, os, random, sqlite3, sys, time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import bot, games as G, hilo as H, news9
+G.WALLET_MAX = 9999 * 10**20  # 계산 자체를 보려고 큰 금액 그대로 씀
 ok = lambda c, n: print("OK " if c else "!!!", n)
 db = __import__("bigdb").connect(":memory:")
 for (q,) in sqlite3.connect(f"file:{bot.BASE}/jeju.db?mode=ro", uri=True).execute("SELECT sql FROM sqlite_master WHERE type='table' AND sql NOT NULL AND name NOT LIKE 'sqlite%'"): db.execute(q)

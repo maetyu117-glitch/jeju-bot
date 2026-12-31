@@ -198,7 +198,7 @@ async def start(msg, user, amt_tok) -> None:
     bal = G.balance(chat, user)
     bet = G.parse_amount(amt_tok, bal)
     if bet is None:
-        await G.say(msg, "🤔 금액을 이해하지 못했어요. 예) <b>.하이로우 1조</b>")
+        await G.say(msg, "🤔 금액을 이해하지 못했어요. 예) <b>.하이로우 100000</b>")
         return
     k = (chat, user.id)
     if time.time() - G._last_play.get(k, 0) < G.PLAY_COOLDOWN:

@@ -260,7 +260,7 @@ def _frame(st, hidden, appear_d=None, t_res=None, footer_res=None, k_res=0.0, ha
                 word, rc = HAND_RES[hand_res[i]]
                 fx.glow_text(fr, (cx, py + 83 * scale + 66), word, font(SERIF, 24), rc, glow=(0, 0, 0), radius=6)
             else:
-                tag = (f"{G.fmt(h['bet'])}" if h["bet"] < 10**12 else X.short_amount(h["bet"])) + (" · DOUBLE" if h.get("dbl") else "")
+                tag = (f"{G.fmt(h['bet'])}") + (" · DOUBLE" if h.get("dbl") else "")
                 d.text((cx, py + 83 * scale + 64), tag, font=ko(16), fill=(255, 230, 160), anchor="mm")
     if n == 1:
         fx.paste_center(fr, X._stack(hands[0]["bet"]), 150, PLAYER_Y + 20)
@@ -403,7 +403,7 @@ async def start(msg, user, amt_tok) -> None:
     bal = G.balance(chat_id, user)
     bet = G.parse_amount(amt_tok, bal)
     if bet is None:
-        await G.say(msg, "🤔 금액을 이해하지 못했어요. 예) <b>.블랙잭 1만</b>")
+        await G.say(msg, "🤔 금액을 이해하지 못했어요. 예) <b>.블랙잭 10000</b>")
         return
     k = (chat_id, user.id)
     if time.time() - G._last_play.get(k, 0) < G.PLAY_COOLDOWN:

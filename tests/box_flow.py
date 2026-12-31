@@ -28,14 +28,14 @@ async def main():
         X.rng.seed(1) if hasattr(X.rng, "seed") else None
         c = Counter(X.draw(t) for _ in range(60000)); ok(all(abs(c[a] / 60000 - w / X.ALL) < .012 for a, w in tb), f"{t} 실제로 뽑아도 표와 같음")
     ok(isinstance(X.unbox(-7, u(1), "황금", 1), str), "돈 없으면 못 엶")
-    G.balance(-7, u(1)); G.add_points(-7, 1, 5000 * X.해); b0 = G.balance(-7, u(1))
+    G.balance(-7, u(1)); G.add_points(-7, 1, 9000 * 10**8); b0 = G.balance(-7, u(1))
     real = X.draw
-    X.draw = lambda t: "티라노사우루스"; l0 = S.left_of(-7, "티라노사우루스"); X.unbox(-7, u(1), "황금", 1)
-    ok(b0 - G.balance(-7, u(1)) == X.해 and S.owned(-7, 1)["티라노사우루스"][0] == 1 and S.left_of(-7, "티라노사우루스") == l0, "물건 지급, 상점 수량 그대로")
-    X.unbox(-7, u(1), "황금", 10); ok(S.owned(-7, 1)["티라노사우루스"][0] == 11, "10개")
-    S.do_sell(-7, u(1), "티라노사우루스", 1); ok(S.owned(-7, 1)["티라노사우루스"][0] == 10, "되팔기")
-    X.draw = lambda t: 2; b0 = G.balance(-7, u(1)); X.unbox(-7, u(1), "은", 1); ok(G.balance(-7, u(1)) - b0 == 10 * X.경, "2배")
-    X.draw = lambda t: X.MISS; b0 = G.balance(-7, u(1)); X.unbox(-7, u(1), "나무", 10); ok(b0 - G.balance(-7, u(1)) == 900 * X.조, "꽝은 10% 돌려줌")
+    X.draw = lambda t: "샤넬"; l0 = S.left_of(-7, "샤넬"); X.unbox(-7, u(1), "황금", 1)
+    ok(b0 - G.balance(-7, u(1)) == 1000 * X.만 and S.owned(-7, 1)["샤넬"][0] == 1 and S.left_of(-7, "샤넬") is l0, "물건 지급, 상점 수량 그대로")
+    X.unbox(-7, u(1), "황금", 10); ok(S.owned(-7, 1)["샤넬"][0] == 11, "10개")
+    S.do_sell(-7, u(1), "샤넬", 1); ok(S.owned(-7, 1)["샤넬"][0] == 10, "되팔기")
+    X.draw = lambda t: 2; b0 = G.balance(-7, u(1)); X.unbox(-7, u(1), "은", 1); ok(G.balance(-7, u(1)) - b0 == 100 * X.만, "2배")
+    X.draw = lambda t: X.MISS; b0 = G.balance(-7, u(1)); X.unbox(-7, u(1), "나무", 10); ok(b0 - G.balance(-7, u(1)) == 90 * X.만, "꽝은 10% 돌려줌")
     X.draw = real
     n = len(clips); ok(await do(2, "무료상자") and len(clips) == n + 1, "무료 (돈 없어도)")
     ok(await do(2, "무료상자") and len(clips) == n + 1 and "이미" in said[-1], "무료는 하루 한 번")
@@ -45,7 +45,7 @@ async def main():
     for c in ("황금상자 3", "랜덤박스 돌", "랜덤박스 은 -1"): n = len(clips); ok(await do(1, c) and len(clips) == n, "잘못: " + c)
     ok(await do(1, "랜덤박스") and pics[-1]["reply_markup"].inline_keyboard[3][1].callback_data == "bx:황금:10", "메뉴")
     ok(all(len(b.callback_data.encode()) <= 64 for r in pics[-1]["reply_markup"].inline_keyboard for b in r) and len(__import__("re").sub("<[^>]+>", "", pics[-1]["caption"])) < 1000, "버튼·글 길이")
-    ok(await do(1, "랜덤박스 확률") and "꽝 (10% 돌려줌) · 52.9%" in said[-1] and "티라노사우루스 · 0.05%" in said[-1], "확률 공개")
+    ok(await do(1, "랜덤박스 확률") and "꽝 (10% 돌려줌) · 49.92%" in said[-1] and "샤넬 · 0.03%" in said[-1], "확률 공개")
     ans = []
     async def answer(t=None, show_alert=False): ans.append(t)
     async def tap(i, d): X._last.clear(); await X.on_button(N(callback_query=N(data=d, from_user=u(i), message=msg, answer=answer)), None)

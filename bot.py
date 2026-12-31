@@ -12,6 +12,7 @@ import evad
 import attend
 import box
 import newbok
+import season
 import wins
 import event
 import fast
@@ -264,7 +265,7 @@ ROADMAP = "🧳 → 🍊 → 🐴 → 🌊 → 🌋 → 👑"
 
 
 def welcome_text(user, gift: int = 0) -> str:
-    present = f"💰 <b>입장 선물 {gift // 10000:,}만 포인트</b>를 지갑에 넣어 드렸어요! <b>.지갑</b>\n" if gift else ""
+    present = f"💰 <b>입장 선물 {games.fmt(gift)}</b>를 지갑에 넣어 드렸어요! <b>.지갑</b>\n" if gift else ""
     return (f"{LINE}\n🌴 <b>WELCOME TO 제주유흥도감</b> 🌴\n{LINE}\n\n"
             f"✨ {mention(user)} 님, 반가워요! ✨\n"
             f"<blockquote>제주 밤문화 · 핫플 · 맛집\n실시간 정보를 함께 나누는 방입니다 🍹</blockquote>\n"
@@ -1085,6 +1086,7 @@ def main() -> None:
     app.add_handler(CallbackQueryHandler(volcano.on_button, pattern=r"^vo:"))
     app.add_handler(CallbackQueryHandler(event.on_button, pattern=r"^ev:"))
     app.add_handler(CallbackQueryHandler(shop.on_button, pattern=r"^sh:"))
+    season.start()  # 돈 새로 시작 (한 번만)
     app.run_polling(allowed_updates=Update.ALL_TYPES, drop_pending_updates=False)  # 재시작하는 몇 초 동안 누른 버튼을 버리지 않음 (오래된 글은 skip_old 가 거름)
 
 

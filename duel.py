@@ -23,8 +23,8 @@ GAMES = {"주사위": ("🎲", "주사위 두 개, 합이 큰 사람 승"), "카
 ALIAS = {"주사위": "주사위", "카드": "카드", "가위바위보": "가위바위보", "묵찌빠": "가위바위보", "경마": "경마", "말": "경마", "돌림판": "돌림판", "룰렛": "돌림판",
          "양궁": "양궁", "활": "양궁", "폭탄돌리기": "폭탄", "폭탄": "폭탄", "격투기": "격투", "격투": "격투", "랜덤": "랜덤", "아무거나": "랜덤"}
 HOW = ("⚔️ <b>1:1 대결</b> · 겨룰 사람의 글에 <b>답장</b>으로 보내 주세요.\n"
-       + "\n".join(f"{i} <b>.대결 {'' if g == '주사위' else g + ' '}1조</b>  ({r})" for g, (i, r) in GAMES.items())
-       + "\n🎁 <b>.대결 랜덤 1조</b>  (아무 종목이나 하나)\n"
+       + "\n".join(f"{i} <b>.대결 {'' if g == '주사위' else g + ' '}100000</b>  ({r})" for g, (i, r) in GAMES.items())
+       + "\n🎁 <b>.대결 랜덤 100000</b>  (아무 종목이나 하나)\n"
        "<i>상대가 수락하면 시작하고, 이긴 사람이 상대가 건 금액을 가져가요. 비기면 승부가 날 때까지 다시 해요.</i>")
 
 
@@ -89,15 +89,7 @@ def line(game, a, b, won):
 
 
 def short(n):
-    """1경 5,000조 처럼 짧은 금액."""
-    if n < 10**4:
-        return f"{n:,}P"
-    out = []
-    for u, v in (("해", 10**20), ("경", 10**16), ("조", 10**12), ("억", 10**8), ("만", 10**4)):
-        q, n = divmod(n, v)
-        if q:
-            out.append(f"{q:,}{u}")
-    return " ".join(out[:2])
+    return G.fmt(n)
 
 
 def _key(chat_id, did):
@@ -134,7 +126,7 @@ async def start(msg, user, game, tok) -> None:
     mine, his = G.balance(chat, user), G.balance(chat, foe)
     amt = min(mine, his) if tok in ("올인", "전부") else G.parse_amount(tok, mine)  # 올인 = 둘 다 걸 수 있는 최대
     if amt is None:
-        await G.say(msg, "🤔 금액을 이해하지 못했어요. 예) <b>.대결 1조</b> · <b>.대결 카드 1경</b> · <b>.대결 올인</b>")
+        await G.say(msg, "🤔 금액을 이해하지 못했어요. 예) <b>.대결 100000</b> · <b>.대결 카드 100000</b> · <b>.대결 올인</b>")
         return
     if amt <= 0 or amt > mine:
         await G.say(msg, f"💸 잔액이 부족해요. (지갑 {G.fmt(mine)})" if amt > 0 or mine <= 0 else f"💸 {G.mention(foe)} 님 지갑이 비어 있어요.")

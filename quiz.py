@@ -15,7 +15,7 @@ import winners
 
 log = logging.getLogger("jejubot")
 OWNER = GROUP = 0
-PRIZE = 100 * 10**12  # 문제당 기본 상금 100조
+PRIZE = 10 * 10**4  # 문제당 기본 상금 10만
 HINT1, HINT2, LIMIT, GAP = 30, 60, 100, 7  # 첫 글자 · 글자 하나 더 · 시간 끝 · 다음 문제까지 (초)
 CHO = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"
 BANK = [(a, h) for h, names in {
@@ -213,8 +213,8 @@ async def tick(context) -> None:
         await say(f"💡 <b>힌트!</b>  <b>{html.escape(' '.join(show))}</b>\n<i>남은 시간 {int(LIMIT - t)}초</i>")
 
 
-HOW = ("🧩 <b>초성 퀴즈</b>\n<b>.초성퀴즈</b>  정답을 직접 정하기 (봇이 1:1로 물어봐요)\n\n🎲 <b>봇이 대신 내기</b>\n<b>.초성퀴즈 랜덤</b>  한 문제 (상금 100조)\n"
-       "<b>.초성퀴즈 1경 5문제</b>  상금과 문제 수 정하기 (10문제까지)\n<b>.초성퀴즈 배민쿠폰 5천원 5문제</b>  맞힌 문제마다 쿠폰 한 장\n\n<b>.정답</b>  1:1로 정답 보기 · <b>.퀴즈그만</b>  멈추기")
+HOW = ("🧩 <b>초성 퀴즈</b>\n<b>.초성퀴즈</b>  정답을 직접 정하기 (봇이 1:1로 물어봐요)\n\n🎲 <b>봇이 대신 내기</b>\n<b>.초성퀴즈 랜덤</b>  한 문제 (상금 100,000원)\n"
+       "<b>.초성퀴즈 100000 5문제</b>  상금과 문제 수 정하기 (10문제까지)\n<b>.초성퀴즈 배민쿠폰 5천원 5문제</b>  맞힌 문제마다 쿠폰 한 장\n\n<b>.정답</b>  1:1로 정답 보기 · <b>.퀴즈그만</b>  멈추기")
 
 
 def gift_like(s) -> bool:
@@ -231,12 +231,12 @@ async def _own(msg, line, bot) -> bool:
     p = [x.strip() for x in line.split(",", 2)]
     ans = p[0]
     if not (2 <= len(norm(ans)) <= 12 and re.fullmatch(r"[가-힣0-9A-Za-z ]+", ans) and cho(ans) != ans):
-        await G.say(msg, "⚠️ 정답은 한글이 든 2~12글자로 적어 주세요.\n예) <b>성산일출봉</b>  또는  <b>성산일출봉, 해 뜨는 곳, 1경</b>")
+        await G.say(msg, "⚠️ 정답은 한글이 든 2~12글자로 적어 주세요.\n예) <b>성산일출봉</b>  또는  <b>성산일출봉, 해 뜨는 곳, 100000</b>")
         return False
     prize, gift = PRIZE, ""
     if len(p) > 2 and p[2]:
         n = None if p[2].endswith("원") else G.parse_amount("".join(p[2].split()), 0)
-        prize, gift = (min(n, 100 * 10**16), "") if n else (0, p[2][:30])
+        prize, gift = (min(n, 10 * 10**8), "") if n else (0, p[2][:30])
     q = _new(prize, gift, 1, True, ans, p[1][:40] if len(p) > 1 else "")
     await _ask(bot, GROUP, q)
     await G.say(msg, f"✅ 방에 문제를 냈어요.\n정답 <b>{html.escape(ans)}</b> · 상품 <b>{html.escape(_gift(q))}</b>")
@@ -257,7 +257,7 @@ def _waiting(on=None):
 async def _wait(msg, bot) -> None:
     try:
         await bot.send_message(OWNER, G.prem_fn(
-            "✍️ <b>초성 퀴즈 정답을 보내 주세요</b>\n\n단어만 보내셔도 돼요 (상금 100조)\n<b>성산일출봉</b>\n\n힌트와 상품도 정하려면 쉼표로\n<b>성산일출봉, 해 뜨는 곳, 1경</b>\n"
+            "✍️ <b>초성 퀴즈 정답을 보내 주세요</b>\n\n단어만 보내셔도 돼요 (상금 100,000원)\n<b>성산일출봉</b>\n\n힌트와 상품도 정하려면 쉼표로\n<b>성산일출봉, 해 뜨는 곳, 100000</b>\n"
             "<b>흑돼지, 제주 고기, 배민쿠폰 1만원</b>\n\n<i>10분 안에 보내시면 바로 방에 문제가 나가요. 그만두려면 '취소'</i>"), parse_mode="HTML")
         _waiting(True)
     except Exception as e:
@@ -354,7 +354,7 @@ async def handle(msg, user, cmd, bot) -> bool:
         return True
     rest = "".join(rest.split())
     n = G.parse_amount(rest, 0) if rest else PRIZE
-    if not n or not 1 <= rounds <= 10 or n > 100 * 10**16:
+    if not n or not 1 <= rounds <= 10 or n > 10 * 10**8:
         await G.say(msg, HOW)
         return True
     await _ask(bot, GROUP, _new(n, "", rounds))

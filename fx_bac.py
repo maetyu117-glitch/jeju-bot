@@ -82,29 +82,15 @@ def _chip_color(amount):
         return (235, 235, 235)
     if amount < 1_000_000:
         return (205, 40, 50)
-    if amount < 100_000_000:
+    if amount < 1_000_000:
         return (30, 140, 70)
-    if amount < 1_000_000_000_000:
+    if amount < 100_000_000:
         return (25, 25, 30)
     return (120, 50, 170)
 
 
 def short_amount(n):
-    if n >= 10**20:
-        return f"{n / 10**20:,.1f}해".replace(".0해", "해")
-    if n >= 10**16:
-        v = n / 10**16
-        return f"{v:.1f}경".replace(".0경", "경")
-    if n >= 10**12:
-        v = n / 10**12
-        return f"{v:.1f}조".replace(".0조", "조")
-    if n >= 10**8:
-        v = n / 10**8
-        return f"{v:.1f}억".replace(".0억", "억")
-    if n >= 10**4:
-        v = n / 10**4
-        return f"{v:.1f}만".replace(".0만", "만")
-    return f"{n:,}"
+    return f"{int(n):,}"
 
 
 def _stack(amount, n=None):

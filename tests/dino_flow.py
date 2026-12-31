@@ -23,17 +23,17 @@ async def do(i, text, to=None):
     r = await S.handle(msg(to), u(i), text.split())
     return r, said[a:], vids[b:]
 async def main():
-    want = {"벨로시랩터": (1, 3), "프테라노돈": (2, 2), "스테고사우루스": (3, 2), "트리케라톱스": (5, 2), "모사사우루스": (10, 1), "스피노사우루스": (20, 1), "아르젠티노사우루스": (50, 1), "티라노사우루스": (100, 1)}
+    want = {"벨로시랩터": (62, 3), "프테라노돈": (64, 2), "스테고사우루스": (66, 2), "트리케라톱스": (68, 2), "모사사우루스": (72, 1), "스피노사우루스": (78, 1), "아르젠티노사우루스": (88, 1), "티라노사우루스": (100, 1)}
     ok(set(want) == set(D.DINOS) == {i[0] for i in S.SHELVES["공룡시대"][3]}, "여덟 마리")
     for n, (p, q) in want.items():
-        ok(S.price_of(n) == p * 10**20 and S.ITEMS[n]["limit"] == q and S.short(S.price_of(n)) == f"{p}해", f"{n} {p}해 x{q}")
+        ok(S.price_of(n) == p * 10**8 and S.ITEMS[n]["limit"] == q and S.short(S.price_of(n)) == f"{p * 10**8:,}원", f"{n} {p}해 x{q}")
     for w in ("공룡", "공룡시대", "공룡 시대"):
         r, s, v = await do(1, w); ok(r and "공룡시대" in s[-1], f".{w}")
     r, s, v = await do(1, "탑승"); ok(r and not v and "주인이 아니" in s[-1], "없으면 탑승 안내")
     r, s, v = await do(1, "포효"); ok(r and not v and "주인만" in s[-1], "없으면 포효 안내")
     r, s, v = await do(1, "구매 랩터"); ok(r and not v and 1 not in [x[0] for x in db.execute("SELECT user_id FROM assets")], "돈 없으면 못 삼")
     G.balance(-7, u(1)); G.add_points(-7, 1, 120 * 10**20); before = G.balance(-7, u(1))
-    r, s, v = await do(1, "구매 티라노"); ok(len(v) == 1 and ".포효" in v[0] and before - G.balance(-7, u(1)) == 100 * 10**20, "티라노 100해 구매 + 영상")
+    r, s, v = await do(1, "구매 티라노"); ok(len(v) == 1 and ".포효" in v[0] and before - G.balance(-7, u(1)) == 100 * 10**8, "티라노 100해 구매 + 영상")
     r, s, v = await do(1, "구매 랩터"); ok(len(v) == 1, "랩터 구매")
     G.balance(-7, u(2)); G.add_points(-7, 2, 500 * 10**20)
     r, s, v = await do(2, "구매 티라노"); ok(not v, "티라노는 한 마리뿐")
@@ -61,7 +61,7 @@ async def main():
     r, s, v = await do(1, "포효"); ok(v and plans[-1][1][1] is None, "그냥 포효")
     r, s, v = await do(2, "포효", u(1)); ok(not v, "주인 아니면 포효 못 씀")
     db.execute("UPDATE assets SET rent_from=? WHERE item='티라노사우루스'", (__import__("time").time() - 3600 * 5,))
-    ok(abs(S.rent_due({"티라노사우루스": S.owned(-7, 1)["티라노사우루스"]}, __import__("time").time()) - 5 * 10**19) < 10**17, "월세 5시간 = 5천경")
+    ok(abs(S.rent_due({"티라노사우루스": S.owned(-7, 1)["티라노사우루스"]}, __import__("time").time()) - 2 * 10**7) < 10**5, "월세 5시간 = 5천경")
     cr = S.credits_text(); ok(all(n in cr for n in want), "그림 출처")
     ok(all(w in G.HELP for w in (".공룡시대", ".탑승", ".포효")) if hasattr(G, "HELP") else True, "도움말")
     if "그림" in sys.argv:

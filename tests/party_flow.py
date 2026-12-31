@@ -2,6 +2,7 @@
 import re, asyncio, os, random, sqlite3, sys, time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import bot, games as G, news9
+G.WALLET_MAX = 9999 * 10**20  # 계산 자체를 보려고 큰 금액 그대로 씀
 ok = lambda c, n: print("OK " if c else "!!!", n)
 db = __import__("bigdb").connect(":memory:")
 for (q,) in sqlite3.connect(f"file:{bot.BASE}/jeju.db?mode=ro", uri=True).execute("SELECT sql FROM sqlite_master WHERE type='table' AND sql NOT NULL AND name NOT LIKE 'sqlite%'"): db.execute(q)
@@ -39,7 +40,7 @@ def tap(d, u):
     run(Y.on_button(O(callback_query=O(data=d, from_user=u, answer=ans)), C)); return a[0]
 for u in us: G.balance(5, u)
 db.execute("UPDATE wallet SET points=?", (10**16,)); T = total()
-ok(cmd("5000조 파티") and pt() == 5 * 10**15 and "5,000조 파티" in B.log[-1][1] and "2분" in B.log[-1][1], "열면 지갑에서 빠짐"); print(B.log[-1][1])
+ok(cmd("5000조 파티") and pt() == 5 * 10**15 and "5,000,000,000,000,000원 파티" in B.log[-1][1] and "2분" in B.log[-1][1], "열면 지갑에서 빠짐"); print(B.log[-1][1])
 ok(cmd("1조 파티") and "열어 둔" in said[-1] and pt() == 5 * 10**15, "한 사람이 두 개는 못 엶")
 ok("받을 수 없" in tap("pt:in:1", us[0]) and "참여했" in tap("pt:in:1", us[1]) and "이미" in tap("pt:in:1", us[1]), "연 사람 안 됨 · 두 번 안 됨")
 ok("연 사람만" in tap("pt:end:1", us[1]), "바로 나누기는 연 사람만")

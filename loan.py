@@ -29,12 +29,12 @@ WORDS = {"대출": "bank", "은행": "bank", "은행대출": "bank", "빌려줘"
          "갚기": "pay", "상환": "pay", "갚아": "pay", "갚을게": "pay", "대출상환": "pay",
          "빚": "list", "내빚": "list", "내대출": "list", "대출목록": "list", "대출현황": "list", "대출내역": "list"}
 RATE_LINE = " · ".join(f"{r}%" for r in RATES)
-HOW = ("🏦 <b>은행 대출</b>  <b>.은행대출 1억</b>  → 기간을 고르면 이자가 정해져요\n"
+HOW = ("🏦 <b>은행 대출</b>  <b>.은행대출 100000</b>  → 기간을 고르면 이자가 정해져요\n"
        "┗ " + " · ".join(f"{n} {r}%" for _, n, r in BANK) + "\n"
        "🤝 <b>회원끼리</b> (상대 글에 답장)\n"
-       "┗ <b>.대출 1조 20%</b>  빌려 달라고 하기\n┗ <b>.빌려줄게 1조 20%</b>  빌려주겠다고 하기\n"
+       "┗ <b>.대출 100000 20%</b>  빌려 달라고 하기\n┗ <b>.빌려줄게 100000 20%</b>  빌려주겠다고 하기\n"
        f"┗ 이자 {RATE_LINE} · 기간은 뒤에 <b>3시간</b>, <b>2일</b>처럼 (안 쓰면 1일, 최대 7일)\n"
-       "💸 <b>.갚기</b> · <b>.갚기 1억</b>   📋 <b>.빚</b>\n"
+       "💸 <b>.갚기</b> · <b>.갚기 100000</b>   📋 <b>.빚</b>\n"
        "<i>기한이 되면 지갑에서 자동으로 갚아요. 모자라면 연체라서 새 대출이 막히고, 10분마다 지갑의 절반이 갚는 데 쓰여요.</i>")
 
 
@@ -164,15 +164,15 @@ async def handle(msg, user, cmd) -> bool:
         return True
     foe = r.from_user if r and r.sender_chat is None else None
     if foe is None or foe.is_bot or foe.id == user.id or not tok:
-        await G.say(msg, "🤝 상대가 쓴 글에 <b>답장</b>으로 보내 주세요.\n<b>.대출 1조 20%</b>  빌려 달라고 하기\n<b>.빌려줄게 1조 20%</b>  빌려주겠다고 하기\n"
-                         f"이자 {RATE_LINE} · 기간은 <b>.대출 1조 20% 3일</b>처럼 (안 쓰면 1일)")
+        await G.say(msg, "🤝 상대가 쓴 글에 <b>답장</b>으로 보내 주세요.\n<b>.대출 100000 20%</b>  빌려 달라고 하기\n<b>.빌려줄게 100000 20%</b>  빌려주겠다고 하기\n"
+                         f"이자 {RATE_LINE} · 기간은 <b>.대출 100000 20% 3일</b>처럼 (안 쓰면 1일)")
         return True
     his = G.balance(chat, foe)
     lender, borrower = (foe, user) if act == "ask" else (user, foe)
     have = his if act == "ask" else bal
     amt = G.parse_amount(tok, have)
     if not amt or amt <= 0 or amt > MAX_AMT:
-        await G.say(msg, "🤔 금액을 이해하지 못했어요. 예) <b>.대출 1조 20%</b>")
+        await G.say(msg, "🤔 금액을 이해하지 못했어요. 예) <b>.대출 100000 20%</b>")
         return True
     if amt > have:
         await G.say(msg, f"💸 {G.mention(lender)} 님 지갑이 모자라요. (지갑 {short(have)})")
@@ -215,7 +215,7 @@ async def _bank(msg, user, tok) -> None:
     lim = salary.bank_limit(chat, user.id)
     amt = lim if tok in ("최대", "한도") else G.parse_amount(tok, lim) if tok else None
     if not amt or amt <= 0:
-        await G.say(msg, "🤔 금액을 이해하지 못했어요. 예) <b>.은행대출 1억</b> · <b>.은행대출 최대</b>")
+        await G.say(msg, "🤔 금액을 이해하지 못했어요. 예) <b>.은행대출 100000</b> · <b>.은행대출 최대</b>")
         return
     no = _bank_no(chat, user.id, amt)
     if no:
@@ -237,7 +237,7 @@ async def _pay(msg, user, raw, bal) -> None:
         return
     n = sum(x["owe"] for x in mine) if raw in ("", "전부", "다", "올인") else G.parse_amount("".join(raw.split()), bal)
     if not n or n <= 0:
-        await G.say(msg, "🤔 금액을 이해하지 못했어요. 예) <b>.갚기</b> · <b>.갚기 1억</b>")
+        await G.say(msg, "🤔 금액을 이해하지 못했어요. 예) <b>.갚기</b> · <b>.갚기 100000</b>")
         return
     if bal <= 0:
         await G.say(msg, "💸 지갑이 비어 있어서 갚을 수 없어요.")

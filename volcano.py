@@ -12,7 +12,7 @@ import games as G
 
 log = logging.getLogger("jejubot")
 OWNER = 0
-PRIZE, GOAL = 2 * 10**14, 2000  # 상금 200조 · 가득 차는 채팅 수 (.한라산 상금 / .한라산 목표 로 바꿈)
+PRIZE, GOAL = 100 * 10**4, 2000  # 상금 100만 · 가득 차는 채팅 수 (.한라산 상금 / .한라산 목표 로 바꿈)
 GAP_H = 12                 # 저절로 터지는 최소 간격(시간). 그 전에 가득 차면 기다렸다가 터짐 (.한라산 텀)
 ONE_MAX = .30              # 한 사람이 채울 수 있는 최대 몫 → 적어도 4명이 떠들어야 참
 COOL = 15                  # 같은 사람 글은 이 초에 한 번만 셈
@@ -230,7 +230,7 @@ async def handle(msg, user, cmd) -> bool:
                 return True
             await erupt(msg.get_bot(), msg.chat_id, 0, gift=gift, slots=k)
             return True
-        if t[1] == "상금" and (n := G.parse_amount(val, 0) if val else None) and 0 < n <= 100 * 10**16:
+        if t[1] == "상금" and (n := G.parse_amount(val, 0) if val else None) and 0 < n <= 10 * 10**8:
             d["prize"] = n
         elif t[1] == "목표" and val.isdigit() and 10 <= int(val) <= 5000:
             d["goal"] = int(val)
@@ -242,7 +242,7 @@ async def handle(msg, user, cmd) -> bool:
             await erupt(msg.get_bot(), msg.chat_id, d["prize"])
             return True
         else:
-            await G.say(msg, "🌋 이렇게 써 주세요\n<b>.한라산 상금 2경</b> (100경까지) · <b>.한라산 목표 200</b> (채팅 수 10~5000) · <b>.한라산 텀 12</b> (저절로 터지는 최소 간격, 시간) · <b>.한라산 분화</b> (바로 터뜨리기)")
+            await G.say(msg, "🌋 이렇게 써 주세요\n<b>.한라산 상금 2000000</b> (1,000,000,000원까지) · <b>.한라산 목표 200</b> (채팅 수 10~5000) · <b>.한라산 텀 12</b> (저절로 터지는 최소 간격, 시간) · <b>.한라산 분화</b> (바로 터뜨리기)")
             return True
         _put(msg.chat_id, d)
     p, wait = _pct(d), _wait(msg.chat_id, d)

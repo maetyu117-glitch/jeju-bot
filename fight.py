@@ -91,7 +91,7 @@ def post(f) -> str:
     t += "\n" + " · ".join(f"{WAY[w]} <b>{x(odds(w, pa))}</b>" for w in P_WAY) + "\n"
     t += "<blockquote>" + "\n".join(f"{SIDE[k][0]} " + " · ".join(f"{SIDE[k][1]} {WAY[w]} {x(odds(k + '+' + w, pa))}" for w in P_WAY) for k in "AB") + "</blockquote>\n"
     if f["state"] == "bet":
-        t += f"⏳ <b>{BET_TIME}초 동안 베팅!</b>\n<b>.홍 1억</b> · <b>.청 올인</b> · <b>.KO 1억</b> · <b>.홍 KO 1억</b>\n"
+        t += f"⏳ <b>{BET_TIME}초 동안 베팅!</b>\n<b>.홍 100000</b> · <b>.청 올인</b> · <b>.KO 100000</b> · <b>.홍 KO 100000</b>\n"
     elif f["state"] == "void":
         t += "🚫 <b>취소된 경기</b> · 건 포인트는 모두 돌려드렸어요\n"
     else:
@@ -267,7 +267,7 @@ async def start(msg, user, bot) -> None:
     old = _row("chat_id=?", chat)
     if old and old["state"] in ("bet", "drawn"):
         left = int(old["close"] - now)
-        await G.say(msg, f"🥊 지금 경기가 열려 있어요! {left}초 남았어요.\n<b>.홍 1억</b> · <b>.청 1억</b> · <b>.KO 1억</b>" if old["state"] == "bet" and left > 0 else "🥊 지금 경기 중이에요. 끝나면 다시 열 수 있어요!")
+        await G.say(msg, f"🥊 지금 경기가 열려 있어요! {left}초 남았어요.\n<b>.홍 100000</b> · <b>.청 100000</b> · <b>.KO 100000</b>" if old["state"] == "bet" and left > 0 else "🥊 지금 경기 중이에요. 끝나면 다시 열 수 있어요!")
         return
     if old and now - (old["done"] or 0) < GAP:
         await G.say(msg, f"🧹 케이지를 정리하는 중이에요. {int(GAP - now + old['done']) + 1}초 뒤에 다시 열어 주세요!")

@@ -7,7 +7,7 @@ import logging
 import games as G
 
 log = logging.getLogger("jejubot")
-JOIN_GIFT = 20_000_000
+JOIN_GIFT = 1_000_000
 OWNER = 0
 
 
@@ -28,7 +28,7 @@ async def handle(msg, user, cmd, bot) -> bool:
     raw = "".join(t)[2:]
     n = G.parse_amount(raw, 0) if raw else None
     if not n or n <= 0:
-        return await _private(msg, bot, "💰 이렇게 써 주세요\n<b>.충전 200경</b>  내 지갑에 넣기\n남의 글에 답장으로 <b>.충전 1억</b>  그분 지갑에 넣기")
+        return await _private(msg, bot, "💰 이렇게 써 주세요\n<b>.충전 1000000</b>  내 지갑에 넣기\n남의 글에 답장으로 <b>.충전 100000</b>  그분 지갑에 넣기")
     r = msg.reply_to_message
     to = r.from_user if r else None
     if r and (to is None or to.is_bot or r.sender_chat is not None):

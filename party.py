@@ -1,4 +1,4 @@
-"""파티: '.5000조 파티' → 건 사람 지갑에서 빠지고, 버튼을 누른 사람들이 똑같이 나눠 가짐.
+"""파티: '.500000 파티' → 건 사람 지갑에서 빠지고, 버튼을 누른 사람들이 똑같이 나눠 가짐.
 돈은 여는 순간 빠지고 DB 에 적혀 있어서 봇이 다시 켜져도 제시간에 나눠 줌. 아무도 안 누르면 돌려줌."""
 import logging
 import re
@@ -156,14 +156,14 @@ async def handle(msg, user, cmd) -> bool:
     if not m:
         if one not in ("파티", "파티열기", "돈파티"):
             return False
-        await G.say(msg, f"🎊 <b>파티</b> · 내 돈을 걸면 버튼 누른 사람끼리 똑같이 나눠 가져요\n<b>.5000조 파티</b>  ({MINUTES}분 뒤에 나눔)\n<b>.5000조 파티 5분</b>  (시간 정하기, 최대 60분)\n<i>아무도 안 누르면 돌려받아요</i>")
+        await G.say(msg, f"🎊 <b>파티</b> · 내 돈을 걸면 버튼 누른 사람끼리 똑같이 나눠 가져요\n<b>.500000 파티</b>  ({MINUTES}분 뒤에 나눔)\n<b>.500000 파티 5분</b>  (시간 정하기, 최대 60분)\n<i>아무도 안 누르면 돌려받아요</i>")
         return True
     chat = msg.chat_id
     bal = G.balance(chat, user)
     amt = bal if m[1] == "전재산" else G.parse_amount(m[1], bal)
     mins = min(60, max(1, int(m[2]))) if m[2] else MINUTES
     if not amt or amt < MIN:
-        await G.say(msg, f"🎊 파티는 <b>{G.fmt(MIN)}</b>부터 열 수 있어요. 예) <b>.5000조 파티</b>")
+        await G.say(msg, f"🎊 파티는 <b>{G.fmt(MIN)}</b>부터 열 수 있어요. 예) <b>.500000 파티</b>")
         return True
     if amt > bal:
         await G.say(msg, f"💸 잔액이 부족해요. (지갑 {G.fmt(bal)})")

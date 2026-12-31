@@ -2,6 +2,7 @@
 import asyncio, os, random, sqlite3, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import bot, games as G, salary as S, work as W, typo
+G.WALLET_MAX = 9999 * 10**20  # 계산 자체를 보려고 큰 금액 그대로 씀
 bad = []
 def ok(c, n): print("OK " if c else "!!!", n); c or bad.append(n)
 G.db = db = __import__("bigdb").connect(":memory:"); bot.db = db
@@ -25,11 +26,11 @@ for j in W.JOBS:
 b = pt(V); h("물질", V); ok("뒤에" not in said[-1][0], "다른 사람은 따로")
 real = random.choices
 random.choices = lambda t, w=None, **k: [t[-1]]
-reset(); b = pt(); h("해녀"); ok(pt() - b == pay * 3 // 10 and "대박" in said[-1][0] and "진주" in said[-1][0], "진주 대박"); print(said[-1][0])
+reset(); b = pt(); h("해녀"); ok(pt() - b == pay * 3 and "대박" in said[-1][0] and "진주" in said[-1][0], "진주 대박"); print(said[-1][0])
 random.choices = real
-db.execute("UPDATE wallet SET points=? WHERE user_id=2", (15 * 10**8,)); h("장비"); ok("목장갑" in said[-1][0], "장비 보기")
-h("장비업"); ok(W.gear(5, 2) == 1 and pt() == 5 * 10**8, "장비 사기"); h("장비업"); ok(W.gear(5, 2) == 1 and pt() == 5 * 10**8 and "더 모아" in said[-1][0], "돈 모자라면 안 삼")
-ok(W.worth(5, 2, 100) == pay // 100 * 12 // 10, "장비 +20%")
+db.execute("UPDATE wallet SET points=? WHERE user_id=2", (150000,)); h("장비"); ok("목장갑" in said[-1][0], "장비 보기")
+h("장비업"); ok(W.gear(5, 2) == 1 and pt() == 50000, "장비 사기"); h("장비업"); ok(W.gear(5, 2) == 1 and pt() == 50000 and "더 모아" in said[-1][0], "돈 모자라면 안 삼")
+ok(W.worth(5, 2, 100) == pay * 12 // 100, "장비 +20%")
 db.execute("UPDATE wallet SET points=? WHERE user_id=2", (G.WALLET_MAX,)); [h("장비업") for _ in range(6)]; ok(W.gear(5, 2) == 5 and "제일 좋은" in said[-1][0], "끝까지 올리면 멈춤")
 bot.get_user(5, U); db.execute("UPDATE users SET xp=99900"); db.execute("UPDATE wallet SET points=? WHERE user_id=2", (G.WALLET_MAX,)); db.execute("UPDATE work SET earned=?", (G.WALLET_MAX,)); reset()
 for j in W.JOBS: h(j)

@@ -9,10 +9,10 @@ import games as G
 
 log = logging.getLogger("jejubot")
 KST = dt.timezone(dt.timedelta(hours=9))
-경, 해 = 10**16, 10**20
+만, 억 = 10**4, 10**8
 DAY = dt.date(2027, 1, 1)
 # (금액, 1,000번에 몇 번, 등급 0~4)
-PRIZES = ((100 * 경, 400, 0), (300 * 경, 300, 1), (1000 * 경, 180, 1), (3000 * 경, 80, 2), (해, 30, 2), (10 * 해, 9, 3), (100 * 해, 1, 4))
+PRIZES = ((만, 400, 0), (3 * 만, 300, 1), (10 * 만, 180, 1), (30 * 만, 80, 2), (100 * 만, 30, 2), (300 * 만, 9, 3), (1000 * 만, 1, 4))
 GO = ("세배", "세뱃돈", "새배", "새뱃돈", "세배돈", "새배돈", "복주머니", "새해복")
 KING = ("세뱃돈순위", "세뱃돈랭킹", "세뱃돈왕", "세배순위", "세배왕")
 RULE = ("세뱃돈확률", "세배확률", "세뱃돈이벤트", "세배이벤트", "복주머니확률")
@@ -103,7 +103,7 @@ async def go(msg, user) -> None:
     head = ("🧧 <b>새해 복 많이 받아요!</b>", "🧧 <b>복이 들어왔어요!</b>", "🎉 <b>두둑한 세뱃돈!</b>", "🔥 <b>대박 복주머니!!</b>", "👑 <b>전설의 복주머니!!!</b>")[g]
     text = f"{head}\n┣ {G.mention(user)} 님 세뱃돈 <b>+{_short(amt)}</b>\n"
     text += "┗ <i>시범이에요. 돈은 안 들어가요 (방장만 미리 볼 수 있어요)</i>" if trial else f"┣ 오늘 <b>{nth}번째</b> 세배\n┗ 💰 지갑 <b>{_short(G.balance(chat, user))}</b>"
-    await G.clip(msg, ("newbok", i), fx_bok.throw, (_short(amt), g), text, pending=f"🙇 {G.mention(user)} 님이 세배를 올렸어요!\n수빈이가 복주머니를 던집니다… 🧧", reveal=fx_bok.POP + .5)
+    await G.clip(msg, ("newbok", amt), fx_bok.throw, (_short(amt), g), text, pending=f"🙇 {G.mention(user)} 님이 세배를 올렸어요!\n수빈이가 복주머니를 던집니다… 🧧", reveal=fx_bok.POP + .5)
 
 
 async def on_button(update, context) -> None:

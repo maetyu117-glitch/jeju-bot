@@ -15,7 +15,7 @@ import games as G
 
 log = logging.getLogger("jejubot")
 OWNER = GROUP = 0
-PRIZE = 100 * 10**12
+PRIZE = 10 * 10**4
 ASK, GAP, IDLE = 180, 7, 24 * 3600   # 고르는 시간, 다음 문제까지, 문제가 없으면 저절로 끝나는 시간 (초)
 TIME = f"{ASK // 60}분" if ASK % 60 == 0 else f"{ASK}초"
 # 방장이 1:1 에서 '랜덤' 이라고 보내면 나가는 문제
@@ -247,7 +247,7 @@ def _gift(d):
 def _prize(rest):
     """'1경' → (금액, '') · '배민쿠폰 2만원' → (0, 글) · 너무 크면 None"""
     n = None if rest.endswith("원") else G.parse_amount("".join(rest.split()), 0)
-    if n is not None and not 0 < n <= 100 * 10**16:
+    if n is not None and not 0 < n <= 10 * 10**8:
         return None
     return (n, "") if n else (0, rest[:30])
 
@@ -566,7 +566,7 @@ async def handle(msg, user, cmd, bot) -> bool:
     if k:   # 상품 바꾸기: 열려 있는 퀴즈와 다음부터 모두
         p = _prize(k[1]) if k[1] else _default()
         if not p:
-            await G.say(msg, "⚠️ 상금은 100경까지 정할 수 있어요.")
+            await G.say(msg, "⚠️ 상금은 1,000,000,000원까지 정할 수 있어요.")
             return True
         if k[1]:
             G.db.execute("INSERT OR REPLACE INTO kv(k, v) VALUES('ox_prize', ?)", (json.dumps(p, ensure_ascii=False),))
@@ -601,7 +601,7 @@ async def handle(msg, user, cmd, bot) -> bool:
         return True
     p = _prize(rest) if rest else _default()
     if not p:
-        await G.say(msg, "⚠️ 상금은 100경까지 정할 수 있어요.")
+        await G.say(msg, "⚠️ 상금은 1,000,000,000원까지 정할 수 있어요.")
         return True
     d = {"id": int(time.time()), "prize": p[0], "gift": p[1], "no": 0, "queue": [], "cur": None, "alive": {}, "joined": 0, "started": False, "players": {}, "shown": 0, "rid": 0, "phase": "join", "at": time.time()}
     _put(GROUP, d)

@@ -7,7 +7,7 @@ logging.disable(logging.CRITICAL)
 db = __import__("bigdb").connect(":memory:", check_same_thread=False); sqlite3.connect(os.path.join(ROOT, "jeju.db")).backup(db)
 G.setup(db, None, B.mention, B.prem); news9.setup(1)
 db.execute("DROP TABLE IF EXISTS wins"); db.execute("DROP TABLE IF EXISTS feats"); db.execute("DELETE FROM kv WHERE k LIKE 'reveal:%'"); X.setup()
-said, sent, pics, bad, 경, 해 = [], [], [], [], X.경, X.해
+said, sent, pics, bad, 만, 억 = [], [], [], [], X.만, X.억
 def ok(c, n):
     print("OK " if c else "!!!", n)
     if not c: bad.append(n)
@@ -35,25 +35,25 @@ async def main():
     for i in range(1, 30): bal(i)
     b = bal(1)
     for r in "wwtw": play(1, "바카라", r)
-    ok(cur(1, "바카라")[0] == 3 and bal(1) - b == 10 * 경, "무승부는 안 끊김, 3연승 메달 10경")
+    ok(cur(1, "바카라")[0] == 3 and bal(1) - b == 만, "무승부는 안 끊김, 3연승 메달 10경")
     ok("바카라 3연승 중" in X.line(C, 1, "8바카라") and "5연승이면" in X.line(C, 1, "바카라") and "잭팟" in X.line(C, 1, "바카라"), "결과 밑 줄")
     b = bal(1); play(1, "바카라", "w"); play(1, "바카라", "w")
-    ok(bal(1) - b == 150 * 경, "5연승: 메달 100경 + 이벤트 50경")
+    ok(bal(1) - b == 15 * 만, "5연승: 메달 100경 + 이벤트 50경")
     play(1, "바카라", "l"); ok(cur(1, "바카라") == (0, 5, 1), "지면 끊김, 최고는 남음")
     b = bal(1)
     for r in "wwwww": play(1, "바카라", r)
     ok(bal(1) == b, "같은 날 다시 5연승은 상금 없음")
     d = X.today; X.today = lambda: "2099-01-01"; play(1, "바카라", "l"); b = bal(1)
     for r in "wwwww": play(1, "바카라", r)
-    ok(bal(1) - b == 50 * 경, "다음 날은 이벤트 상금만 다시"); X.today = d
+    ok(bal(1) - b == 10 * 만, "다음 날은 이벤트 상금만 다시"); X.today = d
     for r in "ww": play(2, "하이로우", r)
     play(2, "하이로우", 3 * 10**7); ok(cur(2, "하이로우")[0] == 2, "조금 번 판은 안 셈")
     play(2, "하이로우", "w", bet=1000); ok(cur(2, "하이로우")[0] == 2, "작게 건 판은 안 셈")
     b = bal(3)
     for _ in range(5): play(3, "홀짝", "l")
-    ok(bal(3) - b == 30 * 경 and "홀짝 5연패" in X.line(C, 3, "홀짝"), "5연패 위로금")
+    ok(bal(3) - b == 5 * 만 and "홀짝 5연패" in X.line(C, 3, "홀짝"), "5연패 위로금")
     for _ in range(10): play(3, "홀짝", "l")
-    ok(bal(3) - b == (30 + 300 + 3000) * 경 + 10 * 해, "15연패까지 위로금 합")
+    ok(bal(3) - b == (5 + 15 + 50 + 300) * 만, "15연패까지 위로금 합")
     n = X.pot(C); b = bal(20)
     async def none(*a, **k): return None
     def lose(q):
@@ -70,15 +70,15 @@ async def main():
     b = bal(5)
     for foe in (6, 6, 6, 7, 6): news9.note(C, 5, "duel", "주사위", 10**8, foe, bet=10**8)
     ok(cur(5, "대결")[0] == 2 and cur(6, "대결")[2] == 4 and bal(5) == b, "대결: 같은 상대는 한 번만")
-    news9.note(C, 5, "duel", "주사위", 10**8, 8, bet=10**8); ok(bal(5) - b == 10 * 경, "세 사람 이기면 3연승")
+    news9.note(C, 5, "duel", "주사위", 10**8, 8, bet=10**8); ok(bal(5) - b == 만, "세 사람 이기면 3연승")
     b = bal(9)
     for _ in range(25): play(9, "드래곤타이거", "w")
     ok(bal(9) - b == sum(a for _, a in X.TIER.values()) and cur(9, "드래곤타이거")[0] == 25, "20연승까지 메달 합 (이벤트 없음)")
     # 잭팟
-    p = X.pot(C); play(10, "바카라", "l", bet=해); ok(X.pot(C) - p == 해 // 100, "잭팟 1% 쌓임")
-    p = X.pot(C); play(10, "블랙잭", "w", bet=해); play(10, "바카라", "w", bet=1000); ok(X.pot(C) == p, "다른 게임·작은 판은 안 쌓임")
+    p = X.pot(C); play(10, "바카라", "l", bet=억); ok(X.pot(C) - p == 억 // 100, "잭팟 1% 쌓임")
+    p = X.pot(C); play(10, "블랙잭", "w", bet=억); play(10, "바카라", "w", bet=1000); ok(X.pot(C) == p, "다른 게임·작은 판은 안 쌓임")
     X.rng = Always(); b = bal(11); play(11, "홀짝", "l", bet=10**8); ok(bal(11) - b == p + 10**6 and X.pot(C) == X.POT_SEED, "잭팟 전부 지급, 다시 시작"); X.rng = Never()
-    X.pot(C, X.POT_MAX - 1); play(10, "바카라", "l", bet=1000 * 해); ok(X.pot(C) == X.POT_MAX, "잭팟 상한")
+    X.pot(C, X.POT_MAX - 1); play(10, "바카라", "l", bet=1000 * 억); ok(X.pot(C) == X.POT_MAX, "잭팟 상한")
     h = 0; rng = __import__("random").Random(5)
     for _ in range(60000): h += rng.randrange(X.ODDS) == 0
     ok(150 < h < 250, "확률 1/300")
@@ -104,7 +104,7 @@ async def main():
         if len(sent) == 4: break
         await asyncio.sleep(.2)
     t = "\n---\n".join(re.sub("<[^>]+>", "", s) for s in sent); print(t)
-    ok(len(sent) == 4 and "5연패 위로금" in t and "잭팟이 터졌다" in t and "메달 상금 +100경" in t and "+150경" in t and "TEXT" not in t, "네 가지 축하 글 (같은 단계는 한 글로)")
+    ok(len(sent) == 4 and "5연패 위로금" in t and "잭팟이 터졌다" in t and "메달 상금 +50,000원" in t and "+150,000원" in t and "TEXT" not in t, "네 가지 축하 글 (같은 단계는 한 글로)")
     X._seen.clear(); sent.clear()
     for r in "www": play(17, "블랙잭", r)
     db.execute("UPDATE feats SET ts=ts-60 WHERE posted=0"); X._seen.clear(); await tick(); await asyncio.sleep(4); ok(len(sent) == 1, "재시작돼도 올림")
