@@ -24,6 +24,8 @@ DINOS = {
     "아르젠티노사우루스": dict(legs=((.487, 0), (.528, .5), (.618, .25), (.66, .75)), hip=.77, size=1080, head=(.98, .03), tone="dawn", step=.8),
     "티라노사우루스": dict(legs=((.533, 0), (.673, .5)), hip=.61, size=900, head=(.93, .14), tone="fire", step=1.5),
 }
+EYE = {"벨로시랩터": (.923, .065), "프테라노돈": (.76, .71), "스테고사우루스": (.96, .507), "트리케라톱스": (.80, .347), "모사사우루스": (.915, .24),
+       "스피노사우루스": (.93, .16), "아르젠티노사우루스": (.974, .04), "티라노사우루스": (.916, .07)}  # 그림 속 눈
 TONE = {  # 하늘 위·가운데·지평선, 안개, 땅 밝은·어두운, 풀
     "dawn": ((58, 104, 142), (150, 190, 186), (255, 226, 164), (196, 214, 180), (112, 116, 58), (50, 62, 30), (38, 70, 36)),
     "fire": ((26, 14, 40), (126, 42, 46), (255, 150, 70), (176, 82, 56), (96, 62, 44), (34, 22, 22), (30, 34, 26)),
@@ -155,7 +157,7 @@ def sky(w, h, hz, tone, volcano=True):
                 d.line((x, yv, x2, y2), fill=255, width=max(1, int(h * .008 * (1.2 - q / 26))))
                 x, yv = x2, y2
         d.ellipse((cx - w * .03, pk + h * .035, cx + w * .03, pk + h * .062), fill=255)
-        for rad, col in ((h * .05, (255, 60, 10)), (h * .015, (255, 110, 20)), (1, (255, 214, 120))):
+        for rad, col in ((h * .05, (190, 40, 6)), (h * .015, (220, 70, 10)), (1.2, (190, 84, 24))):
             g = np.asarray(lava.filter(Blur(rad)), np.float32) / 255
             im += g[..., None] * np.array(col, np.float32) * (1.0 if rad > 1 else .8)
         pn = noise(w, h, h * .12, 21, 5)  # 연기 기둥
@@ -183,10 +185,10 @@ def _tex(tone):
         g[:256] = g[:256] * k[:, None] + g[n:] * (1 - k[:, None])
         return g[:n, :n]
     a, b, c = tile(170, 3), tile(26, 9), tile(6, 12, 2)
-    k = np.clip((a - .5) * 2.6 + (b - .5) * 1.6 + .5, 0, 1)[..., None]
-    im = lo * 1.1 + (hi * 1.18 - lo) * k + ((c - .5) * 90)[..., None]
-    g = np.clip((tile(90, 31) - .52) * 9, 0, 1)[..., None] * .75  # 풀이 난 자리
-    im = im * (1 - g) + (leaf * 1.25 + ((c - .5) * 120)[..., None]) * g
+    k = np.clip((a - .5) * 1.5 + (b - .5) * .9 + .5, 0, 1)[..., None]
+    im = lo * 1.1 + (hi * 1.18 - lo) * k + ((c - .5) * 46)[..., None]
+    g = np.clip((tile(90, 31) - .50) * 4, 0, 1)[..., None] * .5  # 풀이 난 자리
+    im = im * (1 - g) + (leaf * 1.35 + ((c - .5) * 60)[..., None]) * g
     im = np.clip(im, 0, 255)
     return im, np.asarray(_img(im).filter(Blur(6)), np.float32)
 
@@ -198,13 +200,17 @@ def _grid(w, h):
     return (x - w / 2) / h * z, z
 
 
-def floor(w, h, tone, cx=0.0, cz=0.0, roll=0.0):
+def floor(w, h, tone, cx=0.0, cz=0.0, path=0.0):
     """원근이 있는 땅. cx·cz = 카메라 위치 (땅 단위, 1 = 화면 높이쯤)"""
     u, z = _grid(w, h)
     near, far = _tex(tone)
     i = (((z * 1.0 + cz) * 300).astype(np.int32) % 1024) * 1024 + ((u + cx) * 300).astype(np.int32) % 1024
     q = np.clip((z - 2.2) / 3, 0, 1)[..., None]
     im = near.reshape(-1, 3)[i] * (1 - q) + far.reshape(-1, 3)[i] * q
+    if path:  # 가운데로 난 흙길
+        e = np.abs(u + cx - .22 * np.sin((z + cz) * .55) * np.clip(z / 6, 0, 1))
+        p = np.clip((path - e) / (.25 * path) + (im[..., 1] - 70) / 90, 0, 1)[..., None] * .62
+        im = im * (1 - p) + (np.array(TONE[tone][4], np.float32) * 1.05 + 26 + (im - im.mean()) * .35) * p
     f = np.clip(1 - 5.5 / (z + 3.2), 0, .92)[..., None]
     return im * (1 - f) + np.array(TONE[tone][3], np.float32) * f
 
@@ -381,6 +387,8 @@ def scene(name, roar_at=.60):
                 d.ellipse((ex - q, ey - q, ex + q, ey + q), fill=(255, 150 + k % 60, 60))
         if r > .02:
             fr = _roar(fr, r, s, hx, hy)
+        ex, ey = EYE[name]
+        fr.info["eye"] = (x + pad + w * ex, y + bh * ey)
         return fr
     return f
 
@@ -440,10 +448,13 @@ def _scene_sky(name):
         spr = beast(name, w, s * o["step"])
         a = np.asarray(fr, np.float32).copy()
         x = -w + (W * .5 + w * .5) * e + 14 * math.sin(s * 1.4)
-        _paste(a, spr, x, H * .40 - spr.shape[0] / 2 + 46 * math.sin(s * 1.9) + 90 * (1 - e) - 16 * math.sin(s * o["step"] * 2 * math.pi), (1.04, 1.02, 1))
+        y = H * .40 - spr.shape[0] / 2 + 46 * math.sin(s * 1.9) + 90 * (1 - e) - 16 * math.sin(s * o["step"] * 2 * math.pi)
+        _paste(a, spr, x, y, (1.04, 1.02, 1))
         fr = _img(a)
         im, sp, yy = cl[2]
         fr.paste(im, (int(W - (s * 260 * sp) % (W + im.width)), int(H * yy)), im)
+        q = int(w * .06)
+        fr.info["eye"] = (x + q + w * EYE[name][0], y + q + (spr.shape[0] - 2 * q) * EYE[name][1])
         return fr
     return f
 
@@ -526,227 +537,62 @@ def _tree(kind, sd, tone, q, fog):
     return _fog((palm if kind == "palm" else fern)(520 if kind == "palm" else 220, 500 + sd, tone), TONE[tone][3], fog / 10).resize((max(1, int(q * (1.0 if kind == "palm" else 2.2))), q), Image.BILINEAR)
 
 
-def forward(tone, cz, hz, cx=0.0, back=False):
-    """숲 속을 앞으로 달리는 화면 (float 배열)."""
+LONG = {"벨로시랩터": 1.3, "트리케라톱스": 3.6, "스테고사우루스": 3.6, "티라노사우루스": 5.2, "스피노사우루스": 5.6, "아르젠티노사우루스": 12, "프테라노돈": 2.6, "모사사우루스": 6}
+
+
+def _walker(fr, name, sx, sy, length, flip, ph, tone, z):
+    """길을 가로지르는 공룡 한 마리 (발이 sy)."""
+    w = int(length) // 8 * 8
+    if w < 24 or abs(sx - W / 2) > W / 2 + w * .6:
+        return
+    big = min(w, 1400)
+    a = beast(name, big, ph)
+    k = min(.8, .85 * (1 - math.exp(-z / 11)))
+    lum = np.array({"fire": (1.05, .82, .72), "sea": (.5, .8, .95)}.get(tone, (1, 1, .96)), np.float32)
+    a[..., :3] = a[..., :3] * lum * (1 - k) + np.array(TONE[tone][3], np.float32) * k * a[..., 3:] / 255
+    im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGBA")
+    if big != w:
+        im = im.resize((int(im.width * w / big), int(im.height * w / big)), Image.BILINEAR)
+    if flip:
+        im = im.transpose(Image.FLIP_LEFT_RIGHT)
+    y = sy - im.height + int(w * .06)
+    x0, y0, x1, y1 = max(0, int(sx - w * .6)), max(0, int(sy - w * .09)), min(W, int(sx + w * .6)), min(H, int(sy + w * .12))
+    if x1 - x0 > 4 and y1 - y0 > 4 and DINOS[name].get("legs"):
+        b = np.asarray(fr.crop((x0, y0, x1, y1)), np.float32).copy()
+        _shadow(b, sx - x0, sy - y0, w * .36, w * .035 + 2, .5)
+        fr.paste(_img(b), (x0, y0))
+    b = np.asarray(fr, np.float32).copy()
+    _paste(b, np.asarray(im, np.float32), sx - im.width / 2, y)
+    fr.paste(_img(b), (0, 0))
+
+
+def forward(tone, cz, hz, cx=0.0, back=False, tall=1.0, path=0.0, others=()):
+    """숲 속을 앞으로 달리는 화면. tall = 눈높이, others = [(이름, 가로, 거리, 왼쪽을 보는지, 걸음 시각)]"""
     bg = sky(W + 240, H + 160, int(H * .55) + 80, tone, not back)
     fr = bg.crop((120 + int(cx * 26), int(H * .55) + 80 - int(hz), 120 + int(cx * 26) + W, int(H * .55) + 80 - int(hz) + H))
     _w = woods(1500, 260, tone, 3, 11, 210, .62)
     _scroll(fr, _w, 300 + cx * 60 + (700 if back else 0), hz - 238)
     a = np.asarray(fr, np.float32).copy()
     g0 = max(0, int(hz))
-    a[g0:] = floor(W, H - g0, tone, cx, cz)
+    a[g0:] = floor(W, H - g0, tone, cx / tall, cz / tall, path / tall)
     fr = _img(a)
-    D, cam = 34.0, H - hz
-    for x, z, kind, sd, q in sorted(_world(tone), key=lambda v: -((v[1] - cz) % D)):
-        z = (z - cz) % D
-        if z < .75:
+    D, cam = 34.0, (H - hz) / tall
+    things = [((z - cz) % D, x, kind, sd, q) for x, z, kind, sd, q in _world(tone)] + [(z, x, n, flip, ph) for n, x, z, flip, ph in others]
+    for z, x, kind, sd, q in sorted(things, key=lambda v: -v[0]):
+        sx, sy = W / 2 + (x - cx) * cam / z, hz + cam * tall / z
+        if kind in DINOS:
+            _walker(fr, kind, sx, sy, LONG[kind] * cam / z, sd, q, tone, z)
             continue
         size = int((2.9 if kind == "palm" else .62) * q * cam / z)
-        size = max(6, size // 6 * 6 if size < 300 else size // 24 * 24)
+        if z < .75 * tall or not 6 <= size:
+            continue
+        size = size // 6 * 6 if size < 300 else size // 24 * 24
         if size > 1700:
             continue
-        sx, sy = W / 2 + (x - cx) * cam / z, hz + cam / z
         t = _tree(kind, sd, tone, size, min(8, int(8.5 * (1 - math.exp(-z / 11)))))
         if -t.width < sx - t.width / 2 < W:
             fr.paste(t, (int(sx - t.width / 2), int(sy - size * .985)), t)
     return fr
-
-
-@functools.lru_cache(8)
-def _hide(name):
-    """등 위에서 본 가죽: 그림에서 등줄기부터 옆구리까지 펴낸 띠. [옆으로 간 정도, 앞뒤]"""
-    a = np.asarray(Image.open(os.path.join(BASE, "dino", f"{name}.webp")).convert("RGBA"), np.float32)
-    h, w = a.shape[:2]
-    x0, x1 = {"프테라노돈": (.60, .70), "스피노사우루스": (.27, .40), "스테고사우루스": (.40, .60), "모사사우루스": (.35, .75), "아르젠티노사우루스": (.50, .76)}.get(name, (.38, .74))
-    cols, deep = range(int(w * x0), int(w * x1)), {"스테고사우루스": 190, "모사사우루스": 150, "벨로시랩터": 90, "프테라노돈": 70}.get(name, 130)
-    out = np.zeros((deep, len(cols), 3), np.float32)
-    for i, c in enumerate(cols):
-        al = a[:, c, 3] > 250
-        top = int(np.argmax(al)) + 5
-        if name == "스테고사우루스":  # 골판 아래 붉은 등부터
-            top = int(h * .29 + abs(c / w - .5) * h * .3)
-        end = top + int(np.argmin(np.append(al[top:], False))) - 6  # 몸 바깥(투명)은 쓰지 않음
-        out[:, i] = a[np.minimum(np.arange(top, top + deep), max(top, end)), c, :3]
-    return np.concatenate([out, out[:, ::-1]], 1)
-
-
-def _tube(w, h, prof, hide, v0=.0, v1=1.0, rep=1.0, feather=1.0):
-    """위에서 내려다본 둥근 몸통. prof(0=아래 ~ 1=위 끝) → (가운데 가로, 반너비). 미리 곱한 RGBA"""
-    k = 1 - (np.arange(h, dtype=np.float32) + .5) / h
-    c, hw = prof(k)
-    x = np.arange(w, dtype=np.float32)[None, :]
-    s = (x - c[:, None]) / np.maximum(hw[:, None], 1)
-    al = np.clip((1 - np.abs(s)) * hw[:, None] / 1.6, 0, 1) * np.clip((1 - k[:, None]) * h / feather, 0, 1) ** .8
-    q = np.clip(np.abs(s), 0, 1)
-    nz = np.sqrt(1 - q * q * .985)
-    dep, ln = hide.shape[:2]
-    row = np.clip((v0 + (v1 - v0) * (np.arcsin(q) / 1.571)) * (dep - 1), 0, dep - 1).astype(np.int32)
-    per = np.cumsum(1 / np.maximum(hw[::-1], 8))[::-1] * 60  # 좁을수록 멀다 → 무늬도 촘촘
-    col = (np.broadcast_to(per[:, None] * rep, s.shape) + s * 6).astype(np.int32) % ln
-    im = hide[row, col]
-    lum = .34 + .78 * nz + .16 * np.clip(-s, 0, 1) * nz
-    spec = np.exp(-((s + .28) / .22) ** 2) * .10
-    im = im * lum[..., None] + spec[..., None] * 255
-    grad = np.gradient(hw)  # 앞으로 숙여지는 면은 어둡게
-    im *= np.clip(1.0 + grad * .10, .62, 1.12)[:, None, None]
-    return np.dstack([np.clip(im, 0, 255) * al[..., None], al * 255])
-
-
-def _smooth(k, pts):
-    x, y = zip(*pts)
-    v = np.interp(k, x, y)
-    n = 15
-    p = np.pad(v, n, mode="edge")
-    return np.convolve(p, np.ones(2 * n + 1) / (2 * n + 1), "valid").astype(np.float32)
-
-
-def _over_a(a, b, x=0, y=0):
-    """미리 곱한 것끼리 겹치기: a 위에 b"""
-    x, y = int(x), int(y)
-    H_, W_ = a.shape[:2]
-    x0, y0, x1, y1 = max(0, x), max(0, y), min(W_, x + b.shape[1]), min(H_, y + b.shape[0])
-    s = b[y0 - y:y1 - y, x0 - x:x1 - x]
-    a[y0:y1, x0:x1] = a[y0:y1, x0:x1] * (1 - s[..., 3:] / 255) + s
-    return a
-
-
-def _layer(w, h, draw, s=2):
-    im = Image.new("RGBA", (w * s, h * s))
-    draw(ImageDraw.Draw(im), s)
-    im = im.resize((w, h), Image.LANCZOS)
-    a = np.asarray(im, np.float32).copy()
-    a[..., :3] *= a[..., 3:] / 255
-    return a
-
-
-RIDE = {  # 목(아래→위 반너비), 목 높이, 머리 크기(반너비, 높이)
-    "벨로시랩터": dict(neck=(150, 62, 40), nh=330, head=(58, 128), speed=9.5, bob=20, hz=.44),
-    "스테고사우루스": dict(neck=(330, 170, 74), nh=250, head=(62, 104), speed=4.2, bob=12, hz=.40),
-    "트리케라톱스": dict(neck=(330, 235, 190), nh=210, head=(150, 150), speed=5.6, bob=14, hz=.40),
-    "스피노사우루스": dict(neck=(235, 105, 74), nh=330, head=(84, 190), speed=6.4, bob=18, hz=.42),
-    "아르젠티노사우루스": dict(neck=(330, 95, 34), nh=430, head=(40, 62), speed=3.0, bob=9, hz=.52),
-    "티라노사우루스": dict(neck=(265, 165, 128), nh=300, head=(150, 212), speed=7.2, bob=22, hz=.42),
-    "프테라노돈": dict(neck=(105, 46, 34), nh=250, head=(46, 170), speed=0, bob=10, hz=.46),
-    "모사사우루스": dict(neck=(330, 230, 120), nh=260, head=(118, 210), speed=0, bob=10, hz=.36),
-}
-
-
-PLATE = [(20, 208), (4, 120), (18, 60), (60, 6), (84, 4), (128, 50), (160, 120), (150, 206)]
-
-
-@functools.lru_cache(8)
-def _mount(name):
-    """타고 앉아 앞을 볼 때 보이는 목과 뒤통수 (W×H, 머리는 따로)."""
-    o, hide = RIDE[name], _hide(name)
-    n0, n1, n2 = o["neck"]
-    nh = o["nh"]
-    neck = np.zeros((H, W, 4), np.float32)
-    t = _tube(W, nh, lambda k: (np.full_like(k, W / 2), _smooth(k, ((0, n0), (.35, (n0 + n1 * 1.4) / 2.4), (.7, n1), (1, n2)))), hide, 0, .95, 1.0, 46)
-    _over_a(neck, t, 0, H - nh)
-    hw, hh = o["head"]
-    pad = 210
-    hd = np.zeros((hh + 2 * pad, 2 * (hw + pad), 4), np.float32)
-    cx = hw + pad
-    prof = {"티라노사우루스": ((0, .80), (.22, 1.0), (.50, .92), (.62, .66), (.88, .58), (1, .30)), "스피노사우루스": ((0, .85), (.25, 1.0), (.45, .62), (.85, .42), (1, .22)),
-            "모사사우루스": ((0, 1.0), (.3, .95), (.7, .55), (1, .16)), "프테라노돈": ((0, .8), (.25, 1.0), (.42, .55), (1, .08)),
-            "벨로시랩터": ((0, .75), (.3, 1.0), (.55, .70), (1, .30))}.get(name, ((0, .8), (.35, 1.0), (.7, .85), (1, .45)))
-    ivory, tip = (232, 216, 178), (120, 96, 70)
-
-    def spike(d, s, x, y, ang, L, q, base=ivory, end=tip):
-        for k in range(26):
-            p = k / 25
-            px, py = x + math.cos(ang + p * .25 * (1 if math.cos(ang) > 0 else -1)) * L * p, y + math.sin(ang) * L * p
-            e = q * (1 - p) ** .8 + .6
-            d.ellipse(((px - e) * s, (py - e) * s, (px + e) * s, (py + e) * s), fill=(*_mix(base, end, p ** 2), 255))
-            e *= .45
-            d.ellipse(((px - e * 1.6) * s, (py - e * 1.4) * s, (px + e * .2) * s, (py + e * .4) * s), fill=(*_mix(_mix(base, (255, 255, 255), .5), end, p ** 2), 255))
-    top = pad
-    if name == "트리케라톱스":  # 뿔 → 프릴
-        _over_a(hd, _layer(hd.shape[1], hd.shape[0], lambda d, s: [spike(d, s, cx + sg * 62, top + 62, math.radians(-90 + sg * 17), 190, 23) for sg in (-1, 1)]))
-        fw, fh = int(hw * 1.36), int(hh * 1.18)
-        yy, xx = np.mgrid[0:hd.shape[0], 0:hd.shape[1]].astype(np.float32)
-        u, v = (xx - cx) / fw, (yy - (top + 118)) / fh
-        d2 = u * u + v * v
-        bump = 1 + .035 * np.cos(np.arctan2(v, u) * 22)
-        m = np.clip((bump - np.sqrt(d2)) * fw / 2, 0, 1) * (v < .55)
-        a = np.asarray(Image.open(os.path.join(BASE, "dino", f"{name}.webp")).convert("RGBA").crop((1082, 60, 1150, 170)).resize((180, 220), Image.LANCZOS), np.float32)[..., :3]
-        tx = a[(np.abs(v) * 219).astype(np.int32) % 220, (np.abs(u) * 179).astype(np.int32) % 180]
-        tx = tx * (.66 + .5 * np.clip(-v + .3, 0, 1))[..., None] * (1 - .35 * np.abs(np.sin(np.arctan2(v, u) * 7)) * np.clip(1 - np.sqrt(d2), 0, 1))[..., None]
-        _over_a(hd, np.dstack([np.clip(tx, 0, 255) * m[..., None], m * 255]))
-
-        def rim(d, s):
-            for k in range(17):
-                an = math.radians(-196 + k * 13.25)
-                x, y, q = cx + math.cos(an) * fw * .99, top + 118 + math.sin(an) * fh * .99, 12
-                d.ellipse(((x - q) * s, (y - q) * s, (x + q) * s, (y + q) * s), fill=(150, 130, 96, 255))
-                d.ellipse(((x - q * .8 - 1) * s, (y - q * .8 - 2) * s, (x + q * .6) * s, (y + q * .5) * s), fill=(*ivory, 255))
-        _over_a(hd, _layer(hd.shape[1], hd.shape[0], rim))
-    else:
-        if name == "프테라노돈":  # 뒤로 솟은 볏
-            def crest(d, s):
-                for k in range(40):
-                    p = k / 39
-                    q = 15 * (1 - p) ** .7 + 1
-                    x, y = cx + 5 * math.sin(p * 3), top + 128 - 205 * p
-                    d.ellipse(((x - q) * s, (y - q * 1.3) * s, (x + q) * s, (y + q * 1.3) * s), fill=(*_mix((240, 150, 40), (196, 60, 90), p), 255))
-                    d.ellipse(((x - q * .7) * s, (y - q) * s, (x - q * .1) * s, (y + q) * s), fill=(*_mix((255, 200, 90), (236, 110, 130), p), 255))
-        t = _tube(hd.shape[1], hh, lambda k: (np.full_like(k, cx), _smooth(k, tuple((x, y * hw) for x, y in prof))), hide, 0, .75, 1.6)
-        cap = np.sqrt(np.clip(1 - np.clip((np.arange(hh) - hh + 26) / 26, 0, 1) ** 2, 0, 1)).astype(np.float32)
-        t *= cap[:, None, None]
-        _over_a(hd, t, 0, top)
-
-        def face(d, s):
-            if name in ("티라노사우루스", "스피노사우루스", "벨로시랩터", "모사사우루스", "아르젠티노사우루스", "스테고사우루스"):
-                q = hw * .15
-                for sg in (-1, 1):  # 눈두덩: 양옆으로 튀어나온 혹 + 살짝 보이는 눈
-                    x, y = cx + sg * hw * .76, top + hh * (.60 if hh > 120 else .5)
-                    d.ellipse(((x - q * 1.15) * s, (y - q) * s, (x + q * 1.15) * s, (y + q * 1.1) * s), fill=(24, 20, 14, 200))
-                    c = tuple(int(v) for v in hide[4:20].mean((0, 1)))
-                    d.ellipse(((x - q * 1.1) * s, (y - q * 1.15) * s, (x + q * 1.05) * s, (y + q * .7) * s), fill=(*_mix(c, (255, 240, 200), .16), 255))
-                    d.ellipse(((x + sg * q * .75 - q * .24) * s, (y - q * .35) * s, (x + sg * q * .75 + q * .24) * s, (y + q * .25) * s), fill=(255, 190, 40, 255))
-            if name in ("티라노사우루스", "스피노사우루스", "모사사우루스"):
-                for sg in (-1, 1):  # 콧구멍
-                    x, y = cx + sg * hw * .17, top + hh * .10
-                    d.ellipse(((x - 6) * s, (y - 4) * s, (x + 6) * s, (y + 5) * s), fill=(26, 18, 14, 220))
-        _over_a(hd, _layer(hd.shape[1], hd.shape[0], face))
-        if name == "프테라노돈":
-            _over_a(hd, _layer(hd.shape[1], hd.shape[0], crest))
-    if name == "스테고사우루스":  # 목을 따라 선 골판
-        src = Image.open(os.path.join(BASE, "dino", f"{name}.webp")).convert("RGBA")
-        x0, y0, x1, y1 = 700, 0, 870, 212  # 그림 속 제일 큰 골판 한 장
-        pl = src.crop((x0, y0, x1, y1))
-        m = Image.new("L", (680, 848))
-        ImageDraw.Draw(m).polygon([(v * 4, w * 4) for v, w in PLATE], fill=255)
-        m = m.resize(pl.size, Image.LANCZOS).filter(Blur(1))
-        pl.putalpha(Image.fromarray(np.minimum(np.asarray(m), np.asarray(pl.getchannel("A")))))
-        lay = Image.new("RGBA", (W, H))
-        for k in range(9):
-            p = 1 - k / 8
-            q, sg = .22 + .72 * (1 - p) ** 1.2, 1 if k % 2 else -1
-            t = pl.resize((int(pl.width * q * .72), int(pl.height * q)), Image.LANCZOS)
-            t = t if sg > 0 else t.transpose(Image.FLIP_LEFT_RIGHT)
-            t = t.rotate(-sg * 13, Image.BICUBIC, expand=True)
-            lay.alpha_composite(t, (int(W / 2 + sg * 74 * q - t.width / 2), int(H - 14 - 214 * p - t.height)))
-        a = np.asarray(lay, np.float32).copy()
-        a[..., :3] *= a[..., 3:] / 255
-        neck = _over_a(neck, a)
-    return neck, hd, (cx, top + hh)
-
-
-@functools.lru_cache(1)
-def _hands():
-    """고삐를 쥔 두 주먹 (장갑)."""
-    def draw(d, s):
-        for sg in (-1, 1):
-            x, y = W / 2 + sg * 150, H - 34
-            d.polygon([(v * s, w * s) for v, w in ((x + sg * 24 - 44, y + 14), (x + sg * 24 + 44, y + 14), (x + sg * 120 + 70, H + 60), (x + sg * 120 - 50, H + 60))], fill=(58, 44, 34, 255))
-            d.ellipse(((x - 56) * s, (y - 44) * s, (x + 56) * s, (y + 46) * s), fill=(66, 42, 26, 255))
-            for k in range(4):
-                fx0 = x - sg * 40 + sg * k * 25
-                d.rounded_rectangle(((fx0 - 14) * s, (y - 52 + abs(k - 1.5) * 5) * s, (fx0 + 14) * s, (y + 12) * s), 13 * s, fill=(44, 26, 16, 255))
-                d.rounded_rectangle(((fx0 - 12) * s, (y - 50 + abs(k - 1.5) * 5) * s, (fx0 + 9) * s, (y + 6) * s), 11 * s, fill=(134, 88, 52, 255))
-                d.rounded_rectangle(((fx0 - 9) * s, (y - 47 + abs(k - 1.5) * 5) * s, (fx0 + 1) * s, (y - 18) * s), 5 * s, fill=(176, 126, 80, 255))
-    return _layer(W, H, draw)
 
 
 def _under(t, cz):
@@ -785,115 +631,171 @@ def _polar():
     return np.arctan2(y + 160, x - W * .5), np.hypot(x - W * .5, y + 160)
 
 
-def _wings(t):
-    """프테라노돈의 두 날개 (1인칭)."""
-    f = math.sin(t * 5.2)
-
-    def draw(d, s):
-        for sg in (-1, 1):
-            rx, ry = W / 2 + sg * 86, H - 92
-            tipx, tipy = W / 2 + sg * 560, H - 210 - 190 * f
-            ex, ey = W / 2 + sg * 300, H - 210 - 90 * f
-            low = [(rx, H + 30), (W / 2 + sg * 330, H + 10 - 60 * f), (tipx, tipy)]
-            d.polygon([(v * s, w * s) for v, w in ((rx, ry), (ex, ey), (tipx, tipy), low[1], low[0])], fill=(196, 190, 150, 255))
-            for k in range(9):
-                p = k / 8
-                d.line(((rx + (ex - rx) * p) * s, (ry + (ey - ry) * p) * s, (low[0][0] + (low[1][0] - low[0][0]) * p) * s, (low[0][1] + (low[1][1] - low[0][1]) * p) * s), fill=(160, 150, 110, 255), width=2 * s)
-                d.line(((ex + (tipx - ex) * p) * s, (ey + (tipy - ey) * p) * s, (low[1][0] + (tipx - low[1][0]) * p) * s, (low[1][1] + (tipy - low[1][1]) * p) * s), fill=(160, 150, 110, 255), width=2 * s)
-            for q, c in ((17, (104, 92, 58)), (10, (168, 152, 104))):
-                d.line([(v * s, w * s) for v, w in ((rx, ry), (ex, ey), (tipx, tipy))], fill=(*c, 255), width=q * s, joint="curve")
-                d.ellipse(((ex - q * .7) * s, (ey - q * .7) * s, (ex + q * .7) * s, (ey + q * .7) * s), fill=(*c, 255))
-    return _layer(W, H, draw, 1)
+# 눈높이, 지평선, 달리는 빠르기, 출렁임, 앞을 가로지르는 공룡들 (이름, 나타나는 때, 만나는 거리, 빠르기(+ 오른쪽), 마릿수)
+VIEW = {
+    "벨로시랩터": (.62, .47, 5.4, 13, (("트리케라톱스", 1.6, 5.5, 1.5, 2), ("아르젠티노사우루스", 3.2, 12, -1.0, 1))),
+    "스테고사우루스": (1.0, .45, 2.7, 9, (("벨로시랩터", 1.3, 4.5, 3.4, 4), ("티라노사우루스", 3.0, 9, -1.9, 1))),
+    "트리케라톱스": (1.0, .45, 3.8, 11, (("벨로시랩터", 1.2, 4.5, -3.4, 4), ("스테고사우루스", 2.9, 6, 1.4, 2))),
+    "스피노사우루스": (1.35, .44, 4.0, 13, (("벨로시랩터", 1.2, 5, 3.4, 5), ("트리케라톱스", 2.9, 6.5, -1.7, 2))),
+    "아르젠티노사우루스": (2.1, .46, 2.2, 7, (("트리케라톱스", .9, 5.2, 1.5, 3), ("티라노사우루스", 2.4, 6.5, -2.0, 1))),
+    "티라노사우루스": (1.45, .43, 4.6, 15, (("벨로시랩터", 1.1, 5, 3.6, 5), ("트리케라톱스", 2.6, 6.5, -1.9, 3))),
+}
+SIDE, DIVE, RIDE_SEC = 1.75, 2.2, 8.2  # 옆모습 → 눈으로 빨려 들어감 → 1인칭
 
 
-def ride_frame(name, t, sec=5.6):
-    """등에 타고 달리는 1인칭."""
-    o, tone = RIDE[name], DINOS[name]["tone"]
-    st = DINOS[name]["step"] * 1.15
-    go = .35 + .65 * fx.ease_in_out(min(1, t / 1.2))
-    ph = t * st
-    bob = o["bob"] * abs(math.sin(ph * math.pi)) * go
-    sway = 8 * math.sin(ph * math.pi) * go
-    lean = 1.1 * math.sin(t * .9)
-    roar = fx.ease_in_out(fx.prog(t, 3.0, .35)) * (1 - fx.ease_in_out(fx.prog(t, 4.3, .4)))
-    hz = H * o["hz"] + bob * .8 + 26 * roar
-    quake = 7 * roar
-    qx, qy = quake * math.sin(t * 103), quake * math.cos(t * 127)
+def eye_frame(name, t):
+    """그 공룡의 눈으로 보는 화면. t = 1인칭이 시작된 뒤 초"""
     if DINOS[name].get("swim"):
-        fr = _under(t, t * 1.5)
-    elif DINOS[name].get("fly"):
-        hz = H * (.50 + .07 * math.sin(t * .9))
+        fr = _under(t, t * 1.7)
+        for k, (st, x0, v, y, w) in enumerate(((.5, -.5, .30, .30, 330), (2.0, 1.4, -.34, .46, 620))):
+            if t > st:
+                b = beast(name, w, t * .8 + k)
+                b[..., :3] = b[..., :3] * np.array((.38, .62, .72), np.float32) + np.array((14, 74, 108), np.float32) * .42 * b[..., 3:] / 255
+                a = np.asarray(fr, np.float32).copy()
+                _paste(a, b, W * (x0 + v * (t - st)) - w / 2, H * y, flip=v < 0)
+                fr = _img(a)
+        return _lens(fr)
+    if DINOS[name].get("fly"):
+        lean = math.sin(t * .8)
+        hz = H * (.50 + .10 * math.sin(t * .9))
         bg = sky(W + 240, H + 160, int(H * .55) + 80, "sky")
-        y0 = int(H * .55) + 80 - int(hz)
-        a = np.asarray(bg.crop((120 + int(lean * 60), y0, 120 + int(lean * 60) + W, y0 + H)), np.float32).copy()
-        a[int(hz):] = _water(W, H - int(hz), t * 2.4, "sky")
+        y0 = max(0, int(H * .55) + 80 - int(hz))
+        a = np.asarray(bg.crop((120 + int(lean * 90), y0, 120 + int(lean * 90) + W, y0 + H)), np.float32).copy()
+        a[int(hz):] = _water(W, H - int(hz), t * 2.6, "sky")
+        for k, (st, x0, v, y, w, up) in enumerate(((.4, -.3, .33, .22, 300, 0), (.8, -.45, .33, .36, 210, 0), (2.4, 1.5, -.50, .44, 780, 1))):
+            if t > st:
+                b = beast(name, w, t * 1.3 + k * .4)
+                _paste(a, b, W * (x0 + v * (t - st)) - w / 2, H * y - b.shape[0] / 2 + 20 * math.sin(t * 2 + k), flip=v < 0)
         fr = _img(a)
         for k in range(9):  # 구름 뚫기
-            z = (k * .73 + 5 - t * 1.5) % 6.2 + .28
-            c = _clouds(700, 260, 3 + k % 3)
+            z = (k * .73 + 5 - t * 1.7) % 6.2 + .28
             q = int(620 / z)
             if q < 3200:
-                m = c.resize((q, int(q * .42)), Image.BILINEAR)
+                m = _clouds(700, 260, 3 + k % 3).resize((q, int(q * .42)), Image.BILINEAR)
                 if z < 1:
                     m.putalpha(m.getchannel("A").point(lambda v, f=max(0, (z - .28) / .72): int(v * f)))
                 fr.paste(m, (int(W / 2 + (k * 1.7 % 3 - 1.4 - lean * .3) * 420 / z - q / 2), int(hz - (90 - 70 * (k % 2)) / z - m.height / 2)), m)
-    else:
-        fr = forward(tone, t * o["speed"] * .55 * go, hz + qy * .5, lean * .35)
-        roll = 1.2 * math.sin(ph * math.pi) * go
-        fr = fr.resize((W + 40, int((W + 40) * H / W)), Image.BILINEAR).rotate(roll, Image.BILINEAR).crop((20, 13, 20 + W, 13 + H))
-    a = np.asarray(fr, np.float32).copy()
-    neck, hd, (cx, base) = _mount(name)
-    light = {"fire": (1.05, .82, .72), "sea": (.62, .92, 1.0)}.get(tone, (1.0, .99, .94))
-    if name == "프테라노돈":
-        _paste(a, _wings(t), 0, 10 * math.sin(t * 5.2), light)
-    ny = bob * .55 + 6
-    turn = 20 * math.sin(ph * math.pi) * go + 26 * lean
-    top = H - o["nh"] + ny
-    kx = np.clip((H - np.arange(H, dtype=np.float32)) / o["nh"], 0, 1) ** 1.6 * turn  # 목이 좌우로 휘어짐
-    n = neck.copy()
-    if abs(turn) > .5:
-        for y in range(int(H - o["nh"] - 130), H):
-            n[y] = np.roll(neck[y], int(kx[y]), 0)
-    up = 34 * roar
-    _paste(a, hd, W / 2 - cx + turn * 1.12 + qx, top - base + 54 - up + 5 * math.sin(ph * 2 * math.pi), light)
-    _paste(a, n, qx * .5, ny + qy, light)
-    fr = _img(a)
-    d = ImageDraw.Draw(fr)
-    hw = o["head"][0]
-    for sg in (-1, 1):  # 고삐
-        x1, y1, x0, y0 = W / 2 + turn * 1.1 + sg * min(hw, 120) * .80, top + 36 - up, W / 2 + sg * 150 + sway * .4, H - 60 + bob * .3
-        pts = [(x0 + (x1 - x0) * k / 12, y0 + (y1 - y0) * k / 12 + 26 * math.sin(k / 12 * math.pi)) for k in range(13)]
-        for q, c in ((11, (40, 24, 14)), (7, (120, 76, 42)), (2, (186, 134, 86))):
-            d.line(pts, fill=c, width=q, joint="curve")
-    a = np.asarray(fr, np.float32).copy()
-    _paste(a, _hands(), sway * .4, bob * .3 + 8, light)
-    fr = _img(a)
-    if roar > .02 and not DINOS[name].get("swim"):
-        fr = _roar(fr, roar, t, W / 2 + turn, top - o["head"][1] * .6)
-    if go > .9 and o["speed"] > 5:  # 속도선
-        ang, rad = _rays()
-        m = ((np.sin(ang * 60 + int(t * 20) * 2.3) > .90) * np.clip((rad - 400) / 200, 0, 1) * 80).astype(np.uint8)
-        fr.paste((255, 255, 255), (0, 0), Image.fromarray(m))
-    return fr
+        return _lens(_tilt(fr, -9 * math.cos(t * .8)))
+    tall, h0, speed, bob, herd = VIEW[name]
+    st = DINOS[name]["step"] * 1.1
+    end = RIDE_SEC - DIVE
+    roar_ = fx.ease_in_out(fx.prog(t, end - 1.5, .25)) * (1 - fx.ease_in_out(fx.prog(t, end - .35, .3)))
+    go = min(1, .5 + t)
+    dist = speed * (t - .55 * max(0, t - end + 1.5))  # 포효할 때는 느려짐
+    ph = t * st * (1 if t < end - 1.5 else .4)
+    q = bob * abs(math.sin(ph * math.pi)) * go
+    jolt = max(0, math.cos(ph * 2 * math.pi)) ** 8 * bob * .5
+    sx, sy = 9 * roar_ * math.sin(t * 103), 9 * roar_ * math.cos(t * 127) + jolt * math.sin(t * 90)
+    hz = H * h0 + q + sy
+    out = []
+    for nm, at, z, v, n in herd:  # 내가 다가가는 동안 길을 가로지름
+        for j in range(n):
+            u = t - at - j * .22
+            zz = z * .52 * tall ** .6 + (j % 2) * .7 + .5 - speed * .13 * u
+            x = (-1 if v > 0 else 1) * (3.4 + j * .35) * max(1, tall * .7) + v * 1.15 * u * max(1, tall * .7)
+            if u > -.8 and zz > .7 * tall:
+                out.append((nm, x, zz, v < 0, t * DINOS[nm]["step"] + j * .3))
+    fr = forward(DINOS[name]["tone"], dist, hz, .10 * tall * math.sin(ph * math.pi) + sx * .003, tall=tall, path=.75, others=out)
+    fr = _tilt(fr, 1.1 * math.sin(ph * math.pi) * go)
+    if roar_ > .02:
+        lay = Image.new("L", (W // 2, H // 2))
+        d = ImageDraw.Draw(lay)
+        for k in range(5):  # 내 입에서 앞으로 퍼지는 소리
+            p = (t * 1.6 + k / 5) % 1
+            rx = 40 + 420 * (1 - p)
+            d.ellipse((W / 4 - rx, H * .5 * (h0 + .55 * (1 - p)) - rx * .55, W / 4 + rx, H * .5 * (h0 + .55 * (1 - p)) + rx * .55), outline=int(150 * roar_ * (1 - p)), width=max(1, int(10 * (1 - p))))
+        fr.paste((255, 250, 235), (0, 0), lay.filter(Blur(2)).resize((W, H), Image.BILINEAR))
+        big = _word("크아아앙!!" if name in ("티라노사우루스", "스피노사우루스") else "캬아아악!" if name == "벨로시랩터" else "우워어어!", 150, ((255, 246, 214), (255, 120, 40), (170, 20, 14)))
+        _stamp(fr, big, W / 2 + sx, H * .80 + sy, 1.5 - .5 * roar_, roar_)
+    return _lens(fr)
 
 
-RIDE_SEC = 6.0
+def _tilt(fr, deg):
+    m = 1 + abs(math.sin(math.radians(deg))) * 1.6
+    w, h = int(W * m) + 4, int(H * m) + 4
+    return fr.resize((w, h), Image.BILINEAR).rotate(deg, Image.BILINEAR).crop(((w - W) // 2, (h - H) // 2, (w - W) // 2 + W, (h - H) // 2 + H))
+
+
+@functools.lru_cache(1)
+def _vig():
+    y, x = np.mgrid[0:H, 0:W].astype(np.float32)
+    return np.clip(1.12 - ((x / W - .5) ** 2 * 1.5 + (y / H - .5) ** 2 * 1.5), .35, 1)[..., None]
+
+
+def _lens(fr):
+    return _img(np.asarray(fr, np.float32) * _vig())
+
+
+@functools.lru_cache(1)
+def _lid():
+    y, x = np.mgrid[0:H, 0:W].astype(np.float32)
+    return np.abs(y - H / 2) / H, np.clip(1 - ((x - W / 2) / (W * .62)) ** 2, 0, 1)
+
+
+def _blink(fr, k):
+    """눈꺼풀: k 0=감음 1=뜸"""
+    if k >= 1:
+        return fr
+    v, u = _lid()
+    m = np.clip((k * 1.15 * u ** .5 - v) * 26, 0, 1)[..., None]
+    return _img(np.asarray(fr, np.float32) * m)
 
 
 def ride(name, who) -> bytes:
-    """타고 달리는 영상 (중간에 한 번 포효)."""
+    """내 공룡이 달리는 옆모습 → 눈 속으로 → 그 공룡의 눈으로 달림."""
+    f = scene(name)
     n = int(RIDE_SEC * FPS)
+    sea = bool(DINOS[name].get("swim"))
+
     def frames(idx):
         for i in idx:
-            t = i / FPS if i else 1.6
-            fr = ride_frame(name, t)
-            _titles(fr, f"{who}님 {name} 탑승", "", 0)
+            t = i / FPS if i else SIDE
+            if t < DIVE:
+                k = fx.prog(t, SIDE, DIVE - SIDE)
+                if sea:  # 물속으로 뛰어들며 전환
+                    fr = f(.30 + .22 * min(1, t / DIVE))
+                    fr = Image.blend(fr, Image.new("RGB", (W, H), (210, 240, 248)), k)
+                else:
+                    fr = f(.16 + .42 * t / DIVE)
+                    if k > 0:
+                        ex, ey = fr.info.get("eye", (W / 2, H / 2))
+                        z = 26 ** (k * k)
+                        cx, cy = W / 2 + (ex - W / 2) * min(1, k * 2.2), H / 2 + (ey - H / 2) * min(1, k * 2.2)
+                        w, h = W / z / 2, H / z / 2
+                        cx, cy = min(max(cx, w), W - w), min(max(cy, h), H - h)
+                        fr = fr.transform((W, H), Image.EXTENT, (cx - w, cy - h, cx + w, cy + h), Image.BICUBIC)
+                        fr = ImageEnhance.Brightness(fr).enhance(1 - max(0, k - .75) * 4)
+            else:
+                u = t - DIVE
+                fr = eye_frame(name, u)
+                if sea:
+                    fr = Image.blend(Image.new("RGB", (W, H), (210, 240, 248)), fr, min(1, u / .3))
+                else:
+                    fr = _blink(fr, fx.ease_out(min(1, u / .45)))
+            _titles(fr, f"{who}님의 {name}" + ("" if t < DIVE else " 시점"), "", 0)
             yield fr
     return encode(spread(frames, n + 1))
 
 
 # ---------------------------------------------------------------- 포효: 쫓기다가 잡아먹힘
-LOOK, NEAR, BITE, DARK, END = 1.9, 4.3, 5.25, 5.62, 8.2
+LOOK, HUSH, NEAR, BITE, DARK, END = 1.7, 3.55, 4.15, 5.45, 5.82, 8.4  # 돌아봄, 조용해짐, 머리가 튀어나옴, 덮침, 암전
+
+
+def _shout(fr, r, t, hx, hy):
+    """왼쪽으로 뿜는 포효: 소리 물결 + 침 튀김."""
+    lay = Image.new("L", (W // 2, H // 2))
+    d = ImageDraw.Draw(lay)
+    for k in range(5):
+        p = (t * 1.9 + k / 5) % 1
+        q = 20 + 420 * p
+        d.arc((hx / 2 - q, hy / 2 - q * .8, hx / 2 + q, hy / 2 + q * .8), 125, 235, fill=int(150 * r * (1 - p)), width=max(1, int(9 * (1 - p))))
+    for k in range(40):
+        p = (t * 1.5 + k * .618) % 1
+        an = math.radians(150 + (k * k * 17 + k * 7) % 61)
+        x, y, e = hx / 2 + math.cos(an) * 420 * p, hy / 2 + math.sin(an) * 420 * p + 60 * p * p, 1 + (k % 3) * (1 + p)
+        d.ellipse((x - e, y - e, x + e, y + e), fill=int(170 * r * (1 - p)))
+    fr.paste((255, 246, 228), (0, 0), lay.filter(Blur(1.2)).resize((W, H), Image.BILINEAR))
+    return fr
 
 
 def _jaws(k, t):
@@ -913,17 +815,21 @@ def _jaws(k, t):
             yy, q = y + sg * 190 * (abs(u - .5) * 2) ** 2, 25
             for e, c in ((1, (120, 92, 60)), (.86, (226, 210, 168)), (.42, (252, 246, 224))):
                 ox = -5 * (1 - e)
-                d.polygon([(x - q * e + ox, yy - sg * 10), (x + q * e + ox, yy - sg * 10), (x + q * .35 * e + ox, yy + sg * L * .62), (x + ox * .4, yy + sg * L * (1 - (1 - e) * .15)), (x - q * .42 * e + ox, yy + sg * L * .55)], fill=(*c, 255))
-    return im
+                tip = (.5 - u) * 46  # 이빨 끝이 안쪽으로 휨
+                pts = [(x + ox + a * q * e * (1 - v ** 1.7) + tip * v * v, yy - sg * 10 + sg * L * v * (1 - (1 - e) * .15)) for a, vs in ((-1, range(0, 11)), (1, range(10, -1, -1))) for v in (n / 10 for n in vs)]
+                d.polygon(pts, fill=(*c, 255))
+    a = np.asarray(im.filter(Blur(2.2)), np.float32).copy()
+    y, x = np.mgrid[0:H, 0:W].astype(np.float32)
+    a[..., :3] *= np.clip(1.15 - ((x / W - .5) ** 2 * 2.6 + (y / H - .5) ** 2 * 2.2), .12, 1.1)[..., None]
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGBA")
 
 
 def roar(who, target=None) -> bytes:
     """1인칭: 숲에서 도망 → 뒤돌아보니 티라노 → 포효 → 덮침."""
     name = "티라노사우루스"
-    fp = Image.open(os.path.join(BASE, "dino", f"{name}.webp"))
-    ratio = fp.height / fp.width
     boom = _word("크아아앙!!", 170, ((255, 246, 214), (255, 120, 40), (170, 20, 14)))
     kung = _word("쿵!", 120, ((255, 255, 255), (230, 214, 190), (130, 100, 80)))
+    hush = _word("...?", 90, ((255, 255, 255), (230, 220, 210), (150, 130, 120)))
     gulp = _word("꿀꺽", 210, ((255, 246, 214), (255, 120, 40), (170, 20, 14)))
     sub = _word(f"{who}님의 티라노가 {target}님을 삼켰다" if target else f"{who}님의 티라노가 나타났다", 46, ((255, 255, 255), (255, 226, 190), (240, 160, 90)))
     run = _word(f"{target}님 도망쳐!" if target else "모두 도망쳐!", 74, ((255, 255, 255), (255, 226, 120), (240, 130, 30)))
@@ -934,49 +840,37 @@ def roar(who, target=None) -> bytes:
     def world(t):
         run_ph = t * 2.9
         thump = max(0, math.cos((t * 2.1) * 2 * math.pi)) ** 8
-        q = (3 + 13 * thump * min(1, t / 1.4)) if t < BITE else 26
+        q = (3 + 13 * thump * min(1, t / 1.4)) if t < HUSH else 1 if t < NEAR else 13 if t < BITE else 26
         sx, sy = q * math.sin(t * 101), q * math.cos(t * 127)
         if t < LOOK:
             hz = H * .46 + 15 * abs(math.sin(run_ph * math.pi)) + sy
             fr = forward("fire", t * 4.6, hz, .22 * math.sin(run_ph * math.pi) + sx * .004)
             return fr.resize((W + 60, int((W + 60) * H / W)), Image.BILINEAR).rotate(2.0 * math.sin(run_ph * math.pi), Image.BILINEAR).crop((30, 20, 30 + W, 20 + H))
-        p = (t - LOOK) / (NEAR - LOOK)
         hz = H * .47 + sy
-        fr = forward("fire", 20 - (t - LOOK) * 2.4, hz, sx * .004, back=True)
-        a = np.asarray(fr, np.float32).copy()
-        z = 1 / (1 / 7.5 + (1 / 1.12 - 1 / 7.5) * min(1, p) ** 1.7)  # 거리
-        r = fx.ease_in_out(fx.prog(t, NEAR - .15, .3))
-        lunge = max(0, (t - BITE + .34) / .30) ** 2
-        w = min(5200, int((H - hz) * 5.6 / z * (1 + 1.3 * lunge)) // 8 * 8)
-        turn = .52 + .14 * min(1, p)  # 비스듬히 달려오는 느낌 (가로로 줄임)
-        big = min(w, 1600)
-        spr = beast(name, big, t * 2.1, r, 1 if t < NEAR - .1 else .15)
-        im = Image.fromarray(np.clip(spr, 0, 255).astype(np.uint8), "RGBA")
-        k = w / big
-        im = im.resize((max(2, int(im.width * k * turn)), max(2, int(im.height * k * (1.0 + .12 * min(1, p))))), Image.BILINEAR)
-        pad = int(w * .06)
-        hx, hy = (pad + w * .90) * turn, pad + w * ratio * .20  # 머리
-        foot = hz + (H - hz) / z * 1.9
-        tx = W * (.24 + .42 * min(1, p) ** 1.5 - .10 * min(1.5, lunge)) + sx  # 머리가 화면 가운데로
-        ty = foot - (im.height - pad) + hy
-        ty = ty + (H * .40 - ty) * fx.ease_in_out(fx.prog(t, NEAR - .9, .8)) + sy
-        if p < .8:
-            _shadow(a, tx - hx + im.width * .60, foot - 3, im.width * .34, 14 / z * 9, .5)
-        _paste(a, np.asarray(im, np.float32), tx - hx, ty - hy, light)
+        x = -6.2 + 12.4 * (t - LOOK) / (HUSH - LOOK)  # 나무 뒤로 쿵쿵 지나감
+        fr = forward("fire", 20 - min(t - LOOK, 1.9) * .9, hz, sx * .004, back=True, others=[(name, x, 3.5, False, t * 1.9)] if t < HUSH else ())
+        if t < NEAR:
+            return fr
+        k = fx.ease_out(min(1, (t - NEAR) / .22))  # 오른쪽에서 머리가 불쑥
+        lunge = max(0, (t - BITE + .36) / .34) ** 2
+        r = min(1, (t - NEAR) / .3)
+        w = min(4600, int(2700 * (.86 + .14 * k + .05 * math.sin(t * 9) + .95 * lunge)) // 8 * 8)
+        big = beast(name, 1600, 1.05, r)
+        im = Image.fromarray(np.clip(big, 0, 255).astype(np.uint8), "RGBA")
+        cut = im.crop((int(im.width * .66), 0, im.width, int(im.height * .74)))  # 머리와 목만
+        q = w / 1600
+        cut = cut.resize((int(cut.width * q), int(cut.height * q)), Image.BICUBIC).transpose(Image.FLIP_LEFT_RIGHT)
+        cut = cut.rotate(-7 * k + 5 * math.sin(t * 7) * (1 - min(1, lunge)), Image.BILINEAR, center=(cut.width * .7, cut.height * .5))
+        ex = W * (1.05 - .86 * k) + .10 * W * min(1.4, lunge) + sx * 2  # 주둥이 끝 위치
+        ey = H * .46 + sy * 2 + 40 * math.sin(t * 6)
+        a = np.asarray(fr, np.float32).copy() * (1 - .35 * k)
+        _paste(a, np.asarray(cut, np.float32), ex - cut.width * .12, ey - cut.height * .46, light)
         fr = _img(a)
-        if p < .8:  # 발밑 흙먼지
-            m = Image.new("L", (W // 4, H // 4))
-            d = ImageDraw.Draw(m)
-            for j in range(34):
-                v = (j * .618 + t * 1.4) % 1
-                x, y, e = tx - hx + im.width * (.40 + .4 * ((j * .37) % 1)) - 300 * v / z, foot - 200 * v / z, 420 * v * (1 - v) / z
-                d.ellipse(((x - e) / 4, (y - e * .55) / 4, (x + e) / 4, (y + e * .55) / 4), fill=int(170 * (1 - v)))
-            fr.paste((150, 92, 70), (0, 0), m.filter(Blur(3)).resize((W, H), Image.BILINEAR))
-        return _roar(fr, r * (1 if t < BITE else .5), t, tx, ty) if r > .02 else fr
+        return _shout(fr, r * (1 if t < BITE else .5), t, ex + w * .035, ey)
 
     def frames(idx):
         for i in idx:
-            t = i / FPS if i else NEAR + .45
+            t = i / FPS if i else NEAR + .55
             if t < DARK:
                 fr = world(t)
                 if abs(t - LOOK) < .16:  # 홱 돌아봄
@@ -987,10 +881,12 @@ def roar(who, target=None) -> bytes:
                     if t > .3 and p < .45:
                         _stamp(fr, kung, W * (.20 if int(t * 2.1) % 2 else .80), H * .30, 1.3 - .3 * min(1, p / .1), 1 - p / .45)
                     _stamp(fr, run, W / 2, H * .84, 1, min(1, t / .25))
+                if HUSH < t < NEAR - .05:
+                    _stamp(fr, hush, W / 2, H * .30, 1, min(1, (t - HUSH) / .15))
                 if NEAR <= t < BITE - .05:
                     p = t - NEAR
                     s = 2.2 - 1.2 * min(1, p / .14)
-                    _stamp(fr, boom, W / 2 + 9 * math.sin(t * 140), H * .84 + 7 * math.cos(t * 120), s, min(1, p / .1))
+                    _stamp(fr, boom, W * .40 + 9 * math.sin(t * 140), H * .86 + 7 * math.cos(t * 120), s, min(1, p / .1))
                 if t > BITE - .12:
                     k = fx.ease_in_out(min(1, (t - BITE + .12) / (DARK - BITE + .06)))
                     fr = Image.blend(fr, Image.new("RGB", (W, H), (60, 8, 10)), .5 * k)
