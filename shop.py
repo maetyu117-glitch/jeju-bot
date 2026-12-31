@@ -13,6 +13,7 @@ import time
 from PIL import Image, ImageDraw, ImageFilter, ImageOps
 
 import fx
+import fx_dino
 import fx_dock
 import fx_park
 from fast import Fast
@@ -24,7 +25,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, InputMediaAnima
 
 RENT_PER_HOUR = 0.001   # 부동산 1시간 월세 = 산 값의 0.1%
 RENT_MAX_H = 24         # 최대 24시간치까지만 쌓임 (안 걷으면 멈춤)
-만, 억, 조 = 10**4, 10**8, 10**12
+만, 억, 조, 해 = 10**4, 10**8, 10**12, 10**20
 
 PHOTO_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "shop")
 REGIONS = ("주거", "숙박", "땅", "랜드마크")  # 부동산 시세 묶음
@@ -77,8 +78,14 @@ SHELVES = {
         ("요트", "🛥", 5000 * 억, 3, None, ()), ("비행기", "🛩", 2 * 조, 2, None, ("전용기",)),
         ("헬기", "🚁", 1 * 조, 3, None, ("헬리콥터",)), ("크루즈", "🛥", 10 * 조, 2, None, ("크루즈선",)),
         ("전투기", "🛩", 15 * 조, 2, None, ()), ("항공모함", "⚓", 50 * 조, 1, None, ("항모",))]),
+    "공룡시대": ("공룡시대", "신보다 비싼 전설의 공룡들", True, [  # 해 단위 고정가 (정가 × PRICE_X)
+        ("벨로시랩터", "🦖", 해 // 100, 3, None, ("랩터", "벨로키랍토르", "벨로시")), ("프테라노돈", "🦅", 2 * 해 // 100, 2, None, ("프테라", "익룡")),
+        ("스테고사우루스", "🦕", 3 * 해 // 100, 2, None, ("스테고",)), ("트리케라톱스", "🦏", 5 * 해 // 100, 2, None, ("트리케라", "트리케라톱")),
+        ("모사사우루스", "🌊", 10 * 해 // 100, 1, None, ("모사", "모사사")), ("스피노사우루스", "🐊", 20 * 해 // 100, 1, None, ("스피노",)),
+        ("아르젠티노사우루스", "🦕", 50 * 해 // 100, 1, None, ("아르젠티노", "아르헨티노사우루스")),
+        ("티라노사우루스", "🦖", 100 * 해 // 100, 1, None, ("티라노", "티렉스", "티라노사우르스"))]),
 }
-PRICE_MAX = 9999 * 조  # 시세가 움직이는 부동산은 올라도 이 값을 넘지 않음 (신의 영역은 경 단위 고정가)
+PRICE_MAX = 9999 * 조  # 시세가 움직이는 부동산은 올라도 이 값을 넘지 않음 (신의 영역·공룡시대는 고정가)
 PRICE_X = 100  # 위 진열대 정가에 곱하는 배수 (2026-12-26 100배 인상). 월세도 같이 오름
 ITEMS, ALIAS = {}, {}
 for _sh, (_t, _s, _est, _its) in SHELVES.items():
@@ -92,7 +99,7 @@ SELL = {"부동산": 95, "자동차": 80, "명품관": 80}  # 되팔 때 %
 NAMES = {"부동산": "부동산", "자동차": "차고", "명품관": "진열장"}
 CAT_ALIAS = {"부동산": "부동산", "내부동산": "부동산", "자동차": "자동차", "차": "자동차", "내차": "자동차", "내오토바이": "자동차", "내바이크": "자동차",
              "명품관": "명품관", "명품": "명품관", "내명품": "명품관"}
-SHELF_ALIAS = {"오토바이": "오토바이", "바이크": "오토바이", "모터사이클": "오토바이", "시계보석": "시계보석", "요트비행기": "요트비행기", "분양": "분양", "땅": "땅", "랜드마크": "랜드마크", "우주": "우주", "신의영역": "신의영역", "신": "신의영역", "가방": "가방", "시계": "시계보석", "보석": "시계보석",
+SHELF_ALIAS = {"오토바이": "오토바이", "바이크": "오토바이", "모터사이클": "오토바이", "시계보석": "시계보석", "요트비행기": "요트비행기", "분양": "분양", "땅": "땅", "랜드마크": "랜드마크", "우주": "우주", "신의영역": "신의영역", "신": "신의영역", "공룡시대": "공룡시대", "공룡": "공룡시대", "공룡들": "공룡시대", "쥬라기": "공룡시대", "가방": "가방", "시계": "시계보석", "보석": "시계보석",
                "요트": "요트비행기", "비행기": "요트비행기"}
 _PORT, _BASE = (fx_dock.harbor, "항구", "정박", "🛥", ("항공모함", "크루즈", "요트")), (fx_dock.hangar, "격납고", "입고", "🛩", ("전투기", "비행기", "헬기"))
 DOCKS = {"요트": _PORT, "크루즈": _PORT, "항공모함": _PORT, "비행기": _BASE, "헬기": _BASE, "전투기": _BASE}
@@ -243,7 +250,7 @@ def _fade(w, h, start=0.5, dark=215):
 
 def _tile(name, w, h, price, have=0, left=None, sub=None):
     ph = _photo_of(name, w, h).convert("RGBA")
-    ph.alpha_composite(_fade(w, h))
+    ph.alpha_composite(_fade(w, h, .66, 225) if name in fx_dino.DINOS else _fade(w, h))
     d = ImageDraw.Draw(ph)
     d.text((22, h - 76), name, font=fx.ko(34), fill=CREAM, anchor="lm")
     d.text((22, h - 34), short(price), font=fx.ko(28), fill=(244, 208, 130), anchor="lm")
@@ -279,6 +286,8 @@ def board_png(title, sub, tiles, strip=None) -> bytes:
         bgp = os.path.join(PHOTO_DIR, "toon", "제우스의왕좌_bg.jpg")
         if os.path.exists(bgp):
             im = Image.blend(ImageOps.fit(Image.open(bgp).convert("RGB"), (W, H), Image.LANCZOS), im, 0.45)
+    if title == "공룡시대":
+        im = Image.blend(ImageOps.fit(fx_dino.sky(1080, 760, 640, "fire"), (W, H), Image.LANCZOS), im, 0.45)
     d = ImageDraw.Draw(im)
     d.text((P, 58), title, font=fx.ko(50), fill=CREAM, anchor="lm")
     d.text((P, 110), sub, font=fx.ko(23), fill=GOLD, anchor="lm")
@@ -327,7 +336,7 @@ def item_png(name, price, head) -> bytes:
 # ---------------------------------------------------------------- 화면(글 + 그림 + 버튼)
 NOTE = "\n<i>브랜드 이름은 실제 회사와 관계없는 게임 속 이름 · 현금 아님</i>"
 CREDIT_NOTE = "\n<i>사진 출처는 .사진출처</i>"
-NAV_ESTATE = [("🏢 분양", "s.분양"), ("🌱 땅", "s.땅"), ("🏝 랜드마크", "s.랜드마크"), ("🚀 우주", "s.우주"), ("👑 신의 영역", "s.신의영역"), ("💵 월세 받기", "rent"), ("🏠 내 부동산", "m.부동산"), ("🏆 순위", "rank")]
+NAV_ESTATE = [("🏢 분양", "s.분양"), ("🌱 땅", "s.땅"), ("🏝 랜드마크", "s.랜드마크"), ("🚀 우주", "s.우주"), ("👑 신의 영역", "s.신의영역"), ("🦖 공룡시대", "s.공룡시대"), ("💵 월세 받기", "rent"), ("🏠 내 부동산", "m.부동산"), ("🏆 순위", "rank")]
 NAV_LUX = [("👜 가방", "s.가방"), ("💍 시계·보석", "s.시계보석"), ("🛥 요트·비행기", "s.요트비행기"), ("🚗 자동차", "s.자동차"), ("🏍 오토바이", "s.오토바이"), ("💎 내 진열장", "m.명품관"), ("🏆 순위", "rank")]
 NAV_PARK = [("🏁 다시 주차", "park"), ("🚗 자동차 보기", "s.자동차"), ("🏍 오토바이", "s.오토바이"), ("💎 내 진열장", "m.명품관")]
 
@@ -562,6 +571,8 @@ async def show_item(msg, chat, user, name, note=None):
         who = user.full_name[:12]
         plan = (fx_show.slides, (names, f"{who}님의 재산", f"물건 총 {total}"), (who, "slides", tuple(names), total))
         cap = f"🎬 {G.mention(user)} 님의 <b>재산 자랑</b>\n" + " · ".join(f"{n} {have[n][0]:,}" for n in reversed(names)) + f"\n물건 총 <b>{total}</b>"
+    if name in fx_dino.DINOS:
+        cap += "\n🦖 <b>.탑승</b> 으로 타 보기" + (" · 남의 글에 답장으로 <b>.포효</b>" if name == ROAR_ITEM else "")
     nav = [("🎬 전부 이어보기", "wall"), ("💸 팔기", "v"), ("🛍 상점", "store")]
     at = msg if _parked.get(plan[2]) else Fast(msg, cap)
     try:
@@ -600,10 +611,15 @@ async def power(msg, chat, user):
     who, name = user.full_name[:12], tg.full_name[:12] if hit else None
     plan = (fx_power.video, (who, name), (who, "power", name))
     cap = f"⚡ <b>신의 권능</b>\n{G.mention(user)} 님이 {G.mention(tg)} 님에게 천벌을 내렸습니다!" if hit else f"⚡ <b>신의 권능</b>\n{G.mention(user)} 님 강림"
+    await _perform(msg, plan, cap)
+
+
+async def _perform(msg, plan, cap):
+    """버튼 없는 영상 하나 올리기."""
     at = msg if _parked.get(plan[2]) else Fast(msg, cap)
     try:
         media = await _make(plan)
-        m = await at.reply_animation(io.BytesIO(media) if isinstance(media, bytes) else media, filename="power.mp4", width=fx_park.W,
+        m = await at.reply_animation(io.BytesIO(media) if isinstance(media, bytes) else media, filename="show.mp4", width=fx_park.W,
                                       height=fx_park.H, caption=G.prem_fn(cap), parse_mode="HTML")
         if m.animation:
             _parked[plan[2]] = m.animation.file_id
@@ -611,6 +627,48 @@ async def power(msg, chat, user):
         _parked.pop(plan[2], None)
         G._glog.warning("power video failed: %r", e)
         await (at.fail(cap) if at is not msg else G.say(msg, cap))
+
+
+RIDE_WORDS = ("탑승", "공룡탑승", "공룡타기", "라이딩")
+ROAR_ITEM, ROAR_WORDS = "티라노사우루스", ("포효", "공룡포효", "티라노포효", "크아앙", "크아아앙")
+
+
+async def ride(msg, chat, user, name=None):
+    """내 공룡을 타고 달리는 1인칭 영상. 이름이 없으면 제일 비싼 공룡."""
+    mine = sorted((n for n in owned(chat, user.id) if n in fx_dino.DINOS), key=lambda n: ITEMS[n]["price"])
+    if name and name not in fx_dino.DINOS:
+        await G.say(msg, "🦖 탑승은 공룡만 할 수 있어요. 예) <b>.탑승 랩터</b> · 구경은 <b>.공룡시대</b>")
+        return
+    if not mine or name and name not in mine:
+        want = name or "공룡"
+        await G.say(msg, f"🦖 {G.mention(user)} 님, 아직 <b>{want}</b> 주인이 아니에요.\n<b>.공룡시대</b> 에서 데려오면 바로 탈 수 있어요.\n💰 내 지갑 {G.fmt(G.balance(chat, user))}")
+        return
+    key = (chat, user.id, "ride")
+    if time.time() - _park_at.get(key, 0) < 3:
+        return
+    _park_at[key] = time.time()
+    name, who = name or mine[-1], user.full_name[:12]
+    how = {"프테라노돈": "타고 하늘을 납니다", "모사사우루스": "타고 바닷속을 누빕니다"}.get(name, "타고 달립니다")
+    await _perform(msg, (fx_dino.ride, (name, who), (who, "ride", name)), f"{ITEMS[name]['emoji']} {G.mention(user)} 님이 <b>{name}</b>{'을' if name == '프테라노돈' else '를'} {how}!")
+
+
+async def roar(msg, chat, user):
+    """티라노 주인 전용: 답장한 사람이 1인칭으로 쫓기다 꿀꺽. 재미용이라 포인트는 안 변함."""
+    if ROAR_ITEM not in owned(chat, user.id):
+        left = left_of(chat, ROAR_ITEM) != 0
+        await G.say(msg, f"🦖 {G.mention(user)} 님, <b>포효</b>는 <b>{ROAR_ITEM}</b> 주인만 쓸 수 있어요.\n"
+                    + (f"<b>.티라노</b> {short(price_of(ROAR_ITEM))} 을 사면 바로 쓸 수 있어요." if left else "지금은 주인이 있어요. 팔면 살 수 있어요.")
+                    + f"\n💰 내 지갑 {G.fmt(G.balance(chat, user))} · 구경은 <b>.공룡시대</b>")
+        return
+    key = (chat, user.id, "roar")
+    if time.time() - _park_at.get(key, 0) < 3:
+        return
+    _park_at[key] = time.time()
+    tg = _target(msg, user)
+    hit = tg.id != user.id
+    who, name = user.full_name[:12], tg.full_name[:12] if hit else None
+    cap = f"🦖 <b>크아아앙!</b>\n{G.mention(user)} 님의 티라노가 {G.mention(tg)} 님을 꿀꺽!" if hit else f"🦖 <b>크아아앙!</b>\n{G.mention(user)} 님의 티라노가 나타났습니다"
+    await _perform(msg, (fx_dino.roar, (who, name), (who, "roar", name)), cap)
 
 
 def _strip():
@@ -634,7 +692,7 @@ def view_shelf(chat, user, shelf):
            f"사고 싶은 것을 누르세요 · 되팔면 {'시세' if est else '정가'}의 {SELL[cat]}%" + ("" if est else NOTE) + CREDIT_NOTE)
     buy = [(f"{ITEMS[n]['emoji']} {n} {short(p)}" if lf is None or lf else f"{n} 품절", f"b.{ORDER.index(n)}")
            for n, p, _, lf, _ in tiles]
-    return (board_png, (title, sub, tiles, _strip() if est and shelf != "신의영역" else None)), cap, _kb(user.id, buy, NAV_ESTATE if est else NAV_LUX)
+    return (board_png, (title, sub, tiles, _strip() if est and shelf not in ("신의영역", "공룡시대") else None)), cap, _kb(user.id, buy, NAV_ESTATE if est else NAV_LUX)
 
 
 def view_store(chat, user):
@@ -644,7 +702,7 @@ def view_store(chat, user):
     cap = (f"🛍 <b>제주유흥도감 상점</b> · {G.mention(user)} 님\n💰 지갑 <b>{G.fmt(bal)}</b>\n"
            "아래에서 종류를 고른 뒤 사고 싶은 것을 누르세요\n글로 사기: <b>.구매 벤츠</b> · 팔기: <b>.판매 벤츠</b>" + NOTE + CREDIT_NOTE)
     nav = [("🚗 자동차", "s.자동차"), ("🏍 오토바이", "s.오토바이"), ("👜 가방", "s.가방"), ("💍 시계·보석", "s.시계보석"), ("🛥 요트·비행기", "s.요트비행기"),
-           ("🏢 집", "s.분양"), ("🌱 땅", "s.땅"), ("🏝 랜드마크", "s.랜드마크"), ("🚀 우주", "s.우주"), ("👑 신의 영역", "s.신의영역"), ("💸 팔기", "v"), ("🏆 순위", "rank")]
+           ("🏢 집", "s.분양"), ("🌱 땅", "s.땅"), ("🏝 랜드마크", "s.랜드마크"), ("🚀 우주", "s.우주"), ("👑 신의 영역", "s.신의영역"), ("🦖 공룡시대", "s.공룡시대"), ("💸 팔기", "v"), ("🏆 순위", "rank")]
     return (board_png, ("상점", "포인트로 사는 자동차 · 명품 · 부동산", tiles, None)), cap, _kb(user.id, nav)
 
 
@@ -943,7 +1001,7 @@ def credits_text(work=False) -> str:
             cr = json.load(f)
     except OSError:
         return "사진 출처 파일이 없어요."
-    head = "상점 사진 출처</b> (위키미디어 공용 · 크기 조절 · 일부 배경 바꿈 · 신의 영역은 만화풍으로 고쳐서 사용)"
+    head = "상점 사진 출처</b> (위키미디어 공용 · 크기 조절 · 일부 배경 바꿈 · 신의 영역은 만화풍으로 고침 · 공룡은 배경을 새로 그리고 움직이게 고침)"
     if work:
         import fx_work
         cr = fx_work.credits()
@@ -1083,7 +1141,7 @@ async def on_button(update, context) -> None:
 
 async def handle(msg, user, t) -> bool:
     """상점 명령이면 처리하고 True. t = 띄어 쓴 단어 목록."""
-    t = [SIDE_SYN.get(x, x) for x in (["신의영역"] + t[2:] if t[:2] == ["신의", "영역"] else t)]
+    t = [SIDE_SYN.get(x, x) for x in (["신의영역"] + t[2:] if t[:2] == ["신의", "영역"] else ["공룡시대"] + t[2:] if t[:2] == ["공룡", "시대"] else t)]
     if len(t) == 2 and ("".join(t) in RANK_WORDS or "".join(t) in DOCK_WORDS):   # '재산 순위', '요트 정박'
         t = ["".join(t)]
     w, chat = t[0], msg.chat_id
@@ -1137,6 +1195,17 @@ async def handle(msg, user, t) -> bool:
         return True
     if "".join(t) in POWER_WORDS:
         await power(msg, chat, user)
+        return True
+    if "".join(t) in ROAR_WORDS:
+        await roar(msg, chat, user)
+        return True
+    if len(t) <= 2 and ("".join(t) in RIDE_WORDS or w in RIDE_WORDS or t[-1] == "탑승"):
+        word = "" if "".join(t) in RIDE_WORDS else t[1] if w in RIDE_WORDS else w
+        name = ALIAS.get(word.lower())
+        if word and not name:
+            await G.say(msg, "🦖 공룡 이름을 확인해 주세요. 예) <b>.탑승 랩터</b> · 그냥 <b>.탑승</b> 도 돼요")
+        else:
+            await ride(msg, chat, user, name)
         return True
     if w in ("자랑", "영상", "보기", "컬렉션") and len(t) <= 3 or t in (["발사"], ["로켓", "발사"], ["로켓발사"]):
         word = "로켓" if "발사" in "".join(t) else "".join(t[1:])

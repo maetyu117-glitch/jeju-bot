@@ -58,8 +58,15 @@ def _frame_box(im):
     return (w, h), ((w - W) // 2, (h - H) // 2)
 
 
+def _dino(name):
+    return os.path.exists(os.path.join(BASE, "dino", f"{name}.webp"))
+
+
 def scene(name):
     """이름 → (0~1 시각을 받아 화면을 그리는 함수)"""
+    if _dino(name):
+        import fx_dino
+        return fx_dino.scene(name)
     if name in GODS:
         bg = _open("toon", f"{name}_bg.jpg").convert("RGB").resize((W, H), Image.LANCZOS)
         fg = _open("toon", f"{name}_fg.png").convert("RGBA").resize((W, H), Image.LANCZOS)
@@ -170,7 +177,7 @@ def _shine(fr, t, rnd):
 def show(name, title, foot) -> bytes:
     if name == "로켓":
         return rocket(title, foot)
-    f, dur = scene(name), 4.6
+    f, dur, dino = scene(name), 4.6, _dino(name)
     r = random.Random(len(name) + ord(name[0]))
     sp = [(r.uniform(60, W - 60), r.uniform(80, H - 120), r.uniform(.32, .85), r.uniform(9, 22)) for _ in range(16)]
 
@@ -179,9 +186,12 @@ def show(name, title, foot) -> bytes:
     def frames(idx):
         for i in idx:
             t = i / n
+            if dino and i == 0:  # 첫 장면은 표지
+                t = .26 if name == "모사사우루스" else .66
             fr = f(t)
-            _shine(fr, t, sp)
-            k = min(1, .55 + t / .10)
+            if not dino:
+                _shine(fr, t, sp)
+            k = 1 if dino else min(1, .55 + t / .10)
             if k < 1:
                 fr = ImageEnhance.Brightness(fr).enhance(k)
             _titles(fr, title, foot, fx.ease_out(fx.prog(t, .55, .12)))
@@ -200,7 +210,7 @@ def slides(names, title, foot) -> bytes:
             n += 16 if last else 0
             for i in range(n + 1):
                 t = i / n
-                fr = f(.25 + .75 * t if nm in SPACE or nm in FLY or nm in GODS else t)
+                fr = f((.06 + .24 * t if nm == "모사사우루스" else .22 + .60 * t) if _dino(nm) else .25 + .75 * t if nm in SPACE or nm in FLY or nm in GODS else t)
                 if prev is not None and i < 6:
                     fr = Image.blend(prev, fr, (i + 1) / 7)
                 raw = fr.copy() if i == n else None
