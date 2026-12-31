@@ -258,14 +258,8 @@ def _draw_cell(fr, c, cx, cy, scale=1.0, alpha=1.0, glow=0.0):
 
 
 def _fmt(n):
-    n = int(round(n))
-    if n >= 10**20:
-        h, g = divmod(n // 10**16, 10**4)
-        return f"{h:,}해" + (f" {g:,}경" if g else "")
-    if n >= 10**12:  # 칸을 넘지 않게 짧게
-        g, j = divmod(n // 10**12, 10**4)
-        return " ".join(x for x in (f"{g:,}경" if g else "", f"{j:,}조" if j else "") if x)
-    return f"{n:,}P"
+    import games
+    return games.fmt(round(n))
 
 
 # ---------------------------------------------------------------- 영상

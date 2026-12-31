@@ -152,15 +152,17 @@ HAE = 10**20
 
 
 def fmt(n: int) -> str:
-    n = int(n)
-    if abs(n) < HAE:
-        return f"{n:,}P"
-    out, m = [], abs(n)  # 1해부터는 숫자가 너무 길어 '1해 778경 5,000조P'
-    for u, v in (("해", HAE), ("경", 10**16), ("조", 10**12)):
-        q, m = divmod(m, v)
+    """금액은 어디서나 '1경 2,345조' 식으로 (큰 단위 두 개까지). 1만 미만은 '3,000P'."""
+    n, sign = abs(int(n)), "-" if int(n) < 0 else ""
+    if n < 10**8:
+        q, m = divmod(n, 10**4)
+        return sign + (f"{q:,}만" + (f" {m:,}" if m else "") if q else f"{m:,}P")
+    out = []
+    for u, v in (("해", HAE), ("경", 10**16), ("조", 10**12), ("억", 10**8), ("만", 10**4)):
+        q, n = divmod(n, v)
         if q:
             out.append(f"{q:,}{u}")
-    return ("-" if n < 0 else "") + " ".join(out) + "P"
+    return sign + " ".join(out[:2])
 
 
 UNIT_BIG = {"조": 10**12, "억": 10**8, "만": 10**4}

@@ -35,7 +35,7 @@ async def main():
         await asyncio.sleep(0)
         now = db.execute("SELECT points FROM wallet WHERE user_id=1").fetchone()[0]
         for p in path: acts[p] = acts.get(p, 0) + 1
-        ok = f"{now:,}P" in cap[0] and all(k in ("deal", "InputMediaAnimation") for k in kinds)
+        ok = G.fmt(now) in cap[0] and all(k in ("deal", "InputMediaAnimation") for k in kinds)
         print("OK " if ok else "!!!", "".join(path), f"{(now - 10**18) / 10**16:+.1f}경", len(kinds), "장면")
     print("쓴 버튼", acts, "남은 판", db.execute("SELECT count(*) FROM kv WHERE k LIKE 'bj:%'").fetchone()[0])
 asyncio.run(main())

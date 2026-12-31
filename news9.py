@@ -23,16 +23,47 @@ def setup(owner) -> None:
     G.db.executescript("""
     CREATE TABLE IF NOT EXISTS daylog(ts REAL, chat_id INTEGER, user_id INTEGER, kind TEXT, name TEXT, amt INTEGER, other INTEGER);
     CREATE TABLE IF NOT EXISTS daychat(hour INTEGER, chat_id INTEGER, user_id INTEGER, n INTEGER, PRIMARY KEY(hour, chat_id, user_id));
+    CREATE TABLE IF NOT EXISTS game_rec(chat_id INTEGER, user_id INTEGER, game TEXT, win INTEGER DEFAULT 0, lose INTEGER DEFAULT 0, tie INTEGER DEFAULT 0,
+        PRIMARY KEY(chat_id, user_id, game));
     """)
+    if not G.db.execute("SELECT 1 FROM kv WHERE k='game_rec:from_daylog'").fetchone():  # 남아 있던 지난 판들도 한 번만 옮겨 담음
+        for chat, uid, kind, name, amt, other in G.db.execute("SELECT chat_id, user_id, kind, name, amt, other FROM daylog WHERE kind IN ('game','duel')").fetchall():
+            _count(chat, uid, kind, name, amt, other)
+        G.db.execute("INSERT INTO kv(k, v) VALUES('game_rec:from_daylog', '1')")
     G.db.execute("DELETE FROM daylog WHERE ts<?", (time.time() - 8 * DAY,))
     G.db.execute("DELETE FROM daychat WHERE hour<?", (int(time.time() - 8 * DAY) // 3600,))
     G.db.commit()
+
+
+def _count(chat, uid, kind, name, amt, other) -> None:
+    """게임 전적 (.내정보 의 승패·승률). 본전이면 무승부."""
+    if kind == "game":
+        rows = [(uid, name, "tie" if amt == 0 else "win" if amt > 0 else "lose")]
+    elif kind == "duel":
+        rows = [(uid, "대결", "win"), (other, "대결", "lose")]
+    else:
+        return
+    for u, g, k in rows:
+        G.db.execute("INSERT OR IGNORE INTO game_rec(chat_id, user_id, game) VALUES(?,?,?)", (chat, u, g))
+        G.db.execute(f"UPDATE game_rec SET {k}={k}+1 WHERE chat_id=? AND user_id=? AND game=?", (chat, u, g))
+
+
+def record(chat, uid, only=None) -> str:
+    """'승률 52.3% · 23승 21패 2무'. only 가 있으면 그 이름으로 끝나는 게임만."""
+    w = l = t = 0
+    for g, a, b, c in G.db.execute("SELECT game, win, lose, tie FROM game_rec WHERE chat_id=? AND user_id=?", (chat, uid)):
+        if not only or g.endswith(only):
+            w, l, t = w + a, l + b, t + c
+    if not w + l + t:
+        return "아직 기록 없음"
+    return (f"승률 <b>{w * 100 / (w + l):.1f}%</b> · " if w + l else "") + f"{w:,}승 {l:,}패" + (f" {t:,}무" if t else "")
 
 
 def note(chat, uid, kind, name="", amt=0, other=0) -> None:
     """오늘 있었던 일 한 줄. 실패해도 게임은 멈추지 않음."""
     try:
         G.db.execute("INSERT INTO daylog VALUES(?,?,?,?,?,?,?)", (time.time(), chat, uid, kind, name, int(amt), other))
+        _count(chat, uid, kind, name, amt, other)
         G.db.commit()
     except Exception as e:
         log.warning("news note failed: %r", e)

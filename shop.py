@@ -337,7 +337,7 @@ def item_png(name, price, head) -> bytes:
 NOTE = "\n<i>브랜드 이름은 실제 회사와 관계없는 게임 속 이름 · 현금 아님</i>"
 CREDIT_NOTE = "\n<i>사진 출처는 .사진출처</i>"
 NAV_ESTATE = [("🏢 분양", "s.분양"), ("🌱 땅", "s.땅"), ("🏝 랜드마크", "s.랜드마크"), ("🚀 우주", "s.우주"), ("👑 신의 영역", "s.신의영역"), ("🦖 공룡시대", "s.공룡시대"), ("💵 월세 받기", "rent"), ("🏠 내 부동산", "m.부동산"), ("🏆 순위", "rank")]
-NAV_LUX = [("👜 가방", "s.가방"), ("💍 시계·보석", "s.시계보석"), ("🛥 요트·비행기", "s.요트비행기"), ("🚗 자동차", "s.자동차"), ("🏍 오토바이", "s.오토바이"), ("💎 내 진열장", "m.명품관"), ("🏆 순위", "rank")]
+NAV_LUX = [("👜 가방", "s.가방"), ("💍 시계·보석", "s.시계보석"), ("🛥 요트·항공", "s.요트비행기"), ("🚗 자동차", "s.자동차"), ("🏍 오토바이", "s.오토바이"), ("💎 내 진열장", "m.명품관"), ("🏆 순위", "rank")]
 NAV_PARK = [("🏁 다시 주차", "park"), ("🚗 자동차 보기", "s.자동차"), ("🏍 오토바이", "s.오토바이"), ("💎 내 진열장", "m.명품관")]
 
 
@@ -386,12 +386,41 @@ def _btn(text, data, act):
     return InlineKeyboardButton(text, callback_data=data, api_kwargs=extra or None)
 
 
+FIT = {2: 9.85, 3: 6.05}  # 폰에서 한 줄에 2개·3개 놓을 때 잘리지 않는 글자 폭 (한글 한 글자 = 1)
+
+
+def _wide(t) -> float:
+    return sum(1.0 if "가" <= c <= "힣" else 1.4 if ord(c) > 0x2100 and c != "\ufe0f" else 0 if c == "\ufe0f" else 0.3 if c in " ,.·" else 0.55 for c in t)
+
+
+def _pack(group, n):
+    """버튼 줄 나누기: 폰에서 글자가 안 잘리고, 마지막에 하나만 덩그러니 남지 않게."""
+    group, rows = list(group), []
+    while group:
+        k = min(n, len(group))
+        while k > 1 and max(_wide(t) for t, _ in group[:k]) > FIT[k] or n == 3 and k == 3 and len(group) == 4:
+            k -= 1
+        rows.append(group[:k])
+        group = group[k:]
+    return rows
+
+
+def nick(n) -> str:
+    """버튼용 짧은 이름 (공룡은 이름이 길어 줄임)."""
+    return n[:-4] if n in fx_dino.DINOS and n.endswith("사우루스") else n
+
+
+def _tag(n: int) -> str:
+    """버튼에 넣는 짧은 값: 2조 7,600억 → 2.76조 (정확한 값은 그림과 확인 화면에)"""
+    for unit, name in ((해, "해"), (10000 * 조, "경"), (조, "조"), (억, "억"), (만, "만")):
+        if n >= unit:
+            v = n * 100 // unit / 100
+            return f"{v:,.0f}{name}" if v >= 100 else f"{v:,.2f}".rstrip("0").rstrip(".") + name
+    return f"{n:,}P"
+
+
 def _kb(uid, buy=(), nav=()):
-    rows = []
-    for group, n in ((buy, 2), (nav, 3)):
-        bs = [_btn(t, f"sh:{uid}:{a}", a) for t, a in group]
-        rows += [bs[i:i + n] for i in range(0, len(bs), n)]
-    return InlineKeyboardMarkup(rows)
+    return InlineKeyboardMarkup([[_btn(t, f"sh:{uid}:{a}", a) for t, a in row] for group, n in ((buy, 2), (nav, 3)) for row in _pack(group, n)])
 
 
 class _Files(dict):
@@ -506,7 +535,7 @@ async def dock(msg, chat, user, name, note=None, only=False):
     _park_at[key] = time.time()
     fn, args, vk = _dock_plan(user.full_name[:12], fleet)
     cap = note or f"{icon} {G.mention(user)} 님의 <b>{place}</b>\n" + " · ".join(f"{n} <b>{q:,}</b>" for n, q in fleet) + f"\n평가액 <b>{short(sum(ITEMS[n]['price'] * q for n, q in fleet))}</b>"
-    nav = [(f"{icon} 다시 보기", f"dock.{name}"), ("🛥 요트·비행기", "s.요트비행기"), ("💎 내 진열장", "m.명품관")]
+    nav = [(f"{icon} 다시 보기", f"dock.{name}"), ("🛥 요트·항공", "s.요트비행기"), ("💎 내 진열장", "m.명품관")]
     at = msg
     try:
         media = _parked.get(vk)
@@ -690,7 +719,7 @@ def view_shelf(chat, user, shelf):
     cat = ITEMS[names[0]]["cat"]
     cap = (f"{'🏠' if est else '🛍'} <b>{title}</b> · {G.mention(user)} 님\n💰 지갑 <b>{G.fmt(bal)}</b>\n"
            f"사고 싶은 것을 누르세요 · 되팔면 {'시세' if est else '정가'}의 {SELL[cat]}%" + ("" if est else NOTE) + CREDIT_NOTE)
-    buy = [(f"{ITEMS[n]['emoji']} {n} {short(p)}" if lf is None or lf else f"{n} 품절", f"b.{ORDER.index(n)}")
+    buy = [(f"{nick(n)} {_tag(p)}" if lf is None or lf else f"{nick(n)} 품절", f"b.{ORDER.index(n)}")
            for n, p, _, lf, _ in tiles]
     return (board_png, (title, sub, tiles, _strip() if est and shelf not in ("신의영역", "공룡시대") else None)), cap, _kb(user.id, buy, NAV_ESTATE if est else NAV_LUX)
 
@@ -701,8 +730,8 @@ def view_store(chat, user):
     tiles = _tiles(chat, ("에르메스", "롤렉스", "페라리", "지구", "롤스로이스"), have)
     cap = (f"🛍 <b>제주유흥도감 상점</b> · {G.mention(user)} 님\n💰 지갑 <b>{G.fmt(bal)}</b>\n"
            "아래에서 종류를 고른 뒤 사고 싶은 것을 누르세요\n글로 사기: <b>.구매 벤츠</b> · 팔기: <b>.판매 벤츠</b>" + NOTE + CREDIT_NOTE)
-    nav = [("🚗 자동차", "s.자동차"), ("🏍 오토바이", "s.오토바이"), ("👜 가방", "s.가방"), ("💍 시계·보석", "s.시계보석"), ("🛥 요트·비행기", "s.요트비행기"),
-           ("🏢 집", "s.분양"), ("🌱 땅", "s.땅"), ("🏝 랜드마크", "s.랜드마크"), ("🚀 우주", "s.우주"), ("👑 신의 영역", "s.신의영역"), ("🦖 공룡시대", "s.공룡시대"), ("💸 팔기", "v"), ("🏆 순위", "rank")]
+    nav = [("🚗 자동차", "s.자동차"), ("🏍 오토바이", "s.오토바이"), ("👜 가방", "s.가방"), ("💍 시계·보석", "s.시계보석"), ("🛥 요트·항공", "s.요트비행기"),
+           ("🏢 집", "s.분양"), ("🌱 땅", "s.땅"), ("🏝 랜드마크", "s.랜드마크"), ("🚀 우주", "s.우주"), ("👑 신의 영역", "s.신의영역"), ("🦖 공룡시대", "s.공룡시대"), ("💵 월세 받기", "rent"), ("💸 팔기", "v"), ("🏆 순위", "rank")]
     return (board_png, ("상점", "포인트로 사는 자동차 · 명품 · 부동산", tiles, None)), cap, _kb(user.id, nav)
 
 
@@ -770,14 +799,17 @@ def rank_text(chat) -> str:
     for uid, qty, p in G.db.execute("SELECT h.user_id, h.qty, s.price FROM holdings h JOIN stocks s ON s.name=h.name WHERE h.chat_id=? AND h.qty>0", (chat,)):
         stock[uid] = stock.get(uid, 0) + qty * p
         tot[uid] = tot.get(uid, 0) + qty * p
-    if not tot:
-        return "🏆 아직 아무도 산 사람이 없어요. 첫 주인이 되어 보세요!"
-    out, top = ["🏆 <b>재산 순위</b> <i>(부동산 · 명품 · 자동차 · 주식)</i>"], []
+    cash = {uid: int(p or 0) for uid, p in G.db.execute("SELECT user_id, points FROM wallet WHERE chat_id=?", (chat,))}
+    for uid, p in cash.items():  # 지갑에 가진 돈까지 합쳐서
+        tot[uid] = tot.get(uid, 0) + p
+    if not any(tot.values()):
+        return "🏆 아직 아무도 없어요. <b>.출석</b> 부터 시작해 보세요!"
+    out, top = ["🏆 <b>재산 순위</b> <i>(지갑 + 물건 + 주식 전부)</i>"], []
     for i, (uid, v) in enumerate(sorted(tot.items(), key=lambda x: -x[1])[:10]):
         r = G.db.execute("SELECT name FROM wallet WHERE chat_id=? AND user_id=?", (chat, uid)).fetchone()
         nm = html.escape((r[0] if r else "") or "이름 없음")
         top.append((fx_misc.clean(r[0] if r else ""), short(v)))
-        out.append(f"{('🥇', '🥈', '🥉')[i] if i < 3 else f'{i + 1}.'} {nm} <b>{short(v)}</b>" + (f" · 대표 {best[uid]}" if uid in best else "") + (f" · 📈 주식 {short(stock[uid])}" if uid in stock else ""))
+        out.append(f"{('🥇', '🥈', '🥉')[i] if i < 3 else f'{i + 1}.'} {nm} <b>{short(v)}</b> · 💰 {short(cash.get(uid, 0))}" + (f" · 대표 {best[uid]}" if uid in best else "") + (f" · 📈 주식 {short(stock[uid])}" if uid in stock else ""))
     _rank_top[chat] = tuple(top[:3])
     return "\n".join(out)
 
@@ -848,7 +880,7 @@ def view_sell(chat, user, head=None):
     total = sum(sell_value(n, have[n][0], mk) for n in names)
     cap += f"무엇을 팔까요?\n버튼에 적힌 값이 받는 포인트예요 (전부 <b>{short(total)}</b>)\n💰 지갑 {G.fmt(bal)}"
     tiles = [(n, sell_value(n, have[n][0], mk), have[n][0], None, None) for n in reversed(names[:9])]
-    btn = [(f"{ITEMS[n]['emoji']} {n}{f' {have[n][0]:,}개' if have[n][0] > 1 else ''} {short(sell_value(n, have[n][0], mk))}", f"x.{ORDER.index(n)}") for n in names]
+    btn = [(f"{nick(n)}{f' {have[n][0]:,}개' if have[n][0] > 1 else ''} {_tag(sell_value(n, have[n][0], mk))}", f"x.{ORDER.index(n)}") for n in names]
     if len(names) > 1:
         btn.append(("💸 전부 팔기", "x.all"))
     return (board_png, ("팔기", f"전부 팔면 {short(total)}", tiles, None)), cap, _kb(user.id, btn, [("↩️ 상점", "store")])

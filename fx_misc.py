@@ -24,9 +24,9 @@ LOTTO_REVEAL, FISH_REVEAL = 6.0, 2.9
 
 
 def _p(n):
-    """금액 글자. 1해부터는 숫자가 화면을 넘으니 '1해 778경' 으로."""
-    from duel import short
-    return f"{n:,}P" if n < 10**20 else short(n)
+    """금액 글자 (방 글과 같은 '1경 2,345조' 모양)."""
+    import games
+    return games.fmt(n)
 
 
 def clean(s, n=10):
@@ -437,7 +437,7 @@ def trade(title, stock, side, qty, price, prev, total, profit=None) -> bytes:
     pts = [(80 + 640 * u, y0 + (y1 - y0) * fx.ease_in_out(u) + 26 * math.sin(u * 23) * math.sin(u * math.pi)) for u in np.linspace(0, 1, 90)]
     head = _w(stock, 58, WHITE)
     mark = _w(f"{side} 체결", 104, face)
-    s2 = f"{qty:,}주 × {price:,}P = {_p(total)}"
+    s2 = f"{qty:,}주 × {_p(price)} = {_p(total)}"
     line = _w(s2, 42, WHITE)
     pl = None if profit is None else _w(f"수익 +{_p(profit)}" if profit > 0 else f"손실 -{_p(-profit)}" if profit < 0 else "본전", 52, GOLD if profit > 0 else BLUE if profit < 0 else WHITE)
 
@@ -456,8 +456,8 @@ def trade(title, stock, side, qty, price, prev, total, profit=None) -> bytes:
             _add(fr, _glow(150, col, .9), x, y)
             d = ImageDraw.Draw(fr)
             d.ellipse((x - 10, y - 10, x + 10, y + 10), fill=(255, 255, 255))
-            d.text((84, y0 + 34), f"직전 {prev:,}P", font=fx.ko(24), fill=(170, 184, 214), anchor="lm", stroke_width=2, stroke_fill=(8, 10, 20))
-            d.text((x + 24, y), f"{int(prev + (price - prev) * k):,}P", font=fx.ko(38), fill=(255, 255, 255), anchor="lm", stroke_width=3, stroke_fill=(8, 10, 20))
+            d.text((84, y0 + 34), f"직전 {_p(prev)}", font=fx.ko(24), fill=(170, 184, 214), anchor="lm", stroke_width=2, stroke_fill=(8, 10, 20))
+            d.text((x + 24, y), _p(prev + (price - prev) * k), font=fx.ko(38), fill=(255, 255, 255), anchor="lm", stroke_width=3, stroke_fill=(8, 10, 20))
             _stamp(fr, head, W / 2, 104)
             p = t - 1.9
             if p > 0:
@@ -500,7 +500,7 @@ def market(rows) -> bytes:
                 fr.paste(ImageChops.screen(fr, ImageChops.screen(lay, lay.filter(Blur(8)))), (0, 0))
                 d = ImageDraw.Draw(fr)
                 d.text((78 + dx, y + 40), n, font=fx.ko(32), fill=(255, 255, 255), anchor="lm")
-                d.text((W - 196 + dx, y + 40), f"{int(v + (p - v) * k):,}P", font=fx.ko(34), fill=(255, 255, 255), anchor="rm")
+                d.text((W - 196 + dx, y + 40), _p(v + (p - v) * k), font=fx.ko(34), fill=(255, 255, 255), anchor="rm")
                 d.text((W - 74 + dx, y + 40), f"{'+' if r > 0 else ''}{r * 100 * k:.1f}%", font=fx.ko(28), fill=col, anchor="rm")
             _tag(fr, "")
             yield fr

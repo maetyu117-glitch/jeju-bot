@@ -659,6 +659,9 @@ async def do_myinfo(msg: Message, user) -> None:
                    f"┣ 칭호 <b>{title_of(lv)}</b>\n"
                    f"┣ 레벨 <b>Lv.{lv}</b>  {bar}\n"
                    f"┣ 경험치 <b>{row['xp']} XP</b> (다음 레벨까지 {nxt})\n"
+                   f"┣ 💰 지갑 <b>{games.fmt(games.balance(msg.chat_id, user))}</b>\n"
+                   f"┣ 🎮 게임 전체 {news9.record(msg.chat_id, user.id)}\n"
+                   f"┣ 🃏 바카라 {news9.record(msg.chat_id, user.id, '바카라')}\n"
                    f"┣ 💼 직업 <b>{salary.job(lv)[0]}</b> · 월급 <b>{duel_short(salary.job(lv)[1])}</b>\n"
                    f"┗ 📅 출석 총 {row['attend_total']}일 · 🔥 연속 {row['streak']}일")
 

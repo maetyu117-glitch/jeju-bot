@@ -13,6 +13,19 @@ G._tick_stocks(); p = db.execute("SELECT price FROM stocks WHERE name='감귤바
 base = S.price_of("롤렉스"); q = base * 3 // p
 db.execute("INSERT INTO holdings VALUES(?,2,'감귤바이오',?,1)", (C, q)); db.execute("INSERT INTO holdings VALUES(?,1,'감귤바이오',?,1)", (C, q // 3))
 t = S.rank_text(C); print(t); a = t.split("\n")
-ok("주식만 가진 사람도 1위", a[1].startswith("🥇 나") and "주식" in a[1] and "대표" not in a[1]); ok("물건 + 주식", a[2].startswith("🥈 가") and S.short(base + q // 3 * p) in a[2] and "대표 롤렉스" in a[2])
-ok("없는 사람은 안 나옴", len(a) == 3); db.execute("UPDATE holdings SET qty=? WHERE user_id=2 AND chat_id=?", (890 * 10**16 // p, C)); ok("큰 금액", "889경" in S.rank_text(C) or "890경" in S.rank_text(C))
+ok("주식만 가진 사람도 1위", a[1].startswith("🥇 나") and "주식" in a[1] and "대표" not in a[1]); ok("물건 + 주식", a[2].startswith("🥈 가") and S.short(base + q // 3 * p + G.balance(C, N(id=1, full_name="가"))) in a[2] and "대표 롤렉스" in a[2])
+ok("지갑만 가진 사람도 나옴", len(a) == 4 and "💰" in a[3]); db.execute("UPDATE holdings SET qty=? WHERE user_id=2 AND chat_id=?", (890 * 10**16 // p, C)); ok("큰 금액", "889경" in S.rank_text(C) or "890경" in S.rank_text(C))
+G.add_points(C, 3, 5000 * 10**20); db.commit(); t = S.rank_text(C).split("\n"); ok("지갑 5,000해면 1위", t[1].startswith("🥇 다 <b>5,000해") and "💰 5,000해" in t[1])
+ok("금액 모양", [G.fmt(x) for x in (0, 3000, 12345, 10**8, 56389416 * 10**11, 10**20 + 778 * 10**16 + 5 * 10**15, -3 * 10**12)] == ["0P", "3,000P", "1만 2,345", "1억", "563경 8,941조", "1해 778경", "-3조"])
+import news9
+db.execute("DELETE FROM kv WHERE k='game_rec:from_daylog'"); db.execute("DROP TABLE IF EXISTS game_rec"); news9.setup(3)
+n = db.execute("SELECT count(*) FROM daylog WHERE kind='game'").fetchone()[0]; m = db.execute("SELECT sum(win+lose+tie) FROM game_rec WHERE game!='대결'").fetchone()[0]; ok(f"지난 {n}판 옮김", n == m)
+news9.setup(3); ok("두 번 안 옮김", m == db.execute("SELECT sum(win+lose+tie) FROM game_rec WHERE game!='대결'").fetchone()[0])
+for g, v in (("바카라", 5), ("8바카라", 5), ("바카라", -5), ("바카라", 0), ("슬롯", -1)): news9.note(C, 1, "game", g, v)
+news9.note(C, 1, "duel", "주사위", 10, 2)
+ok("바카라 승률", news9.record(C, 1, "바카라") == "승률 <b>66.7%</b> · 2승 1패 1무"); ok("전체 승률", news9.record(C, 1) == "승률 <b>60.0%</b> · 3승 2패 1무"); ok("대결 진 사람", news9.record(C, 2) == "승률 <b>0.0%</b> · 0승 1패" and "없음" in news9.record(C, 9))
+import asyncio
+said = []
+async def say(m, x, **k): said.append(x)
+B.say = say; B.db = db; asyncio.run(B.do_myinfo(N(chat_id=C), N(id=1, full_name="가"))); print(said[-1]); ok(".내정보", "💰 지갑 <b>1만</b>" in said[-1] and "🃏 바카라" in said[-1])
 print("문제", len(bad), bad)
