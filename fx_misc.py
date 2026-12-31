@@ -23,6 +23,12 @@ RED, BLUE = ((255, 226, 214), (255, 96, 80), (190, 24, 40)), ((222, 240, 255), (
 LOTTO_REVEAL, FISH_REVEAL = 6.0, 2.9
 
 
+def _p(n):
+    """금액 글자. 1해부터는 숫자가 화면을 넘으니 '1해 778경' 으로."""
+    from duel import short
+    return f"{n:,}P" if n < 10**20 else short(n)
+
+
 def clean(s, n=10):
     """글꼴에 없는 글자(이모지 등)를 뺀 이름."""
     s = re.sub(r"[^가-힣ㄱ-ㅎㅏ-ㅣA-Za-z0-9 .,_+\-()]", "", s or "").strip()
@@ -85,7 +91,7 @@ def money(title, amount, foot, photo=None, stamp=None) -> bytes:
     r = random.Random(4)
     drops = [(r.uniform(20, W - 20), r.uniform(0, 2.3), r.uniform(560, 860), r.uniform(.55, 1.15), r.randrange(8)) for _ in range(130)]
     pile = sorted(((r.gauss(W / 2, 250), r.uniform(0, 1), r.uniform(.7, 1.1), r.randrange(8)) for _ in range(230)), key=lambda p: -p[1])
-    end, ft = _w(f"+{amount:,}P", 104, GOLD), _w(foot, 44, WHITE)
+    end, ft = _w(f"+{_p(amount)}", 104, GOLD), _w(foot, 44, WHITE)
 
     def frames(idx):
         for i in idx:
@@ -108,7 +114,7 @@ def money(title, amount, foot, photo=None, stamp=None) -> bytes:
                     fr.paste(c, (int(x), int(y)), c)
             _add(fr, _glow(760, (255, 180, 60), (.15 if photo else .35) + .4 * hit), W / 2, H * .44)
             v = amount if t >= 2.35 else int(amount * k)
-            _stamp(fr, end if v == amount else _w.__wrapped__(f"+{v:,}P", 104, GOLD), W / 2, H * .43, 1 + .16 * hit)
+            _stamp(fr, end if v == amount else _w.__wrapped__(f"+{_p(v)}", 104, GOLD), W / 2, H * .43, 1 + .16 * hit)
             if stamp and t > 2.5:
                 e = min(1, (t - 2.5) / .14)
                 s = _w(stamp, 74, RED).rotate(12, Image.BICUBIC, expand=True)
@@ -137,7 +143,7 @@ def send(a, b, amount) -> bytes:
         d.text((150, 252), name, font=fx.ko(34 if len(name) < 8 else 27), fill=(255, 255, 255), anchor="mm", stroke_width=3, stroke_fill=(10, 8, 20))
         return im
     pa, pb = plate(a, (150, 180, 240)), plate(b, (255, 200, 90))
-    end, done = _w(f"{amount:,}P", 88, GOLD), _w(f"{b}님에게 송금 완료!", 50, WHITE)
+    end, done = _w(f"{_p(amount)}", 88, GOLD), _w(f"{b}님에게 송금 완료!", 50, WHITE)
 
     def frames(idx):
         for i in idx:
@@ -159,7 +165,7 @@ def send(a, b, amount) -> bytes:
                     fr.paste(c, (int(ax + (bx - ax) * e - c.width / 2), int(cy - 50 + dy * (1 - abs(2 * p - 1)) - up * math.sin(p * math.pi) - c.height / 2)), c)
             if t > .6:
                 v = amount if t >= 2.5 else int(amount * k)
-                _stamp(fr, end if v == amount else _w.__wrapped__(f"{v:,}P", 88, GOLD), W / 2, H * .79, 1 + .14 * hit)
+                _stamp(fr, end if v == amount else _w.__wrapped__(f"{_p(v)}", 88, GOLD), W / 2, H * .79, 1 + .14 * hit)
             p = fx.ease_out(fx.prog(t, 2.7, .3))
             if p:
                 _stamp(fr, done, W / 2, H * .92, 1, p)
@@ -196,7 +202,7 @@ def lotto(title, mine, draw, prize) -> bytes:
     r = random.Random(7)
     mv = [(n, r.uniform(0, 6.3), r.uniform(5, 9), r.uniform(.3, 1), r.uniform(0, 6.3), r.uniform(6, 11)) for n in range(1, 46)]
     hits = len(set(mine) & set(draw))
-    res = _w(f"{hits}개 적중!  +{prize:,}P" if prize else f"{hits}개 적중 · 꽝", 74, GOLD if prize else WHITE)
+    res = _w(f"{hits}개 적중!  +{_p(prize)}" if prize else f"{hits}개 적중 · 꽝", 74, GOLD if prize else WHITE)
     cx, cy, R = W / 2, 196, 150
     parts = fx.confetti(90, W, H, 5)
 
@@ -430,9 +436,9 @@ def trade(title, stock, side, qty, price, prev, total, profit=None) -> bytes:
     pts = [(80 + 640 * u, y0 + (y1 - y0) * fx.ease_in_out(u) + 26 * math.sin(u * 23) * math.sin(u * math.pi)) for u in np.linspace(0, 1, 90)]
     head = _w(stock, 58, WHITE)
     mark = _w(f"{side} 체결", 104, face)
-    s2 = f"{qty:,}주 × {price:,}P = {total:,}P"
+    s2 = f"{qty:,}주 × {price:,}P = {_p(total)}"
     line = _w(s2, 42, WHITE)
-    pl = None if profit is None else _w(f"수익 +{profit:,}P" if profit > 0 else f"손실 -{-profit:,}P" if profit < 0 else "본전", 52, GOLD if profit > 0 else BLUE if profit < 0 else WHITE)
+    pl = None if profit is None else _w(f"수익 +{_p(profit)}" if profit > 0 else f"손실 -{_p(-profit)}" if profit < 0 else "본전", 52, GOLD if profit > 0 else BLUE if profit < 0 else WHITE)
 
     def frames(idx):
         for i in idx:

@@ -37,6 +37,8 @@ import logging
 import os
 import re
 import sqlite3
+
+import bigdb
 import time
 import xml.etree.ElementTree as ET
 from collections import defaultdict, deque
@@ -69,7 +71,7 @@ log = logging.getLogger("jejubot")
 logging.getLogger("apscheduler").setLevel(logging.ERROR)  # 몇 초마다 도는 일은 기록하지 않음
 
 # ---------------------------------------------------------------- DB
-db = sqlite3.connect(BASE / "jeju.db", check_same_thread=False)
+db = bigdb.connect(BASE / "jeju.db", check_same_thread=False)  # 해 단위까지
 db.executescript("""
 CREATE TABLE IF NOT EXISTS users(
   chat_id INTEGER, user_id INTEGER, name TEXT, xp INTEGER DEFAULT 0,

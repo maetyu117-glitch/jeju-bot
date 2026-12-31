@@ -3,7 +3,7 @@ import os, sqlite3, sys
 from types import SimpleNamespace as N
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT)
 import bot as B, games as G, shop as S
-db = sqlite3.connect(":memory:"); sqlite3.connect(os.path.join(ROOT, "jeju.db")).backup(db); db.row_factory = B.db.row_factory
+db = __import__("bigdb").connect(":memory:"); sqlite3.connect(os.path.join(ROOT, "jeju.db")).backup(db); db.row_factory = B.db.row_factory
 G.setup(db, None, B.mention, B.prem); S.init(db); C = -7; bad = []
 def ok(n, c): print("OK " if c else "!!!", n); c or bad.append(n)
 ok("아무도 없으면 안내", "아무도" in S.rank_text(C))

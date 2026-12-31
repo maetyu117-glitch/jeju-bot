@@ -2,7 +2,7 @@
 import asyncio, os, re, sqlite3, sys, time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT)
 import bot as B, games as G, fight as X, shop, fx_fight, news9
-db = sqlite3.connect(":memory:", check_same_thread=False); sqlite3.connect(os.path.join(ROOT, "jeju.db")).backup(db)
+db = __import__("bigdb").connect(":memory:", check_same_thread=False); sqlite3.connect(os.path.join(ROOT, "jeju.db")).backup(db)
 out, caps = [], []
 class U:
     is_bot = False

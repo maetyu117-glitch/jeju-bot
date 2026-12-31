@@ -3,7 +3,7 @@ import asyncio, os, sqlite3, sys
 from types import SimpleNamespace as N
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT)
 import bot as B, games as G, quiz as Q
-db = sqlite3.connect(":memory:", check_same_thread=False); sqlite3.connect(os.path.join(ROOT, "jeju.db")).backup(db)
+db = __import__("bigdb").connect(":memory:", check_same_thread=False); sqlite3.connect(os.path.join(ROOT, "jeju.db")).backup(db)
 sent, dele, C = [], [], -7
 async def say(m, t, **k): sent.append((m.chat_id, t))
 G.setup(db, say, B.mention, B.prem); Q.setup(1, C); __import__("winners").setup(1); Q.card = lambda *a: b"x"

@@ -3,7 +3,7 @@ import re, asyncio, os, random, sqlite3, sys, time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import bot, games as G, news9
 ok = lambda c, n: print("OK " if c else "!!!", n)
-db = sqlite3.connect(":memory:")
+db = __import__("bigdb").connect(":memory:")
 for (q,) in sqlite3.connect(f"file:{bot.BASE}/jeju.db?mode=ro", uri=True).execute("SELECT sql FROM sqlite_master WHERE type='table' AND sql NOT NULL AND name NOT LIKE 'sqlite%'"): db.execute(q)
 said = []
 async def say(m, t, **k): said.append(t)
@@ -43,7 +43,7 @@ go("해녀수산 50경 매도"); ok(hold("해녀수산")[0] == q - 50 * K // p a
 go("매도 해녀 900경"); ok("전부" in said[-1], said[-1]); h = hold("해녀수산")[0]; go("매도 해녀 절반"); ok(hold("해녀수산")[0] == h // 2, "절반"); go("매도 해녀"); ok(hold("해녀수산") == (0, 0) and pt() == 300 * K, "전부 팔면 원금 그대로")
 go("매수 감귤 5"); go("매수 감귤 3주"); ok(hold("감귤바이오")[0] == 8, "숫자만 쓰면 몇 주 (전과 같음)"); go("매도 감귤 전부")
 go("매수 감귤 100"); go("매도 감귤 전부"); go("매수 감귤 1원"); ok("1주 값" in said[-1], said[-1]); go("매도 감귤 1억"); ok("없어요" in said[-1], said[-1])
-put(900 * K); go("한라봉 풀매수"); go("매수 한라봉 1경") ; a = hold("한라봉전자")[1]; put(900 * K); go("매수 한라봉 500경"); ok("까지만" in said[-1] and hold("한라봉전자")[1] == a and isinstance(a, int), said[-1])
-b = pt(); put(899 * K); go("매도 한라봉 전부"); ok("넘쳐서" in said[-1] and hold("한라봉전자")[1] == a and pt() == 899 * K, said[-1])
+put(9999 * 10**20); go("한라봉 풀매수"); go("매수 한라봉 1경") ; a = hold("한라봉전자")[1]; put(9999 * 10**20); go("매수 한라봉 500해"); ok("까지만" in said[-1] and hold("한라봉전자")[1] == a and isinstance(a, int), said[-1])
+b = pt(); put(9998 * 10**20); go("매도 한라봉 전부"); ok("넘쳐서" in said[-1] and hold("한라봉전자")[1] == a and pt() == 9998 * 10**20, said[-1])
 go("매수"); ok("이렇게" in said[-1], "사용법"); ok(go("매수 삼성전자 1억")[0] and "못 찾" in said[-1], "없는 종목")
 ok(len(re.sub("<[^>]+>", "", G.GAME_HELP).encode("utf-16-le")) // 2 < 4096, "도움말 길이")

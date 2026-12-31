@@ -129,14 +129,14 @@ def balance(chat_id: int, user) -> int:
     return db.execute("SELECT points FROM wallet WHERE chat_id=? AND user_id=?", (chat_id, user.id)).fetchone()[0]
 
 
-WALLET_MAX = 900 * 10**16  # 900경: SQLite 정수 한도(약 922경)를 넘으면 게임이 멈추므로 여기서 멈춤
+WALLET_MAX = 9999 * 10**20  # 9,999해 (정수 한도를 넘는 금액은 bigdb.py 가 담음)
 
 
 def add_points(chat_id: int, user_id: int, delta: int) -> None:
-    """지갑에 더하기·빼기 (commit 은 부르는 쪽에서). 상한을 넘으면 900경에서 멈춤."""
-    delta = max(-WALLET_MAX, min(WALLET_MAX, int(delta)))
-    db.execute("UPDATE wallet SET points=CASE WHEN points>? THEN ? ELSE points+? END WHERE chat_id=? AND user_id=?",
-               (WALLET_MAX - max(0, delta), WALLET_MAX + min(0, delta), delta, chat_id, user_id))
+    """지갑에 더하기·빼기 (commit 은 부르는 쪽에서). 상한에서 멈춤. 계산은 파이썬에서 (해 단위는 SQL 로 못 더함)."""
+    r = db.execute("SELECT points FROM wallet WHERE chat_id=? AND user_id=?", (chat_id, user_id)).fetchone()
+    if r:
+        db.execute("UPDATE wallet SET points=? WHERE chat_id=? AND user_id=?", (min(WALLET_MAX, int(r[0] or 0) + int(delta)), chat_id, user_id))
 
 
 def change(chat_id: int, user_id: int, delta: int) -> int:
@@ -145,8 +145,19 @@ def change(chat_id: int, user_id: int, delta: int) -> int:
     return db.execute("SELECT points FROM wallet WHERE chat_id=? AND user_id=?", (chat_id, user_id)).fetchone()[0]
 
 
+HAE = 10**20
+
+
 def fmt(n: int) -> str:
-    return f"{n:,}P"
+    n = int(n)
+    if abs(n) < HAE:
+        return f"{n:,}P"
+    out, m = [], abs(n)  # 1해부터는 숫자가 너무 길어 '1해 778경 5,000조P'
+    for u, v in (("해", HAE), ("경", 10**16), ("조", 10**12)):
+        q, m = divmod(m, v)
+        if q:
+            out.append(f"{q:,}{u}")
+    return ("-" if n < 0 else "") + " ".join(out) + "P"
 
 
 UNIT_BIG = {"조": 10**12, "억": 10**8, "만": 10**4}
@@ -164,6 +175,13 @@ def parse_amount(tok, bal: int):
     if t in ("올인", "올", "all", "ALL", "전부"):
         return bal
     head = 0
+    if "해" in t:
+        m = re.fullmatch(r"([\d천백만]+)해(.*)", t)
+        g = parse_amount(m[1], bal) if m else None
+        if g is None:
+            return None
+        rest = parse_amount(m[2], bal) if m[2] else 0
+        return None if rest is None else g * HAE + rest
     if "경" in t:
         m = re.fullmatch(r"([\d천백만]*)경(.*)", t)
         g = parse_amount(m[1] or "1", bal) if m else None
@@ -294,7 +312,7 @@ def g_baccarat(pick: str):
 # 8바카라: 뱅커 첫 장이 항상 8, 수수료 없음. 배당은 실제 테이블과 같음 (원금 포함: 플 2.48 · 뱅 1.62 · 타이 10 · 페어 12 / 11)
 BAC8_PAY = {"플": 2.48, "뱅": 1.62, "타이": 10, "플페어": 12, "뱅페어": 11}
 BAC8_NAMES = {"플레이어페어": "플페어", "뱅커페어": "뱅페어", "플페어": "플페어", "뱅페어": "뱅페어", "플레이어": "플", "플레": "플", "뱅커": "뱅", "무승부": "타이", "플": "플", "뱅": "뱅", "타이": "타이"}
-_BAC8 = re.compile(r"(?:올웨이즈8?|8?웨이즈|8|팔)(?:바카라)?(" + "|".join(BAC8_NAMES) + r")((?:[\d,]|경|조|억|만|천|백)+[Pp원]?|올인|전부)?")
+_BAC8 = re.compile(r"(?:올웨이즈8?|8?웨이즈|8|팔)(?:바카라)?(" + "|".join(BAC8_NAMES) + r")((?:[\d,]|(?<=[\d,천백만])해(?!녀)|경|조|억|만|천|백)+[Pp원]?|올인|전부)?")
 
 
 def g_bac8(pick: str):
@@ -583,7 +601,7 @@ def parse(text: str):
         return g_thunder, None, (t[1] if len(t) > 1 else None), "번개신전"
     m = re.fullmatch(r"(?:해녀|진주)(?:슬롯)?(?:무료스핀|무료|프리스핀|프리|구매)(?:구매)?(.*)", "".join(t)) or re.fullmatch(r"무료(?:스핀)?(?:구매)?(.*)", "".join(t)) \
         or re.fullmatch(r"(?:무료스핀|프리스핀|프리)(?:구매)?(?:해녀|진주)(?:슬롯)?(?:구매)?(.*)", "".join(t))
-    if m and (not m[1] or re.fullmatch(r"(?:[\d,]|경|조|억|만|천|백)+[Pp원]?|올인|전부", m[1])):  # '.무료스핀 10억' '.해녀 무료스핀 구매 10억' '.진주구매 10억'
+    if m and (not m[1] or re.fullmatch(r"(?:[\d,]|(?<=[\d,천백만])해(?!녀)|경|조|억|만|천|백)+[Pp원]?|올인|전부", m[1])):  # '.무료스핀 10억' '.해녀 무료스핀 구매 10억' '.진주구매 10억'
         return g_pearlfree, None, m[1] or None, "해녀 프리스핀"
     if w in ("해녀", "진주") and len(t) in (2, 3) and t[1] in ("슬롯", "대박"):
         t = ["해녀슬롯"] + t[2:]
@@ -639,7 +657,7 @@ async def play(msg, user, parsed) -> None:
     out = fn(pick)
     mult, detail = out[0], out[1]
     media = out[2] if len(out) > 2 else None
-    win = int(bet * mult)
+    win = bet * round(mult * 10**6) // 10**6  # 큰 금액도 1P 까지 맞게 정수로
     if name in ("해녀 슬롯", "해녀 프리스핀"):  # 베팅의 2%가 방 잭팟에 쌓이고, 다 채운 사람이 가져감 (기다림 없이 한 번에)
         import pearl
         free = name != "해녀 슬롯"
@@ -929,7 +947,7 @@ def _find_stock(word: str):
 
 
 _ALL = ("올인", "전부", "다", "풀매수", "전량", "전재산")
-_QTY = r"(?:[\d,]+주|(?:[\d,]|경|조|억|만|천|백)+[Pp원주]?|올인|전부|전량|전재산|절반|반|다)"
+_QTY = r"(?:[\d,]+주|(?:[\d,]|(?<=[\d,천백만])해(?!녀)|경|조|억|만|천|백)+[Pp원주]?|올인|전부|전량|전재산|절반|반|다)"
 _TRADE_HELP = ("📈 이렇게 사고팔아요\n<b>.매수 감귤 1경</b>  (1경어치 사기)\n<b>.매수 감귤 5</b>  (5주 사기)\n<b>.매수 감귤 올인</b>\n"
                "<b>.매도 감귤 1경</b> · <b>.매도 감귤 절반</b> · <b>.매도 감귤 전부</b>\n<i>종목과 시세는 .주식</i>")
 
@@ -1014,9 +1032,7 @@ async def do_trade(msg, user, side: str, word: str, qty_tok) -> None:
             await say(msg, f"📦 한 종목은 산 값으로 {fmt(WALLET_MAX)}까지만 가질 수 있어요. ({name} 지금 {fmt(cost)}어치)")
             return
         change(msg.chat_id, user.id, -total)
-        db.execute("INSERT INTO holdings VALUES(?,?,?,?,?) ON CONFLICT(chat_id,user_id,name) "
-                   "DO UPDATE SET qty=qty+excluded.qty, cost=cost+excluded.cost",
-                   (msg.chat_id, user.id, name, qty, total))
+        db.execute("INSERT OR REPLACE INTO holdings VALUES(?,?,?,?,?)", (msg.chat_id, user.id, name, have + qty, cost + total))
         db.commit()
         await clip(msg, ("trade", who, name, side, qty, price, prev), fx_misc.trade, (f"{who}님", name, side, qty, price, prev, total),
                        f"🟥 <b>매수 체결</b> {mention(user)}\n{name} {qty:,}주 × {fmt(price)} = <b>{fmt(total)}</b>\n"
@@ -1034,8 +1050,8 @@ async def do_trade(msg, user, side: str, word: str, qty_tok) -> None:
         if qty == have:
             db.execute("DELETE FROM holdings WHERE chat_id=? AND user_id=? AND name=?", (msg.chat_id, user.id, name))
         else:
-            db.execute("UPDATE holdings SET qty=qty-?, cost=cost-? WHERE chat_id=? AND user_id=? AND name=?",
-                       (qty, buy_cost, msg.chat_id, user.id, name))
+            db.execute("UPDATE holdings SET qty=?, cost=? WHERE chat_id=? AND user_id=? AND name=?",
+                       (have - qty, cost - buy_cost, msg.chat_id, user.id, name))
         db.commit()
         pl = f"🎉 수익 +{fmt(profit)}" if profit > 0 else f"😭 손실 -{fmt(-profit)}" if profit < 0 else "본전"
         await clip(msg, ("trade", who, name, side, qty, price, prev, profit), fx_misc.trade, (f"{who}님", name, side, qty, price, prev, total, profit),
@@ -1111,7 +1127,7 @@ async def handle(msg, user, text=None) -> bool:
         if _find_stock(tr[1]) or t[0] in ("매수", "매도"):
             await do_trade(msg, user, *tr)
             return True
-    amt = r"((?:[\d,]|경|조|억|만|천|백)+[Pp원]?|올인|전부)"
+    amt = r"((?:[\d,]|(?<=[\d,천백만])해(?!녀)|경|조|억|만|천|백)+[Pp원]?|올인|전부)"
     word = "(?:선물|송금|이체|보내기)"
     one = "".join(t)  # '송금 1경' · '1경 송금' · '송금 1경 5000조' · '1경송금' 모두 됨 (답장한 사람에게 포인트 보내기)
     m = re.fullmatch(f"{word}{amt}?", one) or re.fullmatch(f"{amt}{word}", one)
@@ -1127,10 +1143,10 @@ async def handle(msg, user, text=None) -> bool:
     if m:
         await duel.start(msg, user, *m)
         return True
-    unit = r"(?:[\d,]|천|백)*(?:경|조|억|만)(?:[\d,]|경|조|억|만|천|백)*"  # 단위가 붙은 금액
+    unit = r"(?:[\d,]|천|백)*(?:(?<=[\d,천백만])해(?!녀)|경|조|억|만)(?:[\d,]|(?<=[\d,천백만])해(?!녀)|경|조|억|만|천|백)*"  # 단위가 붙은 금액
     if len(t) > 1 and re.fullmatch(unit, t[0]) and not re.fullmatch(unit, t[1]):  # '1경 플' → '플 1경'
         t = t[1:] + t[:1]
-    while len(t) > 2 and re.fullmatch(unit, t[-2]) and re.fullmatch(r"(?:[\d,]|경|조|억|만|천|백)+", t[-1]):  # '플 1경 5000조' → '플 1경5000조'
+    while len(t) > 2 and re.fullmatch(unit, t[-2]) and re.fullmatch(r"(?:[\d,]|(?<=[\d,천백만])해(?!녀)|경|조|억|만|천|백)+", t[-1]):  # '플 1경 5000조' → '플 1경5000조'
         t = t[:-2] + [t[-2] + t[-1]]
     text = " ".join(t)
     m = re.match(r"^(블랙잭|블잭|bj)\s*(\S*)$", text, re.I)

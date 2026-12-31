@@ -3,7 +3,7 @@ import asyncio, os, sqlite3, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import subin as A, games as G
 ok = lambda c, n: print("OK " if c else "!!!", n)
-G.db = sqlite3.connect(":memory:"); G.db.execute("CREATE TABLE kv(k TEXT PRIMARY KEY, v TEXT)"); A.setup(1)
+G.db = __import__("bigdb").connect(":memory:"); G.db.execute("CREATE TABLE kv(k TEXT PRIMARY KEY, v TEXT)"); A.setup(1)
 said = []
 async def say(m, t, **k): said.append(t)
 async def nap(s): pass

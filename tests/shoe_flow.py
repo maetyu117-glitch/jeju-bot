@@ -3,7 +3,7 @@ import asyncio, os, random, sqlite3, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import fx_bac, games as G, news9
 ok = lambda c, n: print("OK " if c else "!!!", n)
-G.db = sqlite3.connect(":memory:", check_same_thread=False)
+G.db = __import__("bigdb").connect(":memory:", check_same_thread=False)
 G.db.execute("CREATE TABLE kv(k TEXT PRIMARY KEY, v TEXT)")
 for i in range(59): G.shoe_step(5, "P")
 ok(G.shoe_now(5) == ("P" * 59, 1), "59판까지는 1번째 슈")

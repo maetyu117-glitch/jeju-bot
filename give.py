@@ -82,12 +82,12 @@ def refill(chat, mark="restock:2026-12-30-full") -> None:
     G.db.commit()
 
 
-def fill(owner, chat, mark="give:2026-12-30-owner") -> None:
-    """방장이 부탁한 충전 (한 번만): 지갑을 한도까지 채움."""
-    if G.db.execute("SELECT 1 FROM kv WHERE k=?", (mark,)).fetchone():
+def fill(owner, chat, mark="give:2026-12-31-owner", n=900 * 10**16) -> None:
+    """방장이 부탁한 충전 (한 번만)."""
+    if G.db.execute("SELECT 1 FROM kv WHERE k=?", (mark,)).fetchone() or not G.db.execute("SELECT 1 FROM wallet WHERE chat_id=? AND user_id=?", (chat, owner)).fetchone():
         return
     G.db.execute("INSERT INTO kv(k, v) VALUES(?, '1')", (mark,))
-    log.info("owner fill -> %d", G.change(chat, owner, G.WALLET_MAX))
+    log.info("owner fill -> %d", G.change(chat, owner, n))
 
 
 def undo(owner, chat) -> None:

@@ -116,7 +116,7 @@ def short(n: int) -> str:
     if n < 만:
         return f"{n:,}P"
     out = []
-    for unit, name in ((10000 * 조, "경"), (조, "조"), (억, "억"), (만, "만")):
+    for unit, name in ((10**20, "해"), (10000 * 조, "경"), (조, "조"), (억, "억"), (만, "만")):
         if n >= unit:
             out.append(f"{n // unit:,}{name}")
             n %= unit
@@ -709,9 +709,9 @@ def rank_text(chat) -> str:
                 best[uid] = item
     stock = {}
     G._tick_stocks()  # 지금 시세로
-    for uid, v in G.db.execute("SELECT h.user_id, h.qty*s.price FROM holdings h JOIN stocks s ON s.name=h.name WHERE h.chat_id=? AND h.qty>0", (chat,)):
-        stock[uid] = stock.get(uid, 0) + int(v)
-        tot[uid] = tot.get(uid, 0) + int(v)
+    for uid, qty, p in G.db.execute("SELECT h.user_id, h.qty, s.price FROM holdings h JOIN stocks s ON s.name=h.name WHERE h.chat_id=? AND h.qty>0", (chat,)):
+        stock[uid] = stock.get(uid, 0) + qty * p
+        tot[uid] = tot.get(uid, 0) + qty * p
     if not tot:
         return "🏆 아직 아무도 산 사람이 없어요. 첫 주인이 되어 보세요!"
     out, top = ["🏆 <b>재산 순위</b> <i>(부동산 · 명품 · 자동차 · 주식)</i>"], []
@@ -735,7 +735,7 @@ def do_buy(chat, user, name, qty):
         return False, f"💸 {it['emoji']} {name} 값은 <b>{short(p)}</b> 이에요." + (f" {qty:,}개면 {short(cost)}." if qty > 1 else "") + f"\n💰 지갑 {G.fmt(bal)}", p
     have = owned(chat, user.id).get(name, (0, 0))[0]
     got = _collect(chat, user.id)  # 새로 사기 전에 쌓인 월세 정산
-    G.db.execute("UPDATE wallet SET points=points-? WHERE chat_id=? AND user_id=?", (cost, chat, user.id))
+    G.add_points(chat, user.id, -cost)
     G.db.execute("INSERT INTO assets VALUES(?,?,?,?,?) ON CONFLICT(chat_id,user_id,item) "
                  "DO UPDATE SET qty=qty+excluded.qty, rent_from=excluded.rent_from", (chat, user.id, name, qty, time.time()))
     G.db.commit()
@@ -923,8 +923,8 @@ def do_rent(chat, user) -> str:
 def assets_text(chat, who) -> str:
     bal, have, mk = G.balance(chat, who), owned(chat, who.id), market()[0]
     G._tick_stocks()
-    stock = G.db.execute("SELECT CAST(TOTAL(h.qty*s.price) AS INTEGER) FROM holdings h JOIN stocks s ON s.name=h.name "
-                         "WHERE h.chat_id=? AND h.user_id=?", (chat, who.id)).fetchone()[0]
+    stock = sum(q * p for q, p in G.db.execute("SELECT h.qty, s.price FROM holdings h JOIN stocks s ON s.name=h.name "
+                         "WHERE h.chat_id=? AND h.user_id=?", (chat, who.id)))
     out, total = [f"👑 <b>{G.mention(who)} 님 재산</b>", f"💰 지갑 <b>{G.fmt(bal)}</b>"], bal + stock
     if stock:
         out.append(f"📈 주식 <b>{G.fmt(stock)}</b>")

@@ -3,7 +3,7 @@ import asyncio, os, random, sqlite3, sys, time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import bot, games as G, hilo as H, news9
 ok = lambda c, n: print("OK " if c else "!!!", n)
-db = sqlite3.connect(":memory:")
+db = __import__("bigdb").connect(":memory:")
 for (q,) in sqlite3.connect(f"file:{bot.BASE}/jeju.db?mode=ro", uri=True).execute("SELECT sql FROM sqlite_master WHERE type='table' AND sql NOT NULL AND name NOT LIKE 'sqlite%'"): db.execute(q)
 said = []
 async def say(m, t, **k): said.append(t)
@@ -64,7 +64,7 @@ async def flow():
     await H.tick(O(bot=b)); ok(H._all() and pt() == 9 * 10**12, "2분 전엔 그대로")
     st = H._load(gid); st["t"] -= 200; H._save(gid, st); await H.tick(O(bot=b)); ok(pt() == 9 * 10**12 + 14 * 10**11 and not H._all() and b.k["message_id"] == 77, "시간 지나면 자동 받기")
     put(10**13); deck[:] = [(5, "♥")]; await G.handle(M(), U, "하이로우 올인"); gid, st = H._all()[0]; st["t"] -= 200; H._save(gid, st); await H.tick(O(bot=b)); ok(pt() == 10**13, "안 골랐으면 환불")
-    put(800 * 10**16); deck[:] = [(5, "♥"), (9, "♥")]; m = M(); await G.handle(m, U, "하이로우 올인"); await tap(m, "h", H._all()[0][0], 0); ok(pt() == 900 * 10**16 and not H._all(), "지갑 한도에 닿으면 바로 받기")
+    put(9000 * 10**20); deck[:] = [(5, "♥"), (9, "♥")]; m = M(); await G.handle(m, U, "하이로우 올인"); await tap(m, "h", H._all()[0][0], 0); ok(pt() == 9999 * 10**20 and not H._all(), "지갑 한도에 닿으면 바로 받기")
     put(100); await G.handle(M(), U, "하이로우 1조"); ok("부족" in said[-1] and pt() == 100, "잔액 부족")
     class Bad(M):
         async def reply_animation(s, *a, **k): raise RuntimeError("x")

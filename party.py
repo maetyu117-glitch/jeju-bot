@@ -8,7 +8,7 @@ import games as G
 
 log = logging.getLogger("jejubot")
 MIN, MINUTES = 10_000, 2
-AMT = r"((?:[\d,]|경|조|억|만|천|백)+[Pp원]?|올인|전부|전재산)"
+AMT = r"((?:[\d,]|(?<=[\d,천백만])해(?!녀)|경|조|억|만|천|백)+[Pp원]?|올인|전부|전재산)"
 _shown = {}  # 파티 번호 → (마지막으로 글을 고친 때, 그때 인원)
 
 

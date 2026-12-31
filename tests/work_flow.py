@@ -4,7 +4,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import bot, games as G, salary as S, work as W, typo
 bad = []
 def ok(c, n): print("OK " if c else "!!!", n); c or bad.append(n)
-G.db = db = sqlite3.connect(":memory:"); bot.db = db
+G.db = db = __import__("bigdb").connect(":memory:"); bot.db = db
 for (q,) in sqlite3.connect(f"file:{bot.BASE}/jeju.db?mode=ro", uri=True).execute("SELECT sql FROM sqlite_master WHERE type='table' AND sql NOT NULL AND name NOT LIKE 'sqlite%' AND name NOT IN ('work','work_gear')"): db.execute(q)
 W.setup(); W.setup(); said, clips = [], []
 async def say(m, t, **k): said.append((t, k))

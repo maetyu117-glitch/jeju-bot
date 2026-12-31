@@ -3,7 +3,7 @@ import asyncio, os, sqlite3, sys, time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import games as G, news9 as N, shop
 ok = lambda c, n: print("OK " if c else "!!!", n)
-G.db = sqlite3.connect(":memory:")
+G.db = __import__("bigdb").connect(":memory:")
 G.db.execute("CREATE TABLE wallet(chat_id INTEGER, user_id INTEGER, name TEXT, points INTEGER)")
 N.setup(1)
 G.db.executemany("INSERT INTO wallet VALUES(5,?,?,?)", [(1, "방장님", 900), (2, "김가나", 500), (3, "다 라", 100)])

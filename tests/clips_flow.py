@@ -3,7 +3,7 @@ import asyncio, os, sqlite3, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import clips as C, games as G
 ok = lambda c, n: print("OK " if c else "!!!", n)
-G.db = sqlite3.connect(":memory:"); C.setup(1, ["지갑"])
+G.db = __import__("bigdb").connect(":memory:"); C.setup(1, ["지갑"])
 said, sent = [], []
 async def say(m, t, **k): said.append(t)
 G.say = say

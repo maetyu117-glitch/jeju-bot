@@ -90,6 +90,8 @@ def _chip_color(amount):
 
 
 def short_amount(n):
+    if n >= 10**20:
+        return f"{n / 10**20:,.1f}해".replace(".0해", "해")
     if n >= 10**16:
         v = n / 10**16
         return f"{v:.1f}경".replace(".0경", "경")

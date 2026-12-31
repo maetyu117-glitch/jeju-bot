@@ -8,7 +8,7 @@ JONG = ["", *"r R rt s sw sg e f fr fa fq ft fx fv fg a q qt t T d w c z x v g".
 JAMO = dict(zip("ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ", CHO)) | dict(zip("ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ", JUNG))
 ROWS = ("qwertyuiop", "asdfghjkl", "zxcvbnm")
 POS = {c: (x + y * .4, y) for y, r in enumerate(ROWS) for x, c in enumerate(r)}
-AMT = r"[\d,]*\d[\d,경조억만천백]*[Pp원]?"
+AMT = r"[\d,]*\d[\d,해경조억만천백]*[Pp원]?"
 SOUND = {frozenset(p) for p in ("op", "OP", "oO", "pP")}  # ㅐ·ㅔ 는 소리가 비슷해 자주 틀림
 
 # 남에게 가거나 전 재산이 걸린 말 → 고쳐서 바로 하지 않고 되물음

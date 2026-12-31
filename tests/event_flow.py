@@ -9,7 +9,7 @@ class Bot:
     async def edit_message_text(s, t, **k): assert k["message_id"] == st["mid"]; post[0] = t; st["kb"] = k["reply_markup"]; st["edits"] += 1
     async def delete_message(s, c, m): st["del"].append(m)
 async def say(m, t, **k): assert len(re.sub("<[^>]+>", "", t)) < 4096; out.append(t)
-db = sqlite3.connect(":memory:"); b = Bot(); leave.setup(db, say, lambda x: x, -100, 1); event.setup(db, say, lambda x: x, 1); event.GAP = .05
+db = __import__("bigdb").connect(":memory:"); b = Bot(); leave.setup(db, say, lambda x: x, -100, 1); event.setup(db, say, lambda x: x, 1); event.GAP = .05
 M = N(chat_id=-100)
 async def cmd(t, uid=1): return await event.handle(M, N(id=uid), t, b)
 async def tap(uid, eid=1, name=None):

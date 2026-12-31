@@ -15,7 +15,7 @@ BET_TIME, GAP, KEEP = 60, 20, 0.95   # 베팅 시간(초), 다음 경기까지 �
 P_WAY = {"KO": .55, "SUB": .22, "DEC": .23}
 WAY = {"KO": "KO", "SUB": "서브미션", "DEC": "판정"}
 SIDE = {"A": ("🔴", "홍"), "B": ("🔵", "청")}
-AMT = r"((?:[\d,]|경|조|억|만|천|백)+[Pp원]?|올인|전부)"
+AMT = r"((?:[\d,]|(?<=[\d,천백만])해(?!녀)|경|조|억|만|천|백)+[Pp원]?|올인|전부)"
 _rnd = random.SystemRandom()
 OWNER = 0
 _dirty, _tasks = set(), set()
@@ -313,7 +313,7 @@ async def bet(msg, user, bot, pick, tok) -> bool:
     old = G.db.execute("SELECT amt FROM fight_bet WHERE fid=? AND user_id=? AND pick=?", (f["id"], user.id, pick)).fetchone()
     total = amt + (old[0] if old else 0)
     if total > G.WALLET_MAX:
-        await G.say(msg, "💸 한 곳에는 900경까지만 걸 수 있어요.")
+        await G.say(msg, f"💸 한 곳에는 {G.fmt(G.WALLET_MAX)}까지만 걸 수 있어요.")
         return True
     G.add_points(msg.chat_id, user.id, -amt)
     G.db.execute("INSERT OR REPLACE INTO fight_bet VALUES(?,?,?,?,?)", (f["id"], user.id, user.full_name, pick, total))

@@ -3,7 +3,7 @@ import asyncio, os, sqlite3, sys, time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import games as G, loan as L
 ok = lambda c, n: print("OK " if c else "!!!", n)
-G.db = sqlite3.connect(":memory:")
+G.db = __import__("bigdb").connect(":memory:")
 G.db.execute("CREATE TABLE kv(k TEXT PRIMARY KEY, v TEXT)"); G.db.execute("CREATE TABLE wallet(chat_id INTEGER, user_id INTEGER, name TEXT, points INTEGER, last_claim REAL DEFAULT 0, last_lotto TEXT, PRIMARY KEY(chat_id,user_id))"); L.setup(); G.db.execute("CREATE TABLE users(chat_id, user_id, xp, PRIMARY KEY(chat_id,user_id))")
 lv = lambda u, n: G.db.execute("INSERT OR REPLACE INTO users VALUES(5,?,?)", (u, n * 100 - 100))
 G.prem_fn, G.mention = (lambda t: t), (lambda u: u.full_name)

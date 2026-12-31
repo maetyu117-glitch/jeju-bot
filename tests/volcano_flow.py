@@ -3,7 +3,7 @@ import asyncio, os, re, sqlite3, sys, time
 from types import SimpleNamespace as N
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT)
 import bot as B, games as G, volcano as V, news9, fx_volcano, fx_news
-db = sqlite3.connect(":memory:", check_same_thread=False); sqlite3.connect(os.path.join(ROOT, "jeju.db")).backup(db)
+db = __import__("bigdb").connect(":memory:", check_same_thread=False); sqlite3.connect(os.path.join(ROOT, "jeju.db")).backup(db)
 if B.db.row_factory: db.row_factory = B.db.row_factory
 sent, ans, C = [], [""], -7
 async def say(m, t, **k): sent.append(t)

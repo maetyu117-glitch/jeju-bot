@@ -23,7 +23,7 @@ H = 3600
 RATES = (0, 5, 15, 20, 30, 40)
 BANK = ((H, "1시간", 0), (6 * H, "6시간", 5), (24 * H, "1일", 15), (48 * H, "2일", 20), (72 * H, "3일", 30), (168 * H, "7일", 40))
 ASK_WAIT, SEIZE_GAP, MAX_OPEN = 300, 600, 5
-MAX_AMT = 600 * 10**16  # 이자까지 더해도 지갑 한도(900경)를 넘지 않게. 은행 한도는 레벨에 따라 (salary.py)
+MAX_AMT = G.WALLET_MAX * 2 // 3  # 이자까지 더해도 지갑 한도를 넘지 않게. 은행 한도는 레벨에 따라 (salary.py)
 WORDS = {"대출": "bank", "은행": "bank", "은행대출": "bank", "빌려줘": "ask", "빌려주세요": "ask", "꿔줘": "ask",
          "빌려줄게": "offer", "빌려줄께": "offer", "빌려주기": "offer", "꿔줄게": "offer",
          "갚기": "pay", "상환": "pay", "갚아": "pay", "갚을게": "pay", "대출상환": "pay",
@@ -72,7 +72,7 @@ def _term(sec) -> str:
 def parse(raw):
     """'1조 20% 2일' → (금액 글, 이자 or None, 초 or None). 이자·기간이 이상하면 ValueError(안내)"""
     t, rate, sec = raw.replace(",", ""), None, None
-    m = re.search(r"(?:이자\s*)?(\d+)\s*(?:%|프로|퍼센트|퍼)|이자\s*(\d+)(?![경조억만천백\d])", t)
+    m = re.search(r"(?:이자\s*)?(\d+)\s*(?:%|프로|퍼센트|퍼)|이자\s*(\d+)(?![해경조억만천백\d])", t)
     if "무이자" in t:
         rate, t = 0, t.replace("무이자", " ")
     elif m:

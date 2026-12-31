@@ -9,7 +9,7 @@ class Bot:
     async def ban_chat_member(s, c, u): calls.append(("ban", u))
     async def unban_chat_member(s, c, u, only_if_banned): calls.append(("unban", u))
 async def say(m, t, **k): out.append(t)
-leave.setup(sqlite3.connect(":memory:"), say, lambda x: x, -100, 1)
+leave.setup(__import__("bigdb").connect(":memory:"), say, lambda x: x, -100, 1)
 async def ev(old, new, uid=7, by=None, bot=False, chat=-100, inn=True):
     calls.clear(); u = N(id=uid, is_bot=bot, full_name=f"사람{uid}")
     await leave.on_member(N(chat_member=N(chat=N(id=chat), old_chat_member=N(status=old, is_member=inn), new_chat_member=N(status=new, user=u), from_user=N(id=by or uid))), N(bot=Bot()))

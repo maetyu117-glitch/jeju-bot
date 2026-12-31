@@ -3,7 +3,7 @@ import asyncio, datetime as dt, os, sqlite3, sys, time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import bot, games as G, salary as S, shop, loan
 ok = lambda c, n: print("OK " if c else "!!!", n)
-old = G.db; G.db = db = sqlite3.connect(":memory:"); bot.db = db
+old = G.db; G.db = db = __import__("bigdb").connect(":memory:"); bot.db = db
 for (q,) in sqlite3.connect(f"file:{bot.BASE}/jeju.db?mode=ro", uri=True).execute("SELECT sql FROM sqlite_master WHERE type='table' AND sql NOT NULL AND name NOT LIKE 'sqlite%' AND name NOT IN ('salary')"): db.execute(q)
 S.setup(); said, clips = [], []
 async def say(m, t, **k): said.append(t)

@@ -4,7 +4,7 @@ from types import SimpleNamespace as N
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT)
 import bot as B, games as G, bj, news9
 from telegram import CallbackQuery, User
-db = sqlite3.connect(":memory:", check_same_thread=False); sqlite3.connect(os.path.join(ROOT, "jeju.db")).backup(db)
+db = __import__("bigdb").connect(":memory:", check_same_thread=False); sqlite3.connect(os.path.join(ROOT, "jeju.db")).backup(db)
 G.setup(db, None, B.mention, B.prem); news9.setup(1)
 class V(bytes): reveal = 0
 bj.final_video = lambda *a: V(b"x"); G._reveal_save = lambda *a: None

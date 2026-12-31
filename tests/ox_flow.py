@@ -3,7 +3,7 @@ import asyncio, os, re, sqlite3, sys, time
 from types import SimpleNamespace as N
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT)
 import bot as B, games as G, ox as X, quiz as Q
-db = sqlite3.connect(":memory:", check_same_thread=False); sqlite3.connect(os.path.join(ROOT, "jeju.db")).backup(db)
+db = __import__("bigdb").connect(":memory:", check_same_thread=False); sqlite3.connect(os.path.join(ROOT, "jeju.db")).backup(db)
 db.execute("DELETE FROM kv WHERE k='ox_prize'")
 room, dm, ans, edits, C, nodm, texts, gone = [], [], [], [], -7, [False], [], []
 async def say(m, t, **k): (room if m.chat_id == C else dm).append(t)

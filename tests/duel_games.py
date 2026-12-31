@@ -2,7 +2,7 @@
 import asyncio, os, sqlite3, sys, time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT)
 import duel, games as G, shop
-G.db = sqlite3.connect(":memory:"); G.db.execute("CREATE TABLE wallet(chat_id, user_id, points)"); G.db.executemany("INSERT INTO wallet VALUES(5,?,100)", [(1,), (2,)])
+G.db = __import__("bigdb").connect(":memory:"); G.db.execute("CREATE TABLE wallet(chat_id, user_id, points)"); G.db.executemany("INSERT INTO wallet VALUES(5,?,100)", [(1,), (2,)])
 G.prem_fn, G.mention, G._reveal_save = (lambda t: t), (lambda u: u.full_name), (lambda *a: None)
 got, said = [], []
 async def cap(sent, text, d): got.append((text, d))
