@@ -179,13 +179,12 @@ def _fact(chat, t, uid, name) -> str:
     m = re.search(r"(\d{1,6})\s*(?:~|-|부터|에서)\s*(\d{1,6})\s*(?:까지|중|사이)?", t)
     if m and int(m[1]) < int(m[2]) and re.search(r"골라|뽑|찍|숫자|하나|중", t):
         return f"{random.randint(int(m[1]), int(m[2]))}. 느낌 왔어"
-    import shop
     if re.search(r"(?:내|나)\s*(?:돈|포인트|지갑|잔액|얼마)|얼마\s*(?:있|남)", t):
         r = G.db.execute("SELECT points FROM wallet WHERE chat_id=? AND user_id=?", (chat, uid)).fetchone()
-        return f"{html.escape(name)} 지갑에 {shop.short(r[0])} 있어. 다 보여 ㅎㅎ" if r else "아직 지갑이 없네 ㅎㅎ <b>.지갑</b> 쳐 봐"
+        return f"{html.escape(name)} 지갑에 {G.fmt(r[0])} 있어. 다 보여 ㅎㅎ" if r else "아직 지갑이 없네 ㅎㅎ <b>.지갑</b> 쳐 봐"
     if re.search(r"(?:부자|돈\s*(?:제일|젤|가장)|제일\s*돈|포인트).*(?:누구|누가|1등|일등|많)|누가.*(?:부자|돈\s*많)", t):
         r = G.db.execute("SELECT name, points FROM wallet WHERE chat_id=? ORDER BY points DESC LIMIT 1", (chat,)).fetchone()
-        return f"지금 1등 부자는 {html.escape(r[0] or '이름 없음')} ({shop.short(r[1])}) ㅎㅎ" if r else ""
+        return f"지금 1등 부자는 {html.escape(r[0] or '이름 없음')} ({G.fmt(r[1])}) ㅎㅎ" if r else ""
     if re.search(r"(?:채팅|톡|말).*(?:누구|누가|1등|일등|왕)|누가.*(?:채팅|톡|말).*많", t):
         r = G.db.execute("SELECT name, n FROM talk WHERE chat_id=? AND day=? ORDER BY n DESC LIMIT 1", (chat, now.date().isoformat())).fetchone()
         return f"오늘 채팅 1등은 {html.escape(r[0] or '이름 없음')} ({r[1]:,}개) ㅎㅎ" if r else ""

@@ -14,4 +14,4 @@ for k, sh in S.SHELVES.items():
 ok(fits(S.view_store(-7, u)[2]), f"상점 {[len(r) for r in S.view_store(-7, u)[2].inline_keyboard]}")
 for i, n in enumerate(S.ORDER): db.execute("INSERT INTO assets VALUES(-7,1,?,?,0)", (n, 1 + i % 3))
 kb = S.view_sell(-7, u)[2]; ok(fits(kb), f"팔기 {rows(kb)[-4:]}")
-ok([S._tag(x) for x in (10**20, 10**24, 27600 * 10**8, 105 * 10**11, 4675 * 10**5, 2805 * 10**8)] == [f"{x:,}원" for x in (10**20, 10**24, 27600 * 10**8, 105 * 10**11, 4675 * 10**5, 2805 * 10**8)], "짧은 값")
+ok([S._tag(x) for x in (5 * 10**7, 15 * 10**7, 15 * 10**5, 62 * 10**8, 12000, 1234567, 800)] == ["5천만원", "1억 5천만원", "150만원", "62억원", "1만 2천원", "123만 4,567원", "800원"], "짧은 값")

@@ -32,7 +32,7 @@ for t, w in P.items():
     if G.parse_amount(t, 0) != w: ok(False, f"{t} {G.parse_amount(t, 0)}")
 ok(all(re.fullmatch(duel.AMT, t) for t in ("1해", "5해3000경", "올인")) and not re.fullmatch(duel.AMT, "해"), "금액 읽기")
 ok(G.parse("8 뱅 1해")[1:3] == ("뱅", "1해") and G.parse("해녀 프리스핀 1해")[2] == "1해" and G.parse("뱅 1해5경")[2] == "1해5경" and G.parse_trade("200만 해녀 매수") == ("매수", "해녀", "200만") and G.parse_trade("해녀수산 3해 매수") == ("매수", "해녀수산", "3해"), "명령 읽기 · 해녀와 안 섞임")
-ok(G.fmt(900 * K) == duel.short(900 * K) == shop.short(900 * K) == "9,000,000,000,000,000,000원", "표시")
+ok(G.fmt(900 * K) == duel.short(900 * K) == "9,000,000,000,000,000,000원", "표시")
 old = db.execute("SELECT count(*), 0 FROM wallet").fetchone(); ok(old[0] > 5, f"사본 {old[0]}명")
 put(900 * K); ok(G.change(C, U.id, 900 * K) == 1800 * K and pt() == 1800 * K, "900경 + 900경"); G.change(C, U.id, H); ok(pt() == H + 1800 * K, "해 넘기기"); G.change(C, U.id, -H - 1799 * K); ok(pt() == K and type(db.execute("SELECT typeof(points) FROM wallet WHERE user_id=11").fetchone()[0]) is str, "다시 내려오기")
 G.change(C, U.id, 99999 * H); ok(pt() == G.WALLET_MAX, "9,999해에서 멈춤")

@@ -26,7 +26,7 @@ async def main():
     want = {"벨로시랩터": (62, 3), "프테라노돈": (64, 2), "스테고사우루스": (66, 2), "트리케라톱스": (68, 2), "모사사우루스": (72, 1), "스피노사우루스": (78, 1), "아르젠티노사우루스": (88, 1), "티라노사우루스": (100, 1)}
     ok(set(want) == set(D.DINOS) == {i[0] for i in S.SHELVES["공룡시대"][3]}, "여덟 마리")
     for n, (p, q) in want.items():
-        ok(S.price_of(n) == p * 10**8 and S.ITEMS[n]["limit"] == q and S.short(S.price_of(n)) == f"{p * 10**8:,}원", f"{n} {p}해 x{q}")
+        ok(S.price_of(n) == p * 10**8 and S.ITEMS[n]["limit"] == q and S.short(S.price_of(n)) == f"{p}억원", f"{n} {p}해 x{q}")
     for w in ("공룡", "공룡시대", "공룡 시대"):
         r, s, v = await do(1, w); ok(r and "공룡시대" in s[-1], f".{w}")
     r, s, v = await do(1, "탑승"); ok(r and not v and "주인이 아니" in s[-1], "없으면 탑승 안내")

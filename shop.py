@@ -121,7 +121,15 @@ def init(db):
 
 
 def short(n: int) -> str:
-    return G.fmt(n)
+    """상점 값은 읽기 쉽게: 5천만원, 1억 5천만원, 150만원 (지갑 돈은 G.fmt 로 숫자 그대로)"""
+    n, out = int(n), []
+    if n < 10 ** 4:
+        return G.fmt(n)
+    for unit, name in ((10 ** 12, "조"), (10 ** 8, "억"), (10 ** 4, "만"), (1, "")):
+        q, n = divmod(n, unit)
+        if q:
+            out.append((f"{q // 1000}천" if q % 1000 == 0 and q < 10000 else f"{q:,}") + name)
+    return " ".join(out) + "원"
 
 
 def owned(chat, uid) -> dict:
@@ -406,7 +414,7 @@ def nick(n) -> str:
 
 def _tag(n: int) -> str:
     """버튼에 넣는 값"""
-    return f"{int(n):,}원"
+    return short(n)
 
 
 def _kb(uid, buy=(), nav=()):
@@ -766,9 +774,9 @@ def view_mine(chat, user, cat, viewer=None):
 def view_confirm(chat, user, name):
     p, left, bal = price_of(name), left_of(chat, name), G.balance(chat, user)
     it = ITEMS[name]
-    cap = f"🛒 {G.mention(user)} 님, <b>{name}</b> 살까요?\n💳 <b>{G.fmt(p)}</b>\n💰 지갑 {G.fmt(bal)}"
+    cap = f"🛒 {G.mention(user)} 님, <b>{name}</b> 살까요?\n💳 <b>{short(p)}</b>\n💰 지갑 {G.fmt(bal)}"
     if it["estate"]:
-        cap += f"\n💵 월세 1시간 {G.fmt(int(it['price'] * RENT_PER_HOUR))}"
+        cap += f"\n💵 월세 1시간 {short(int(it['price'] * RENT_PER_HOUR))}"
     if left is not None:
         cap += f"\n✨ 한정 {it['limit']}개 중 {left}개 남음"
     ok = bal >= p and left != 0
@@ -803,8 +811,8 @@ def rank_text(chat) -> str:
     for i, (uid, v) in enumerate(sorted(tot.items(), key=lambda x: -x[1])[:10]):
         r = G.db.execute("SELECT name FROM wallet WHERE chat_id=? AND user_id=?", (chat, uid)).fetchone()
         nm = html.escape((r[0] if r else "") or "이름 없음")
-        top.append((fx_misc.clean(r[0] if r else ""), short(v)))
-        out.append(f"{('🥇', '🥈', '🥉')[i] if i < 3 else f'{i + 1}.'} {nm} <b>{short(v)}</b> · 💰 {short(cash.get(uid, 0))}" + (f" · 대표 {best[uid]}" if uid in best else "") + (f" · 📈 주식 {short(stock[uid])}" if uid in stock else ""))
+        top.append((fx_misc.clean(r[0] if r else ""), G.fmt(v)))
+        out.append(f"{('🥇', '🥈', '🥉')[i] if i < 3 else f'{i + 1}.'} {nm} <b>{G.fmt(v)}</b> · 💰 {G.fmt(cash.get(uid, 0))}" + (f" · 대표 {best[uid]}" if uid in best else "") + (f" · 📈 주식 {G.fmt(stock[uid])}" if uid in stock else ""))
     _rank_top[chat] = tuple(top[:3])
     return "\n".join(out)
 
@@ -827,11 +835,11 @@ def do_buy(chat, user, name, qty):
     import news9
     news9.note(chat, user.id, "buy", name, cost)
     G._glog.info("shop buy %s %s x%d cost=%d", user.id, name, qty, cost)
-    cap = f"🎊 {G.mention(user)} 님이 <b>{name}</b>" + (f" {qty:,}개" if qty > 1 else "") + f" 구매!\n💳 {G.fmt(cost)} · 보유 {have + qty:,}"
+    cap = f"🎊 {G.mention(user)} 님이 <b>{name}</b>" + (f" {qty:,}개" if qty > 1 else "") + f" 구매!\n💳 {short(cost)} · 보유 {have + qty:,}"
     if got:
         cap += f"\n💵 쌓여 있던 월세 +{G.fmt(got)}"
     if it["estate"]:
-        cap += f"\n🏠 월세 1시간 {G.fmt(int(it['price'] * RENT_PER_HOUR) * qty)}"
+        cap += f"\n🏠 월세 1시간 {short(int(it['price'] * RENT_PER_HOUR) * qty)}"
     return True, cap + f"\n💰 지갑 <b>{G.fmt(G.balance(chat, user))}</b>", p
 
 
@@ -850,7 +858,7 @@ def do_sell(chat, user, name, qty) -> str:
     G.db.commit()
     _sale[(chat, user.id)] = [(name, qty, income)]
     G._glog.info("shop sell %s %s x%d income=%d", user.id, name, qty, income)
-    return (f"🤝 {G.mention(user)} 님이 {it['emoji']} <b>{name}</b> {qty:,}개 판매\n💵 +{G.fmt(income)} "
+    return (f"🤝 {G.mention(user)} 님이 {it['emoji']} <b>{name}</b> {qty:,}개 판매\n💵 +{short(income)} "
             f"({'지금 시세' if it['estate'] else '정가'}의 {pct}%)" + (f"\n🏠 쌓여 있던 월세 +{G.fmt(got)}" if got else "")
             + f"\n💰 지갑 <b>{G.fmt(G.balance(chat, user))}</b>")
 
@@ -888,12 +896,12 @@ def view_sell_confirm(chat, user, name):
         names = sorted(have, key=lambda n: -ITEMS[n]["price"])
         total = sum(sell_value(n, have[n][0], mk) for n in names)
         cap = (f"⚠️ {G.mention(user)} 님, 부동산·자동차·명품을 <b>전부</b> 팔까요?\n" + " · ".join(f"{n} {have[n][0]:,}" for n in names)
-               + f"\n💵 받는 포인트 <b>{G.fmt(total)}</b>\n<i>주식은 안 팔려요 · 되돌릴 수 없어요</i>")
+               + f"\n💵 받는 포인트 <b>{short(total)}</b>\n<i>주식은 안 팔려요 · 되돌릴 수 없어요</i>")
         tiles = [(n, sell_value(n, have[n][0], mk), have[n][0], None, None) for n in reversed(names[:9])]
         return (board_png, ("전부 팔기", f"받는 포인트 {short(total)}", tiles, None)), cap, _kb(user.id, [("✅ 전부 팔기", "ya"), ("↩️ 안 팔래요", "v")])
     qty, one = have[name][0], sell_value(name, 1, mk)
-    cap = (f"⚠️ {G.mention(user)} 님, <b>{name}</b> 팔까요? (보유 {qty:,}개)\n💵 1개 <b>{G.fmt(one)}</b>"
-           + (f"\n💵 {qty:,}개 전부 <b>{G.fmt(sell_value(name, qty, mk))}</b>" if qty > 1 else "")
+    cap = (f"⚠️ {G.mention(user)} 님, <b>{name}</b> 팔까요? (보유 {qty:,}개)\n💵 1개 <b>{short(one)}</b>"
+           + (f"\n💵 {qty:,}개 전부 <b>{short(sell_value(name, qty, mk))}</b>" if qty > 1 else "")
            + f"\n<i>{'지금 시세' if ITEMS[name]['estate'] else '정가'}의 {SELL[ITEMS[name]['cat']]}% · 되돌릴 수 없어요</i>")
     btn = [("✅ 1개 팔기", "y1")] + ([(f"✅ {qty:,}개 전부 팔기", "ya")] if qty > 1 else []) + [("↩️ 안 팔래요", "v")]
     return (item_png, (name, one, "되파는 값 (1개)")), cap, _kb(user.id, btn)
@@ -1018,7 +1026,7 @@ def assets_text(chat, who) -> str:
         if mine:
             v = sum(price_of(i, mk) * q for i, q in mine)
             total += v
-            out.append(f"{icon} {'명품' if cat == '명품관' else cat} <b>{short(v)}</b>\n     " + " · ".join(f"{i} {q:,}" for i, q in mine))
+            out.append(f"{icon} {'명품' if cat == '명품관' else cat} <b>{G.fmt(v)}</b>\n     " + " · ".join(f"{i} {q:,}" for i, q in mine))
     return "\n".join(out) + f"\n\n총 재산 <b>{G.fmt(total)}</b>"
 
 

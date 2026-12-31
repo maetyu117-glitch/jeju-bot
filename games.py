@@ -866,7 +866,7 @@ async def do_rich(msg, user) -> None:
     import html
     lines = [f"{medal[i]} {html.escape(n or '?')} · <b>{fmt(p)}</b>" for i, (n, p) in enumerate(rows)]
     import fx_misc, shop
-    top = tuple((fx_misc.clean(n), shop.short(p)) for n, p in rows[:3])
+    top = tuple((fx_misc.clean(n), fmt(p)) for n, p in rows[:3])
     await clip(msg, ("rich3d", top), fx_misc.podium, ("부자 랭킹", top), "💰 <b>부자 랭킹 TOP 10</b>\n" + "\n".join(lines))
 
 
@@ -889,8 +889,7 @@ async def do_lotto(msg, user) -> None:
     prize = LOTTO.get(hit, 0)
     new = change(msg.chat_id, user.id, prize)
     nums = " ".join(f"<b>{n}</b>" if n in draw else str(n) for n in mine)
-    import shop
-    res = f"🎉 <b>{hit}개 적중! +{shop.short(prize)}</b>" if prize else f"😢 {hit}개 적중 · 꽝"
+    res = f"🎉 <b>{hit}개 적중! +{fmt(prize)}</b>" if prize else f"😢 {hit}개 적중 · 꽝"
     import fx_misc
     await clip(msg, ("lotto", msg.chat_id, user.id, today), fx_misc.lotto, (f"{fx_misc.clean(user.full_name)}님의 로또", mine, sorted(draw), prize),
                f"🎟 <b>오늘의 로또</b> {mention(user)}\n내 번호: {nums}\n당첨 번호: {' '.join(map(str, sorted(draw)))}\n\n"

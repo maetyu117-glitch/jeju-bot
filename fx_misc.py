@@ -193,7 +193,7 @@ def _ball(n, size=92, dim=False):
 
 
 def lotto(title, mine, draw, prize) -> bytes:
-    import shop
+    import games
     bg = _bg(None, (58, 34, 96), (10, 8, 22))
     order = list(draw)
     random.Random(sum(mine)).shuffle(order)
@@ -203,7 +203,7 @@ def lotto(title, mine, draw, prize) -> bytes:
     r = random.Random(7)
     mv = [(n, r.uniform(0, 6.3), r.uniform(5, 9), r.uniform(.3, 1), r.uniform(0, 6.3), r.uniform(6, 11)) for n in range(1, 46)]
     hits = len(set(mine) & set(draw))
-    res = _w(f"{hits}개 적중!  +{shop.short(prize)}" if prize else f"{hits}개 적중 · 꽝", 74, GOLD if prize else WHITE)
+    res = _w(f"{hits}개 적중!  +{games.fmt(prize)}" if prize else f"{hits}개 적중 · 꽝", 74, GOLD if prize else WHITE)
     cx, cy, R = W / 2, 196, 150
     parts = fx.confetti(90, W, H, 5)
 
