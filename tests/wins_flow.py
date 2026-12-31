@@ -37,8 +37,8 @@ async def main():
     for r in "wwtw": play(1, "바카라", r)
     ok(cur(1, "바카라")[0] == 3 and bal(1) - b == 10 * 경, "무승부는 안 끊김, 3연승 메달 10경")
     ok("바카라 3연승 중" in X.line(C, 1, "8바카라") and "5연승이면" in X.line(C, 1, "바카라") and "잭팟" in X.line(C, 1, "바카라"), "결과 밑 줄")
-    b = bal(1); play(1, "8바카라", "w"); play(1, "바카라", "w")
-    ok(bal(1) - b == 150 * 경, "5연승: 메달 100경 + 이벤트 50경 (8바카라와 이어짐)")
+    b = bal(1); play(1, "바카라", "w"); play(1, "바카라", "w")
+    ok(bal(1) - b == 150 * 경, "5연승: 메달 100경 + 이벤트 50경")
     play(1, "바카라", "l"); ok(cur(1, "바카라") == (0, 5, 1), "지면 끊김, 최고는 남음")
     b = bal(1)
     for r in "wwwww": play(1, "바카라", r)
@@ -54,6 +54,16 @@ async def main():
     ok(bal(3) - b == 30 * 경 and "홀짝 5연패" in X.line(C, 3, "홀짝"), "5연패 위로금")
     for _ in range(10): play(3, "홀짝", "l")
     ok(bal(3) - b == (30 + 300 + 3000) * 경 + 10 * 해, "15연패까지 위로금 합")
+    n = X.pot(C); b = bal(20)
+    async def none(*a, **k): return None
+    def lose(q):
+        def m(*a): raise RuntimeError("test")
+        m.key = "P"; return 0, "x", m
+    for g, p in (("바카라", "타이"), ("8바카라", "플"), ("8바카라", "플페어"), ("드래곤타이거", "타이")):
+        for _ in range(16): G._last_play.clear(); G.add_points(C, 20, 10**9); await G.play(N(chat_id=C, reply_text=none, reply_video=none), u(20), (lose, p, "1억", g))
+    ok(not cur(20, "바카라") and not cur(20, "드래곤타이거") and bal(20) - b == 64 * (10**9 - 10**8) and X.pot(C) == n + 48 * 10**6, "타이·페어·8바카라만 걸면 연패 안 쌓임, 위로금 없음")
+    G._last_play.clear(); G.add_points(C, 21, 10**9); await G.play(N(chat_id=C, reply_text=none, reply_video=none), u(21), (lose, "플", "1억", "바카라")); ok(cur(21, "바카라")[2] == 1, "플은 셈")
+    play(22, "바카라", "l"); play(22, "바카라", "l"); play(22, "바카라", 10**7); ok(cur(22, "바카라")[2] == 0, "조금 이겨도 연패는 끝")
     b = bal(4)
     for _ in range(7): play(4, "블랙잭", "l")
     ok(bal(4) == b, "블랙잭 연패는 위로금 없음")

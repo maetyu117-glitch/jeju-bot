@@ -692,7 +692,7 @@ async def play(msg, user, parsed) -> None:
         media.road = dt_step(msg.chat_id, media.key)
     _glog.info("game %s %s bet=%d mult=%.3f net=%+d bal=%d", user.id, name, bet, mult, win - bet, new)
     import news9
-    news9.note(msg.chat_id, user.id, "game", name, win - bet, bet=bet)
+    news9.note(msg.chat_id, user.id, "game", name, win - bet, bet=bet, even=name != "8바카라" and pick != "타이")  # 타이·페어·8바카라는 한쪽으로 쏠린 확률이라 연승·연패에서 뺌
     import wins
     if mult > 1:
         head = f"🎉 <b>승리!</b> +{fmt(win - bet)}"

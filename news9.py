@@ -59,14 +59,14 @@ def record(chat, uid, only=None) -> str:
     return (f"승률 <b>{w * 100 / (w + l):.1f}%</b> · " if w + l else "") + f"{w:,}승 {l:,}패" + (f" {t:,}무" if t else "")
 
 
-def note(chat, uid, kind, name="", amt=0, other=0, bet=0, shown=False) -> None:
-    """오늘 있었던 일 한 줄. 실패해도 게임은 멈추지 않음. bet(건 돈)·shown(결과가 이미 공개됨)은 연승 업적용."""
+def note(chat, uid, kind, name="", amt=0, other=0, bet=0, shown=False, even=True) -> None:
+    """오늘 있었던 일 한 줄. 실패해도 게임은 멈추지 않음. bet(건 돈)·shown(결과가 이미 공개됨)·even(반반 승부인지)은 연승 업적용."""
     try:
         G.db.execute("INSERT INTO daylog VALUES(?,?,?,?,?,?,?)", (time.time(), chat, uid, kind, name, int(amt), other))
         _count(chat, uid, kind, name, amt, other)
         if kind in ("game", "duel"):
             import wins
-            wins.add(chat, uid, "대결" if kind == "duel" else name, amt, bet, other, shown)
+            wins.add(chat, uid, "대결" if kind == "duel" else name, amt, bet, other, shown, even)
             if kind == "duel":
                 wins.add(chat, other, "대결", -amt, bet)
         G.db.commit()

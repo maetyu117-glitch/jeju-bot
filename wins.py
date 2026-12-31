@@ -20,7 +20,7 @@ rng = random.SystemRandom()
 TIER = {3: ("불붙은 손", 10 * 경), 5: ("제주 타짜", 100 * 경), 7: ("한라산 호랑이", 1000 * 경),
         10: ("용왕의 후계자", 해), 15: ("백록담 신선", 20 * 해), 20: ("신의 손", 100 * 해)}
 ICON = {3: "🥉", 5: "🥈", 7: "🥇", 10: "💚", 15: "❤️", 20: "💎"}
-EVENT = ("바카라", "홀짝")   # 연승·연패·잭팟 이벤트 게임 (바카라는 8바카라까지 이어서 셈)
+EVENT = ("바카라", "홀짝")   # 연승·연패·잭팟 이벤트 게임 (타이·페어·8바카라는 잭팟만)
 WIN = {5: 50 * 경, 7: 500 * 경, 10: 5000 * 경, 15: 10 * 해}    # 단계마다 하루 한 번
 LOSE = {5: 30 * 경, 7: 300 * 경, 10: 3000 * 경, 15: 10 * 해}
 ODDS, POT_FIRST, POT_SEED, POT_MAX = 300, 해, 1000 * 경, 300 * 해  # 터질 확률 1/300 · 처음 · 터진 뒤 · 최대
@@ -67,15 +67,16 @@ def today() -> str:
     return dt.datetime.now(KST).date().isoformat()
 
 
-def add(chat, uid, name, net, bet=0, foe=0, shown=False) -> None:
+def add(chat, uid, name, net, bet=0, foe=0, shown=False, even=True) -> None:
     """한 판 결과를 셈. await 없음 → 상금이 두 번 나가지 않음.
-    foe = 대결 상대 (한 연승 안에서 같은 상대는 한 번만), shown = 결과가 이미 공개됨"""
+    foe = 대결 상대 (한 연승 안에서 같은 상대는 한 번만), shown = 결과가 이미 공개됨,
+    even = False 면 반반 승부가 아니라서 (타이·페어·8바카라) 연승·연패에 세지도 끊지도 않음. 잭팟은 그대로"""
     g = track(name)
     if bet and bet < MIN_BET:
         return
     if g in EVENT and bet:
         jackpot(chat, uid, bet, shown)
-    if net == 0:
+    if net == 0 or not even:
         return
     at = (chat, uid, g)
     G.db.execute("INSERT OR IGNORE INTO wins(chat_id, user_id, game) VALUES(?,?,?)", at)
@@ -85,6 +86,7 @@ def add(chat, uid, name, net, bet=0, foe=0, shown=False) -> None:
         if g in EVENT and n in LOSE:
             _pay(*at, -n, today(), LOSE[n], shown)
         return
+    G.db.execute("UPDATE wins SET cold=0 WHERE chat_id=? AND user_id=? AND game=?", at)  # 조금이라도 벌었으면 연패는 끝
     if bet and net * 100 < bet * MIN_GAIN:
         return
     cur, best, foes = G.db.execute("SELECT cur, best, foes FROM wins WHERE chat_id=? AND user_id=? AND game=?", at).fetchone()
@@ -236,14 +238,14 @@ def _title(t, parts) -> str:
 def event_rules() -> str:
     row = lambda T, w: "\n".join(f"{'┗' if t == 15 else '┣'} {t}{w} <b>+{_short(a)}</b>" for t, a in T.items())
     return (f"🔥 <b>바카라 · 홀짝 연승/연패 이벤트</b>\n\n🏆 <b>연승하면 상금</b>\n{row(WIN, '연승')}\n\n😭 <b>연패해도 위로금</b>\n{row(LOSE, '연패')}\n\n"
-            f"<i>게임마다 단계별로 하루 한 번씩, 매일 0시에 다시 받을 수 있어요. {_short(MIN_BET)}원 이상 건 판만 세고 무승부는 안 끊겨요.</i>\n"
+            f"<i>게임마다 단계별로 하루 한 번씩, 매일 0시에 다시 받을 수 있어요. {_short(MIN_BET)}원 이상 건 판만 세고 무승부는 안 끊겨요.\n바카라는 플·뱅에 건 판만 세요. 타이·페어·8바카라는 연승·연패에 안 들어가요.</i>\n"
             "🎰 <b>.잭팟이벤트</b> · 🏅 <b>.업적</b> · 👑 <b>.연승왕</b>")
 
 
 def rules() -> str:
     return ("🏅 <b>연승 업적</b> · 게임마다 따로 세요\n"
             + "\n".join(f"{ICON[t]} <b>{t}연승</b> 「{n}」 +{_short(a)}" for t, (n, a) in TIER.items())
-            + f"\n\n<i>메달 상금은 게임마다 한 번씩. 무승부는 연승이 안 끊겨요.\n{_short(MIN_BET)}원 이상 걸고 건 돈의 {MIN_GAIN}% 이상 벌어야 1승. 대결은 서로 다른 사람을 이겨야 쌓여요.</i>")
+            + f"\n\n<i>메달 상금은 게임마다 한 번씩. 무승부는 연승이 안 끊겨요.\n{_short(MIN_BET)}원 이상 걸고 건 돈의 {MIN_GAIN}% 이상 벌어야 1승. 대결은 서로 다른 사람을 이겨야 쌓여요. 타이·페어·8바카라는 안 세요.</i>")
 
 
 def king(chat) -> str:
