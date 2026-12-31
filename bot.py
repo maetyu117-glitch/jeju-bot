@@ -21,6 +21,7 @@ import salary
 import work
 import number
 import winners
+import josa
 import news9
 import give
 import talk
@@ -161,6 +162,7 @@ _TAG_SPLIT = re.compile(r"(<[^>]+>)")
 
 def prem(text: str) -> str:
     """HTML 글 속 일반 이모지를 프리미엄(커스텀) 이모지로 바꾼다. 태그 안은 건드리지 않음."""
+    text = josa.fix(text)  # 금액 뒤 '을·를' 맞추기
     if not PREMIUM:
         return text
     keys = sorted(PREMIUM, key=len, reverse=True)

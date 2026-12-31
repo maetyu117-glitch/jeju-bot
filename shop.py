@@ -627,7 +627,7 @@ async def power(msg, chat, user):
     if POWER_ITEM not in owned(chat, user.id):  # 제우스의왕좌 주인 전용
         left = left_of(chat, POWER_ITEM) != 0
         await G.say(msg, f"⚡ {G.mention(user)} 님, <b>신의 권능</b>은 <b>{POWER_ITEM}</b> 주인만 쓸 수 있어요.\n"
-                    + (f"{ITEMS[POWER_ITEM]['emoji']} <b>.{POWER_ITEM}</b> {short(price_of(POWER_ITEM))} 을 사면 바로 쓸 수 있어요." if left
+                    + (f"{ITEMS[POWER_ITEM]['emoji']} <b>.{POWER_ITEM}</b> {short(price_of(POWER_ITEM))}을 사면 바로 쓸 수 있어요." if left
                        else "지금은 전부 주인이 있어요. 누가 팔면 살 수 있어요.")
                     + f"\n💰 내 지갑 {G.fmt(G.balance(chat, user))} · 구경은 <b>.신의영역</b>")
         return
@@ -686,7 +686,7 @@ async def roar(msg, chat, user):
     if ROAR_ITEM not in owned(chat, user.id):
         left = left_of(chat, ROAR_ITEM) != 0
         await G.say(msg, f"🦖 {G.mention(user)} 님, <b>포효</b>는 <b>{ROAR_ITEM}</b> 주인만 쓸 수 있어요.\n"
-                    + (f"<b>.티라노</b> {short(price_of(ROAR_ITEM))} 을 사면 바로 쓸 수 있어요." if left else "지금은 주인이 있어요. 팔면 살 수 있어요.")
+                    + (f"<b>.티라노</b> {short(price_of(ROAR_ITEM))}을 사면 바로 쓸 수 있어요." if left else "지금은 주인이 있어요. 팔면 살 수 있어요.")
                     + f"\n💰 내 지갑 {G.fmt(G.balance(chat, user))} · 구경은 <b>.공룡시대</b>")
         return
     key = (chat, user.id, "roar")

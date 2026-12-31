@@ -10,6 +10,7 @@ import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
 import fx
+import josa
 from fx_misc import BLUE, GOLD, RED, WHITE, _coins, _rays, _w, _xx, _yy
 from fx_park import H, W, _add, _glow, spread
 from fx_power import _stamp
@@ -153,7 +154,7 @@ def _fit_text(text, size, maxw):
 def video(date, items, last=None) -> bytes:
     """items: news9.stories 의 결과. last: (1위 이름, 금액)"""
     lines = [f"안녕하십니까. {date}, 제주유흥도감 오늘의 뉴스 수빈입니다."] + [s["say"] for s in items]
-    end = (f"현재 방 최고 부자는 {last[1]}을 가진 {last[0]} 씨입니다. " if last else "") + "이상으로 오늘의 뉴스를 마칩니다. 시청해 주셔서 감사합니다."
+    end = (f"현재 방 최고 부자는 {josa.add(last[1], '을')} 가진 {last[0]} 씨입니다. " if last else "") + "이상으로 오늘의 뉴스를 마칩니다. 시청해 주셔서 감사합니다."
     lines.append(end)
     import voice as V
     voice, pro = V.read(lines)

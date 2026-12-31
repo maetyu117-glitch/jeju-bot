@@ -118,7 +118,7 @@ def stories(chat, since):
         out.append({"tag": tag, "head": head, "big": big, "tone": tone, "art": art, "say": say})
     r = q("SELECT count(*), max(amt) @ AND kind='volcano'")
     if r[0]:
-        add("속보", "한라산이 분화했습니다", f"상금 {_amt(r[1])}", "gold", "volcano", f"속보입니다. 오늘 한라산이 {f'{r[0]}번 ' if r[0] > 1 else ''}분화했습니다. 상금 {_amt(r[1])}을 두고 주민들이 줍기 경쟁을 벌였습니다.")
+        add("속보", "한라산이 분화했습니다", f"상금 {_amt(r[1])}", "gold", "volcano", f"속보입니다. 오늘 한라산이 {f'{r[0]}번 ' if r[0] > 1 else ''}분화했습니다. 상금 {josa(_amt(r[1]), '을', '를')} 두고 주민들이 줍기 경쟁을 벌였습니다.")
     r = q("SELECT user_id, name, amt @ AND kind='game' AND amt>0 ORDER BY amt DESC LIMIT 1")
     if r:
         n = who(r[0])
@@ -201,7 +201,7 @@ def special(chat, people, since):
             add(3 if chat_n[0] > 3 else .5, "문화", f"{n} 씨, 오늘 수다 {chat_n[0]}위", f"채팅 {chat_n[1]}번", "gold", "chat", f"{n} 씨는 하루 동안 채팅 {chat_n[1]}번으로 수다 {chat_n[0]}위를 기록했습니다.")
         if not got and uid in rich:
             pts = G.db.execute("SELECT points FROM wallet WHERE chat_id=? AND user_id=?", (chat, uid)).fetchone()[0]
-            add(9, "인물", f"{n} 씨, 방 재산 {rich.index(uid) + 1}위", _amt(pts), "gold", "crown", f"{n} 씨는 오늘 조용한 하루를 보냈습니다. 현재 재산은 {_amt(pts)}으로 방에서 {rich.index(uid) + 1}위입니다.")
+            add(9, "인물", f"{n} 씨, 방 재산 {rich.index(uid) + 1}위", _amt(pts), "gold", "crown", f"{n} 씨는 오늘 조용한 하루를 보냈습니다. 현재 재산은 {josa(_amt(pts), '으로', '로')} 방에서 {rich.index(uid) + 1}위입니다.")
         out += [x for _, x in sorted(got, key=lambda x: x[0])[:each]]
     return out
 
