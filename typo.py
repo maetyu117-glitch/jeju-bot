@@ -60,10 +60,10 @@ def _limit(n):
 def _vocab():
     global FIRST, second
     if FIRST is None:
-        import attend, box, games as G, salary, shop, talk, work
+        import attend, box, games as G, salary, shop, talk, wins, work
         names = {x for x in shop.ALIAS if len(x) > 2 and re.fullmatch("[가-힣]+", x)}
         FIRST = {w for w in (set(KEYWORDS) | set(G.SIMPLE) | set(G.GAME_WORDS) | set(G.BAC_ALIAS) | set(G.RPS_BEATS) | set(shop.STORE_WORDS)
-                 | set(shop.CAT_ALIAS) | set(shop.SHELF_ALIAS) | set(shop.PARK_WORDS) | set(shop.DOCK_WORDS) | set(shop.RANK_WORDS) | set(talk.WORDS) | set(salary.WORDS) | set(attend.WORDS) | (box.WORDS - {'박스', '상자'}) | {'출석'} | {w for w in work.WORDS if len(w) > 1} | names | CAREFUL
+                 | set(shop.CAT_ALIAS) | set(shop.SHELF_ALIAS) | set(shop.PARK_WORDS) | set(shop.DOCK_WORDS) | set(shop.RANK_WORDS) | set(talk.WORDS) | set(salary.WORDS) | set(attend.WORDS) | (box.WORDS - {'박스', '상자'}) | wins.BOARD | wins.KING | wins.RULE | wins.POT | {'출석'} | {w for w in work.WORDS if len(w) > 1} | names | CAREFUL
                  | {"블랙잭", "블잭", "잭팟", "공동잭팟", "바카라", "룰렛", "슬롯", "주사위", "경마", "사다리", "월세", "재산", "내재산", "자랑", "발사", "로켓발사", "명품랭킹",
                     "부동산랭킹", "재산랭킹", "격투", "격투기", "한라산", "초성퀴즈", "초성", "퀴즈", "이벤트", "명단", "홍", "청", "판정", "서브미션", "착륙", "정박", "탑승", "포효"} | set(shop.POWER_WORDS))
                  if re.fullmatch("[가-힣]+", w)} - {"타", "오", "왼", "보", "귤"} - {w for w, a in work.WORDS.items() if a == "up"}

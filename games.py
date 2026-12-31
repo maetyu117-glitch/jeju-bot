@@ -30,6 +30,8 @@ GAME_HELP = ("🎰 <b>제주유흥도감 포인트 게임</b>\n"
              "🍊 <b>.출석</b> (하루 한 번 상금 · 선착순·연속 보너스) · <b>.출석판</b> · <b>.출석왕</b> · <b>.출석이벤트</b>\n"
              "💼 <b>.월급</b> (하루 한 번, 레벨이 높을수록 많이) · <b>.월급표</b> (레벨별 직업·은행 한도·월세 혜택)\n"
              "📦 <b>.랜덤박스</b> (나무 100조 · 은 10경 · 황금 1해) · <b>.황금상자 10</b> · <b>.무료상자</b> (하루 한 번) · <b>.랜덤박스 확률</b>\n"
+             "🏅 <b>.업적</b> (게임마다 3·5·7·10·15·20연승 메달과 상금) · <b>.연승왕</b>\n"
+             "🔥 <b>.연승이벤트</b> (바카라·홀짝 연승 상금 · 연패 위로금, 매일) · 🎰 <b>.잭팟이벤트</b> (바카라·홀짝 할 때마다 1/300)\n"
              "🎊 <b>.5000조 파티</b> (버튼 누른 사람끼리 똑같이 나눠 갖기)\n"
              "🎁 <b>.송금 금액</b> · <b>.선물 금액</b> (받을 사람 글에 답장)\n"
              "🏦 <b>.은행대출 1억</b> · <b>.대출 1조 20%</b> · <b>.빌려줄게 1조 20%</b> (상대 글에 답장) · <b>.갚기</b> · <b>.빚</b>\n"
@@ -100,6 +102,8 @@ def setup(_db, _say, _mention, _prem=None) -> None:
     for name, price in STOCK_START.items():
         db.execute("INSERT OR IGNORE INTO stocks VALUES(?,?,?,?)", (name, price, price, time.time()))
     db.commit()
+    import wins
+    wins.setup()
 
 
 # ---------------------------------------------------------------- 영상 붙이기
@@ -688,7 +692,8 @@ async def play(msg, user, parsed) -> None:
         media.road = dt_step(msg.chat_id, media.key)
     _glog.info("game %s %s bet=%d mult=%.3f net=%+d bal=%d", user.id, name, bet, mult, win - bet, new)
     import news9
-    news9.note(msg.chat_id, user.id, "game", name, win - bet)
+    news9.note(msg.chat_id, user.id, "game", name, win - bet, bet=bet)
+    import wins
     if mult > 1:
         head = f"🎉 <b>승리!</b> +{fmt(win - bet)}"
     elif mult == 1:
@@ -696,7 +701,7 @@ async def play(msg, user, parsed) -> None:
     else:
         head = f"💀 <b>패배</b> -{fmt(bet - win)}" + (f" (일부 당첨 {fmt(win)})" if win else "")
     pick_txt = f" · {pick}" if pick else ""
-    text = f"[{name}{pick_txt} · {fmt(bet)}] {mention(user)}\n{detail}\n\n{head}\n💰 지갑 <b>{fmt(new)}</b>"
+    text = f"[{name}{pick_txt} · {fmt(bet)}] {mention(user)}\n{detail}\n\n{head}\n💰 지갑 <b>{fmt(new)}</b>" + wins.line(msg.chat_id, user.id, name)
     ext, at = "gif", None
     if media:
         from fast import Fast

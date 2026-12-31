@@ -222,18 +222,19 @@ async def on_button(update, context) -> None:
     G.db.commit()
     log.info("game duel %s vs %s %s %s:%s win=%s amt=%s", d["a"], d["b"], d["game"], ra, rb, win, amt)
     import news9
-    news9.note(chat, win, "duel", d["game"], amt, lose)
+    news9.note(chat, win, "duel", d["game"], amt, lose, bet=amt)
     await q.answer("대결 시작! ⚔️")
     asyncio.ensure_future(_edit(q.message, f"⚔️ {_m(d, 'a')} 🆚 {_m(d, 'b')}\n대결 성사! 각자 <b>{G.fmt(amt)}</b>"))
     await show(q.message, chat, d, ra, rb, won)
 
 
 async def show(message, chat, d, ra, rb, won) -> None:
+    import wins
     amt, game = d["amt"], d["game"]
     bal = {s: G.db.execute("SELECT points FROM wallet WHERE chat_id=? AND user_id=?", (chat, d[s])).fetchone()[0] for s in "ab"}
     head = f"{GAMES[game][0]} <b>[1:1 {game} 대결]</b> {_m(d, 'a')} 🆚 {_m(d, 'b')}"
     text = (f"{head}\n{line(game, ra, rb, won)}\n🏆 {_m(d, 'a' if won else 'b')} 님 승리! <b>+{G.fmt(amt)}</b>\n"
-            f"💰 {_m(d, 'a')} {G.fmt(bal['a'])}\n💰 {_m(d, 'b')} {G.fmt(bal['b'])}")
+            f"💰 {_m(d, 'a')} {G.fmt(bal['a'])}\n💰 {_m(d, 'b')} {G.fmt(bal['b'])}" + wins.line(chat, d['a' if won else 'b'], '대결'))
     try:
         import fx_duel, fx_misc, shop
         names, cap = (fx_misc.clean(d["an"]), fx_misc.clean(d["bn"])), G.prem_fn(f"{head}\n💰 각자 <b>{G.fmt(amt)}</b>\n⏳ 승부 중…")

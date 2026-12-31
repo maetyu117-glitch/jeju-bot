@@ -606,7 +606,9 @@ async def finish(message, chat_id, mid, st, early=False, new=None) -> None:
     if d_bj and not p_bj:
         cap = "😈 딜러 블랙잭! (더블·스플릿으로 더 건 돈은 돌려드려요)\n" + cap
     import news9
-    news9.note(chat_id, st["uid"], "game", "블랙잭", net)
+    news9.note(chat_id, st["uid"], "game", "블랙잭", net, bet=bet_total)
+    import wins
+    cap += wins.line(chat_id, st["uid"], "블랙잭")
     log.info("bj end %s: %s net=%s early=%s", st["uid"], results, net, early)
     try:
         video = await asyncio.to_thread(final_video, st, banner, results, fr, n_before, new)

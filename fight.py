@@ -183,7 +183,7 @@ def settle(f):
     from duel import short
     if f["state"] != "drawn" or not _state(f, "done"):
         return None
-    got, lost, net = [], 0, {}
+    got, lost, net, bet = [], 0, {}, {}
     for u, n, p, a in _bets(f["id"]):
         pay = a * odds(p, f["pa"]) // 100 if hit(p, f["win"], f["how"]) else 0
         if pay:
@@ -192,10 +192,11 @@ def settle(f):
         else:
             lost += a
         net[u] = net.get(u, 0) + pay - a
+        bet[u] = bet.get(u, 0) + a
     G.db.commit()
     log.info("fight %s done win=%s how=%s bets=%s", f["id"], f["win"], f["how"], len(got))
     for u, v in net.items():
-        news9.note(f["chat"], u, "game", "격투", max(-G.WALLET_MAX, min(G.WALLET_MAX, v)))
+        news9.note(f["chat"], u, "game", "격투", max(-G.WALLET_MAX, min(G.WALLET_MAX, v)), bet=bet[u], shown=True)
     k, champ = "AB"[f["win"]], (f["a"], f["b"])[f["win"]]
     t = (f"🥊 <b>제주 파이트 나이트</b>\n🏆 {SIDE[k][0]} <b>{SIDE[k][1]} · {champ}</b> 승리! <b>({WAY[f['how']]})</b>\n\n")
     if got:

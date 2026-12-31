@@ -184,12 +184,13 @@ def _settle(gid, st, paid, why) -> str:
     bal, net = G.change(st["chat"], st["uid"], paid), paid - st["bet"]
     if st["n"] or not paid:
         import news9
-        news9.note(st["chat"], st["uid"], "game", "하이로우", net)
+        news9.note(st["chat"], st["uid"], "game", "하이로우", net, bet=st["bet"])
     log.info("hilo end %s %s n=%d mult=%.2f net=%+d", st["uid"], why, st["n"], st["mult"], net)
+    import wins
     path = " → ".join(c[1] + RANKS[c[0] - 1] for c in st["cards"][-8:])
     head = (f"🎉 <b>{st['n']}번 연속 성공!</b> x{st['mult']:,.2f}\n<b>+{G.fmt(net)}</b>" if paid and st["n"] else
             "↩️ 한 번도 안 골라서 베팅을 돌려드렸어요." if paid else (f"💀 <b>{st['n']}번 맞히고 실패</b>" if st["n"] else "💀 <b>첫 판에 실패</b>") + f"\n-{G.fmt(-net)}")
-    return f"🎴 <b>하이로우</b> · {st['who']}\n{path}\n\n{head}\n💰 지갑 <b>{G.fmt(bal)}</b>"
+    return f"🎴 <b>하이로우</b> · {st['who']}\n{path}\n\n{head}\n💰 지갑 <b>{G.fmt(bal)}</b>" + wins.line(st["chat"], st["uid"], "하이로우")
 
 
 async def start(msg, user, amt_tok) -> None:
