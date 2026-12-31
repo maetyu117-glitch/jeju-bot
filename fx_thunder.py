@@ -436,7 +436,7 @@ def thunder_video(res, bet, footer_top, footer_res) -> bytes:
         snd += [(st_t, "chips", 0.6), (st_t + 1.1, "flip", 0.7), (st_t + 1.6, "deal", 0.7), (st_t + 2.0, "reel_stop", 0.5)]
     if use_orbs:
         for i in range(len(orbs)):
-            snd.append((t_orb + i * 0.75, "boom", 0.9))
+            snd.append((t_orb + i * 0.75, *_bang(orbs[i][2])))
     if win:
         snd += [(t_res, "win", 0.7), (t_res + 0.2, "coins", 0.8 if total >= 15 else 0.5)]
     else:
@@ -460,6 +460,23 @@ def thunder_video(res, bet, footer_top, footer_res) -> bytes:
 
 
 # ================================================================ 프리스핀 구매 영상
+BIG = 25  # 이만큼 큰 배수는 기를 모았다가 크게 내려침
+
+
+def _orb_times(orbs, t, step):
+    """[(기 모으기 시작, 내려치는 때, 날아가 붙는 때)] · 끝나는 시각"""
+    out = []
+    for _, _, v in orbs:
+        c = 1.05 if v >= BIG else 0
+        out.append((t, t + c, t + c + step * (1.5 if v >= BIG else 1)))
+        t = out[-1][2] + (.35 if v >= BIG else 0)
+    return out, t
+
+
+def _bang(v):
+    return ("z_mega", 1.0) if v >= BIG else ("z_thunder", .75) if v >= 10 else ("z_zap", .5)
+
+
 def _encode(frames, snd, t_end, hold=5):
     with tempfile.TemporaryDirectory() as td:
         wav, mp4 = os.path.join(td, "a.wav"), os.path.join(td, "v.mp4")
@@ -478,31 +495,33 @@ def _encode(frames, snd, t_end, hold=5):
 
 
 def freespin_video(fs, base_bet, footer_top, footer_res) -> bytes:
-    """프리스핀 15회를 빠르게: 스핀마다 떨어짐 → 연쇄 → 번개 배수 누적. 위에 남은 횟수·누적 배수."""
-    DROP, HL, EX, FALL, ORB_T, GAP = 0.3, 0.35, 0.12, 0.22, 0.25, 0.15
+    """프리스핀 15회: 떨어짐 → 당첨 금액 → 연쇄 → 번개가 하나씩 → 배수 곱하기. 꽝은 짧게, 당첨은 천천히, 마지막 판은 더 천천히."""
+    HL, EX, FALL, ORB_T, GAP, MUL = 0.7, 0.2, 0.42, 0.7, 0.3, 1.2
+    INTRO, last_i = 2.0, len(fs["spins"]) - 1
     STEP = HL + EX + FALL
-    sched = []  # (시작, 스핀정보, 연쇄시각들, 번개시각, 끝)
-    t = 1.4  # 처음 'FREE SPINS' 소개
-    for sp in fs["spins"]:
+    sched = []  # (시작, 스핀정보, 연쇄시각들, 번개, 번개시각, 끝, 떨어지는 시간, 줄 간격, 곱하는 시각)
+    t = INTRO  # 처음 'FREE SPINS' 소개
+    for n, sp in enumerate(fs["spins"]):
         r = sp["res"]
         st0 = t
-        t += DROP + 0.05 * T.COLS
+        drop, gap = (.8, .2) if n == last_i else (.5, .08)
+        t += (.7 if n == last_i else 0) + drop + gap * (T.COLS - 1) + .15
         steps_t = []
-        for s in r["steps"][:4]:  # 프리스핀은 연쇄를 4번까지만 보여 줌 (당첨금은 전부 계산됨)
+        for s in r["steps"][:6]:  # 프리스핀은 연쇄를 6번까지만 보여 줌 (당첨금은 전부 계산됨)
             steps_t.append((t, s))
             t += STEP
         orbs = [(x, y, c["v"]) for x, col in enumerate(r["final"]) for y, c in enumerate(col) if c["s"] == T.ORB]
         use = r["base"] > 0 and orbs
         t_orb = t
-        if use:
-            t += ORB_T * len(orbs)
-        t += GAP + (0.35 if sp["win"] > 0 else 0)
-        sched.append((st0, sp, steps_t, orbs if use else [], t_orb, t))
-    t_res = t + 0.1
+        ot, t = _orb_times(orbs, t, ORB_T) if use else ([], t)
+        t_mul = t
+        t += GAP + (MUL if sp["win"] > 0 else 0)
+        sched.append((st0, sp, steps_t, orbs if use else [], t_orb, t, drop, gap, t_mul, ot))
+    t_res = t + 0.5
     total = fs["total"]
     cost_mult = T.BUY_COST
     win = total > 0
-    t_end = t_res + 2.2
+    t_end = t_res + 2.6
     net_x = total / cost_mult
     if net_x >= 5:
         title, cols = "MEGA WIN", ((255, 70, 60), (120, 10, 20))
@@ -533,8 +552,8 @@ def freespin_video(fs, base_bet, footer_top, footer_res) -> bytes:
             now = f / FPS
             fr = _bg().copy()
             d = ImageDraw.Draw(fr)
-            cur = None
-            done_win, cur_mult, spin_no = 0.0, 0, 0
+            cur, shake = None, 0.0
+            done_win, cur_mult, spin_no, label = 0.0, 0, 0, None
             for i, item in enumerate(sched):
                 if now >= item[0]:
                     cur = item
@@ -543,16 +562,17 @@ def freespin_video(fs, base_bet, footer_top, footer_res) -> bytes:
                     done_win += item[1]["win"]
                     cur_mult = item[1]["mult_after"]
             if cur is not None and now < t_res:
-                st0, sp, steps_t, orbs, t_orb, t_fin = cur
+                st0, sp, steps_t, orbs, t_orb, t_fin, drop, gap, t_mul, ot = cur
+                d0 = st0 + (.7 if spin_no - 1 == last_i else 0)
                 r = sp["res"]
                 cur_step = None
                 for tt, s in steps_t:
                     if now >= tt:
                         cur_step = (tt, s)
-                struck = {(ox, oy) for i, (ox, oy, _) in enumerate(orbs) if now >= t_orb + i * ORB_T}
+                struck = {(ox, oy) for i, (ox, oy, _) in enumerate(orbs) if now >= ot[i][1]}
                 if cur_step is None:
                     for x, col in enumerate(r["first"]):
-                        k = prog(now, st0 + x * 0.05, DROP)
+                        k = prog(now, d0 + x * gap, drop)
                         for y, c in enumerate(col):
                             if k > 0:
                                 cx, cy = _cell_xy(x, y)
@@ -561,12 +581,13 @@ def freespin_video(fs, base_bet, footer_top, footer_res) -> bytes:
                     tt, s = cur_step
                     u = now - tt
                     if u < HL + EX:
+                        label = f"+{_fmt(sum(w[2] for w in s['wins']) * base_bet)}"
                         for x, col in enumerate(s["grid"]):
                             for y, c in enumerate(col):
                                 cx, cy = _cell_xy(x, y)
                                 if (x, y) in s["hit"]:
                                     if u < HL:
-                                        _draw_cell(fr, c, cx, cy, 1.08, 1, 0.9)
+                                        _draw_cell(fr, c, cx, cy, 1 + .1 * abs(math.sin(u * 9)), 1, .6 + .4 * math.sin(u * 9))
                                     else:
                                         k = (u - HL) / EX
                                         _draw_cell(fr, c, cx, cy, 1 + 0.5 * k, 1 - k, 1 - k)
@@ -584,21 +605,42 @@ def freespin_video(fs, base_bet, footer_top, footer_res) -> bytes:
                                 if yy > GY0 - CELL / 2:
                                     _draw_cell(fr, c, cx, yy)
                 for i, (x, y, v) in enumerate(orbs):  # 번개
-                    stt = t_orb + i * ORB_T
+                    c0, stt, fin = ot[i]
+                    cx, cy = _cell_xy(x, y)
+                    if c0 <= now < stt:  # 큰 배수: 어두워지며 기를 모음
+                        q = (now - c0) / (stt - c0)
+                        dim = Image.new("RGBA", (W, TH), (6, 0, 20, int(150 * q)))
+                        fr.paste(dim, (0, 0), dim)
+                        for a in range(3):
+                            rr = 40 + 130 * (1 - (q * 2.2 + a / 3) % 1)
+                            d.ellipse((cx - rr, cy - rr, cx + rr, cy + rr), outline=(255, 226, 120), width=3)
+                        fx.paste_center(fr, _orb(v), cx + rng.uniform(-5, 5) * q, cy + rng.uniform(-5, 5) * q, scale=1 + .55 * q)
+                        continue
                     if now < stt:
                         continue
-                    k = prog(now, stt, ORB_T)
-                    cx, cy = _cell_xy(x, y)
+                    k = prog(now, stt, fin - stt)
+                    big = v >= BIG
+                    if big and k < .55:  # 온 화면 번쩍 + 흔들림
+                        shake = max(shake, 1 - k / .55)
+                        for a in range(3):
+                            pts = [(cx + rng.uniform(-60, 60), GY0 - 40 + j * (cy - GY0 + 40) / 7) for j in range(8)]
+                            pts[-1] = (cx, cy)
+                            d.line(pts, fill=(190, 170, 255), width=11)
+                            d.line(pts, fill=(255, 255, 240), width=5)
                     if k < 0.45:
                         pts = [(cx + rng.uniform(-16, 16), GY0 - 40 + j * (cy - GY0 + 40) / 6) for j in range(7)]
                         pts[-1] = (cx, cy)
                         d.line(pts, fill=(255, 255, 220), width=6)
                     if k < 1:
                         ox, oy = cx + (810 - cx) * ease_in_out(k), cy + (600 - cy) * ease_in_out(k)
-                        fx.paste_center(fr, _orb(v), ox, oy)
+                        fx.paste_center(fr, _orb(v), ox, oy, scale=1 + (.9 if big else .25) * math.sin(k * math.pi))
                         cur_mult = sp["mult_before"] + sum(vv for j, (_, _, vv) in enumerate(orbs) if j < i)
                     else:
                         cur_mult = sp["mult_before"] + sum(vv for j, (_, _, vv) in enumerate(orbs) if j <= i)
+                if sp["win"] > 0 and t_mul <= now < t_fin:  # 이번 판 당첨금 × 쌓인 배수
+                    m = sp["mult_after"]
+                    label = (f"{_fmt(r['base'] * base_bet)} x {m} = " if m > 1 and now < t_mul + .9 else "+") + _fmt(sp["win"] * base_bet)
+                    done_win += sp["win"] * ease_in_out(prog(now, t_mul + .15, .7))
                 if not orbs and now < t_fin:
                     cur_mult = sp["mult_before"] if sp["mult_before"] else cur_mult
             elif now >= t_res and sched:  # 마지막 판 그대로
@@ -609,6 +651,11 @@ def freespin_video(fs, base_bet, footer_top, footer_res) -> bytes:
                             cx, cy = _cell_xy(x, y)
                             _draw_cell(fr, c, cx, cy)
             fr.paste(_bg().crop((0, 0, W, GY0 - 10)), (0, 0))
+            if label:
+                fx.paste_center(fr, _box(min(560, 90 + 17 * len(label)), 56, (120, 20, 60), (40, 6, 40), 26, label, ko(27), (255, 236, 140)), GX0 + GW / 2, GY0 + GH / 2)
+            if cur is not None and spin_no - 1 == last_i and cur[0] <= now < cur[0] + 1.1:
+                q = prog(now, cur[0], .3)
+                fx.paste_center(fr, _box(380, 84, (200, 40, 60), (80, 8, 30), 30, "마지막 스핀!", ko(44), (255, 244, 200)), GX0 + GW / 2, GY0 + GH / 2, scale=max(.05, back_out(q)))
             # 남은 횟수
             sb = _box(240, 46, (120, 40, 180), (50, 10, 80), 23, f"FREE SPIN {min(spin_no, 15)}/15", font(SANS, 22),
                       (255, 240, 190))
@@ -617,9 +664,9 @@ def freespin_video(fs, base_bet, footer_top, footer_res) -> bytes:
             wb = _box(300, 52, (40, 10, 50), (15, 4, 20), 26, f"총 당첨  {_fmt(done_win * base_bet)}", ko(23),
                       (255, 235, 170))
             fx.paste_center(fr, wb, GX0 + GW / 2, GY0 + GH + 50)
-            if now < 1.4:  # 소개
+            if now < INTRO:  # 소개
                 k = prog(now, 0.1, 0.4)
-                fade = 1 - prog(now, 1.1, 0.3)
+                fade = 1 - prog(now, INTRO - .3, 0.3)
                 dim = Image.new("RGBA", (W, TH), (0, 0, 0, int(110 * fade)))
                 fr.paste(dim, (0, 0), dim)
                 fx.paste_center(fr, intro, GX0 + GW / 2, GY0 + GH / 2, scale=max(0.05, back_out(k)), alpha=fade)
@@ -635,7 +682,12 @@ def freespin_video(fs, base_bet, footer_top, footer_res) -> bytes:
                         d.ellipse((x - 15 * wv - 1, y - 15, x + 15 * wv + 1, y + 15), fill=(255, 205, 60),
                                   outline=(170, 110, 10), width=2)
             out = Image.new("RGB", (W, H))
-            out.paste(fr.convert("RGB"), (0, 0))
+            if shake > .02:
+                fl = Image.new("RGBA", (W, TH), (255, 250, 235, int(200 * shake ** 2)))
+                fr.paste(fl, (0, 0), fl)
+                out.paste(fr.convert("RGB"), (int(rng.uniform(-16, 16) * shake), int(rng.uniform(-12, 12) * shake)))
+            else:
+                out.paste(fr.convert("RGB"), (0, 0))
             if now < t_res:
                 out.paste(foot_pre, (0, TH), foot_pre)
             else:
@@ -647,14 +699,20 @@ def freespin_video(fs, base_bet, footer_top, footer_res) -> bytes:
                 out.paste(foot_cache[kq], (0, TH))
             yield out
 
-    snd = [(0.1, "win", 0.6), (0.3, "boom", 0.7)]
-    for st0, sp, steps_t, orbs, t_orb, t_fin in sched:
-        snd.append((st0 + 0.35, "reel_stop", 0.5))
+    snd = [(0.05, "z_thunder", 0.7), (0.3, "win", 0.4)] + [(a * 4.5, "z_pad", 0.16) for a in range(int(t_res / 4.5))]
+    for n, (st0, sp, steps_t, orbs, t_orb, t_fin, drop, gap, t_mul, ot) in enumerate(sched):
+        d0 = st0 + (.7 if n == last_i else 0)
+        snd += [(d0 + drop * .8 + x * gap, "reel_stop", 0.45) for x in range(0, T.COLS, 1 if n == last_i else 2)]
+        if n == last_i:
+            snd += [(st0, "z_hit", 0.55)] + [(st0 + .6 + a * .8, "z_heart", .8) for a in range(3)]
+        if sp["win"] > 0:
+            m = sp["mult_after"]
+            snd += [(t_mul + .15, "coins", 0.55)] + ([(t_mul, "z_hit", .5 if m < 10 else .65 if m < 50 else .85)] if m > 1 else [])
         for tt, _ in steps_t:
-            snd += [(tt, "chips", 0.45), (tt + HL, "flip", 0.5)]
-        for i in range(len(orbs)):
-            snd.append((t_orb + i * ORB_T, "boom", 0.8))
-    snd += [(t_res, "win", 0.8), (t_res + 0.2, "coins", 0.8)] if win else [(t_res, "lose", 0.5)]
+            snd += [(tt, "chips", 0.45), (tt + HL, "flip", 0.6), (tt + HL + EX + FALL * .7, "reel_stop", 0.4)]
+        for (c0, stt, fin), (_, _, v) in zip(ot, orbs):
+            snd += [(stt, *_bang(v)), (fin - .08, "chips", .4)] + ([(c0, "z_rise", .7)] if v >= BIG else [])
+    snd += ([(t_res, "z_fan", 0.95), (t_res + .7, "coins", .6)] if net_x >= 1 else [(t_res, "win", .7), (t_res + 0.2, "coins", 0.6)]) if win else [(t_res, "lose", 0.5)]
     out = _encode(frames(), snd, t_end)
     out.reveal = t_res
     return out
