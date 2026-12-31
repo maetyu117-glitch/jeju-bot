@@ -39,7 +39,7 @@ async def nums():
     async def dl(): dele.append(1)
     dele = []; ctx = N(bot=b, job=N(data=C))
     ok("시작 전 숫자는 그냥 채팅", not await say_("237", 5)); await h("숫자맞추기 배민쿠폰 1만원", 5); ok("남은 시작 못 함", "방장이" in sent[-1][1] and not NU.active(C))
-    await h("숫자맞추기 배민쿠폰 1만원 2명"); d = NU._get(C); ok("시작", d["rounds"] == 2 and d["gift"] == "배민쿠폰 1만원" and 1 <= d["ans"] <= 500 and str(d["ans"]) not in sent[-1][1].replace("500", "")); print(sent[-1][1])
+    await h("숫자맞추기 배민쿠폰 1만원 2명"); d = NU._get(C); ok("시작", d["rounds"] == 2 and d["gift"] == "배민쿠폰 1만원" and 1 <= d["ans"] <= 500 and str(d["ans"]) not in set(__import__("re").findall(r"\d+", __import__("re").sub("<[^>]+>", "", sent[-1][1]))) - {"1", "2", "500"}); print(sent[-1][1])
     a = d["ans"]; ok("틀리면 조용히", await say_(str(a % 500 + 1), 5) and NU._get(C)["tries"] == 1); ok("말은 그냥 채팅", not await say_("안녕 3", 5))
     ok("2초 안에 또 치면 안 셈", await say_(str(a), 5) and NU._get(C)["phase"] == "ask")
     for _ in range(9):

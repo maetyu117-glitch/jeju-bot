@@ -9,6 +9,7 @@ import datetime as dt
 from telegram.request import HTTPXRequest
 import boss
 import evad
+import attend
 import event
 import fast
 import games
@@ -265,7 +266,7 @@ def welcome_text(user, gift: int = 0) -> str:
             f"✨ {mention(user)} 님, 반가워요! ✨\n"
             f"<blockquote>제주 밤문화 · 핫플 · 맛집\n실시간 정보를 함께 나누는 방입니다 🍹</blockquote>\n"
             f"{RULES}\n\n"
-            f"{present}🎁 <b>지금 바로 '.출석'</b> 치고 칭호를 올려 보세요!\n{ROADMAP}\n{LINE}")
+            f"{present}🎁 <b>지금 바로 '.출석'</b> 치고 상금도 받아 보세요!\n{ROADMAP}\n{LINE}")
 
 
 def share_url() -> str:
@@ -383,8 +384,8 @@ def notice_text() -> str:
             "<blockquote>🌴 제주 밤문화 · 핫플 · 맛집\n실시간 정보공유방 🌴</blockquote>\n"
             f"{RULES}\n\n"
             "🎁 <b>출석 이벤트</b>\n"
-            "┣ 매일 '.출석' 한 마디면 경험치 UP\n"
-            "┗ 🔥 연속 출석 보너스 최대 +35 XP\n\n"
+            "┣ 매일 '.출석' 한 마디면 상금 + 경험치\n"
+            "┗ 🔥 선착순·연속 보너스는 '.출석이벤트'\n\n"
             f"{COMMANDS}\n\n"
             f"👑 <b>칭호 로드맵</b>\n{ROADMAP}\n\n"
             f"{LINE}\n{HASHTAGS}")
@@ -634,11 +635,16 @@ async def do_attend(msg: Message, user) -> None:
     db.commit()
     rank = db.execute("SELECT COUNT(*) FROM users WHERE chat_id=? AND last_attend=?",
                       (msg.chat_id, today.isoformat())).fetchone()[0]
+    got = attend.mark(msg.chat_id, user, today)
+    if got:  # 출석 이벤트 (1월 1일부터): 상금 + 귤 도장판
+        await attend.paid(msg, user, today, got, gain)
+        await add_xp(msg, user, gain)
+        return
     fire = "🔥" * min(streak, 7)
     await say(msg, f"📅 <b>출석 완료!</b> {mention(user)} 님\n"
                    f"┣ 🥇 오늘 <b>{rank}번째</b> 출석\n"
                    f"┣ {fire} 연속 <b>{streak}일</b>\n"
-                   f"┗ ✨ <b>+{gain} XP</b> 획득")
+                   f"┗ ✨ <b>+{gain} XP</b> 획득\n\n🍊 내일(1월 1일) 0시부터 출석하면 <b>상금</b>이 나와요! <b>.출석이벤트</b>")
     await add_xp(msg, user, gain)
 
 
@@ -812,7 +818,7 @@ async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 async def run_command(msg, user, cmd, context) -> bool:
     """명령 하나를 실행. 아는 명령이면 True."""
-    if await boss.handle(msg, user, cmd, context.bot) or await give.handle(msg, user, cmd, context.bot) or await leave.handle(msg, user, cmd, context.bot) or await evad.handle(msg, user, cmd, context.bot) or await event.handle(msg, user, cmd, context.bot) or await volcano.handle(msg, user, cmd) or await fight.handle(msg, user, cmd, context.bot) or await news9.handle(msg, user, cmd) or await clips.handle(msg, user, cmd) or await subin.handle(msg, user, cmd) or await loan.handle(msg, user, cmd) or await party.handle(msg, user, cmd) or await salary.handle(msg, user, cmd) or await work.handle(msg, user, cmd) or await talk.handle(msg, user, cmd) or await ox.handle(msg, user, cmd, context.bot) or await number.handle(msg, user, cmd, context.bot) or await winners.handle(msg, user, cmd, context.bot) or await quiz.handle(msg, user, cmd, context.bot):
+    if await boss.handle(msg, user, cmd, context.bot) or await give.handle(msg, user, cmd, context.bot) or await leave.handle(msg, user, cmd, context.bot) or await evad.handle(msg, user, cmd, context.bot) or await event.handle(msg, user, cmd, context.bot) or await volcano.handle(msg, user, cmd) or await fight.handle(msg, user, cmd, context.bot) or await news9.handle(msg, user, cmd) or await clips.handle(msg, user, cmd) or await subin.handle(msg, user, cmd) or await loan.handle(msg, user, cmd) or await party.handle(msg, user, cmd) or await salary.handle(msg, user, cmd) or await attend.handle(msg, user, cmd, do_attend) or await work.handle(msg, user, cmd) or await talk.handle(msg, user, cmd) or await ox.handle(msg, user, cmd, context.bot) or await number.handle(msg, user, cmd, context.bot) or await winners.handle(msg, user, cmd, context.bot) or await quiz.handle(msg, user, cmd, context.bot):
         return True
     if cmd in KEYWORDS:
         await KEYWORDS[cmd](msg, user)
@@ -1053,6 +1059,7 @@ def main() -> None:
     app.add_handler(CallbackQueryHandler(party.on_button, pattern=r"^pt:"))
     app.job_queue.run_repeating(party.tick, interval=5, first=20)  # 파티 나누기
     salary.setup()
+    attend.setup()
     work.setup()
     app.add_handler(CallbackQueryHandler(loan.on_button, pattern=r"^ln:"))
     import hilo
