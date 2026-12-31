@@ -31,7 +31,7 @@ GAME_HELP = ("🎰 <b>제주유흥도감 포인트 게임</b>\n"
              "🎊 <b>.5000조 파티</b> (버튼 누른 사람끼리 똑같이 나눠 갖기)\n"
              "🎁 <b>.송금 금액</b> · <b>.선물 금액</b> (받을 사람 글에 답장)\n"
              "🏦 <b>.은행대출 1억</b> · <b>.대출 1조 20%</b> · <b>.빌려줄게 1조 20%</b> (상대 글에 답장) · <b>.갚기</b> · <b>.빚</b>\n"
-             "🎟 <b>.로또</b> (하루 한 번 무료)\n\n"
+             "🎟 <b>.로또</b> (하루 한 번 무료 · 6개 1해 · 5개 1,000경 · 4개 10경 · 3개 1경)\n\n"
              "<blockquote>🎲 .홀 1000 · .짝 1000  (x1.95)\n"
              "🃏 .플 1000 · .뱅 1000 · .타이 1000  (x2 / x1.95 / x8)\n"
              "🎱 .8 플 1000 · .8 뱅 1000 · .8 타이 · .8 플페어 · .8 뱅페어  (8바카라: 뱅커 첫 장이 항상 8 · x2.48 / x1.62 / x10 / x12 / x11)\n"
@@ -869,6 +869,9 @@ async def do_rich(msg, user) -> None:
     await clip(msg, ("rich3d", top), fx_misc.podium, ("부자 랭킹", top), "💰 <b>부자 랭킹 TOP 10</b>\n" + "\n".join(lines))
 
 
+LOTTO = {6: 10**20, 5: 1000 * 10**16, 4: 10 * 10**16, 3: 10**16}  # 1해 · 1,000경 · 10경 · 1경
+
+
 async def do_lotto(msg, user) -> None:
     import datetime as dt
     balance(msg.chat_id, user)
@@ -882,10 +885,11 @@ async def do_lotto(msg, user) -> None:
     mine = sorted(random.sample(range(1, 46), 6))
     draw = set(random.sample(range(1, 46), 6))
     hit = len(draw & set(mine))
-    prize = {6: 1_000_000, 5: 100_000, 4: 30_000, 3: 5_000}.get(hit, 0)
+    prize = LOTTO.get(hit, 0)
     new = change(msg.chat_id, user.id, prize)
     nums = " ".join(f"<b>{n}</b>" if n in draw else str(n) for n in mine)
-    res = f"🎉 <b>{hit}개 적중! +{fmt(prize)}</b>" if prize else f"😢 {hit}개 적중 · 꽝"
+    import shop
+    res = f"🎉 <b>{hit}개 적중! +{shop.short(prize)}</b>" if prize else f"😢 {hit}개 적중 · 꽝"
     import fx_misc
     await clip(msg, ("lotto", msg.chat_id, user.id, today), fx_misc.lotto, (f"{fx_misc.clean(user.full_name)}님의 로또", mine, sorted(draw), prize),
                f"🎟 <b>오늘의 로또</b> {mention(user)}\n내 번호: {nums}\n당첨 번호: {' '.join(map(str, sorted(draw)))}\n\n"
