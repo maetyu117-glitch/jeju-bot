@@ -10,6 +10,7 @@ import time
 from PIL import Image, ImageDraw, ImageFilter
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, InputMediaAnimation, InputMediaPhoto
 
+import farm
 import fx
 import fx_bac as X
 import games as G
@@ -424,7 +425,7 @@ async def start(msg, user, amt_tok) -> None:
     from fast import Fast
     at = Fast(msg, f"🃏 <b>블랙잭</b> · {G.mention(user)} · 베팅 <b>{G.fmt(bet)}</b>\n🂠 카드 나누는 중…")
     try:
-        vid = await asyncio.to_thread(deal_video, st)
+        vid = await asyncio.to_thread(farm.run, "bj", "deal_video", st)
         sent = await at.reply_animation(io.BytesIO(vid), filename="blackjack.mp4", width=W, height=H, caption=G.prem_fn(
             f"🃏 <b>블랙잭</b> · {G.mention(user)} · 베팅 <b>{G.fmt(bet)}</b>"), parse_mode="HTML",
             reply_markup=_kb(mid, st, G.balance(chat_id, user)), read_timeout=60, write_timeout=60)
@@ -527,7 +528,7 @@ async def on_button(update, context) -> None:
         kb = _kb(mid, st, G.balance(chat_id, q.from_user))
         cap = G.prem_fn(_caption(st))
         try:
-            media = InputMediaAnimation(io.BytesIO(await asyncio.to_thread(deal_video, st, new)), filename="blackjack.mp4", width=W, height=H, caption=cap, parse_mode="HTML")
+            media = InputMediaAnimation(io.BytesIO(await asyncio.to_thread(farm.run, "bj", "deal_video", st, new)), filename="blackjack.mp4", width=W, height=H, caption=cap, parse_mode="HTML")
             await q.message.edit_media(media, reply_markup=kb)
         except Exception as e:  # 영상이 안 되면 사진으로라도 판을 이어감
             log.warning("bj deal video failed: %r", e)
@@ -611,7 +612,7 @@ async def finish(message, chat_id, mid, st, early=False, new=None) -> None:
     cap += wins.line(chat_id, st["uid"], "블랙잭")
     log.info("bj end %s: %s net=%s early=%s", st["uid"], results, net, early)
     try:
-        video = await asyncio.to_thread(final_video, st, banner, results, fr, n_before, new)
+        video = await asyncio.to_thread(farm.run, "bj", "final_video", st, banner, results, fr, n_before, new)
         wait = f"🃏 <b>블랙잭</b> · {st['name']} · 베팅 <b>{G.fmt(bet_total)}</b>\n🂠 카드 여는 중…"  # 결과 글은 영상에서 결과가 나온 뒤에
         await message.edit_media(InputMediaAnimation(io.BytesIO(video), filename="blackjack.mp4", width=W, height=H,
                                                      caption=G.prem_fn(wait), parse_mode="HTML"))

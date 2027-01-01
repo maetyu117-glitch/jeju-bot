@@ -171,6 +171,21 @@ def _plan(res):
     return p
 
 
+@functools.lru_cache(512)
+def _ink(text, size, fill, edge):
+    f = fx.ko(size)
+    w = int(f.getlength(text)) + 12
+    im = Image.new("RGBA", (w, size + 22), edge + (0,))
+    ImageDraw.Draw(im).text((w / 2, im.height / 2), text, font=f, fill=fill, anchor="mm", stroke_width=4, stroke_fill=edge)
+    return im
+
+
+def _line(fr, at, text, size, fill, edge, anchor):
+    """테두리 있는 글 한 줄 (같은 글은 한 번만 그려 두고 붙임)"""
+    im = _ink(text, size, fill, edge)
+    fr.paste(im, (int(at[0] - (im.width - 6 if anchor[0] == "r" else 6)), int(at[1] - im.height / 2)), im)
+
+
 def video(res, bet, pot, got, pay, top, footer, div=1) -> bytes:
     """res = pearl.spin() 또는 pearl.free_spins(). div = 건 돈이 1회 베팅의 몇 배인지. pot = 판 시작 때 보여 줄 잭팟, got = 이번에 탄 잭팟, pay = 받는 돈 전부."""
     p = _plan(res)
@@ -293,27 +308,27 @@ def video(res, bet, pot, got, pay, top, footer, div=1) -> bytes:
             if not hot:
                 k = max([j for j, (ts, _) in enumerate(g["steps"]) if ts <= t], default=-1)
                 won = sum(sum(w[4] for w in g["res"]["steps"][j]["wins"]) for j in range(k + 1))
-                f34 = dict(font=fx.ko(32), stroke_width=4, stroke_fill=(20, 8, 40))
+                f34 = dict(size=32, edge=(20, 8, 40))
                 if t < g["stops"][-1]:
                     w_ = int(random.Random(n // 2).choice((720, 1440, 2160, 960, 3600, 4320, 1800)))
                 else:
                     w_ = g["res"]["ways"]
-                d.text((GX, yb), f"당첨 길 {w_:,}", fill=(190, 240, 255), anchor="lm", **f34)
+                _line(fr, (GX, yb), f"당첨 길 {w_:,}", fill=(190, 240, 255), anchor="lm", **f34)
                 if p["free"]:
                     no = p["segs"].index(g) + 1
                     _stamp(fr, _w(f"{no} / {len(p['segs'])}번째" + (f" · {k + 1}연쇄!" if k > 0 else ""), 44, GOLD), W / 2, yb, 1 + .4 * math.exp(-max(0, t - g["t0"]) * 7))
-                    d.text((W - GX, yb - 18), f"당첨 {amt(g['won'] + won)}", font=fx.ko(28), fill=(255, 226, 120), anchor="rm", stroke_width=4, stroke_fill=(20, 8, 40))
+                    _line(fr, (W - GX, yb - 18), f"당첨 {amt(g['won'] + won)}", size=28, fill=(255, 226, 120), anchor="rm", edge=(20, 8, 40))
                     done = [c for c in range(LINES) if t >= g["stops"][c]]
                     grid = g["res"]["steps"][k]["after"] if k >= 0 and t >= g["steps"][k][0] + (HI + POP + FALL) * g["steps"][k][1] else g["res"]["steps"][k]["grid"] if k >= 0 else g["res"]["first"]
                     np_ = g["pearls"] + sum(1 for c in done for x in grid[c] if x["s"] == PEARL)
-                    d.text((W - GX, yb + 20), f"모은 진주 {min(np_, CELLS)}개", font=fx.ko(28), fill=(255, 200, 230), anchor="rm", stroke_width=4, stroke_fill=(20, 8, 40))
+                    _line(fr, (W - GX, yb + 20), f"모은 진주 {min(np_, CELLS)}개", size=28, fill=(255, 200, 230), anchor="rm", edge=(20, 8, 40))
                 elif k >= 0:
-                    d.text((W - GX, yb), f"당첨 {amt(won)}", fill=(255, 226, 120), anchor="rm", **f34)
+                    _line(fr, (W - GX, yb), f"당첨 {amt(won)}", fill=(255, 226, 120), anchor="rm", **f34)
                     if k:
                         _stamp(fr, _w(f"{k + 1}연쇄!", 48, GOLD), W / 2, yb, 1 + .5 * math.exp(-(t - g["steps"][k][0]) * 8))
                 else:
                     np_ = sum(1 for c in range(LINES) if t >= g["stops"][c] for x in g["res"]["first"][c] if x["s"] == PEARL)
-                    d.text((W - GX, yb), f"진주 {np_} / {NEED}", fill=(255, 200, 230), anchor="rm", **f34)
+                    _line(fr, (W - GX, yb), f"진주 {np_} / {NEED}", fill=(255, 200, 230), anchor="rm", **f34)
                 if p["free"] and t < 1.5:  # 시작 알림
                     fr = Image.blend(fr, Image.new("RGB", (W, TH), (6, 40, 80)), .6 * min(1, (1.5 - t) / .2))
                     fr = ImageChops.screen(fr, _rays(W / 2, TH / 2, t * 2, (90, 210, 255), .7 * min(1, (1.5 - t) / .3)))
@@ -326,8 +341,8 @@ def video(res, bet, pot, got, pay, top, footer, div=1) -> bytes:
                 if not cur and p["rounds"] and t >= p["rounds"][0][0]:
                     k = max(j for j, r in enumerate(p["rounds"]) if r[0] <= t)
                     left = CHANCES if res["rounds"][k] else p["rounds"][k][2] - 1
-                d.text((GX, yb), f"진주 {n_have} / {CELLS}", font=fx.ko(36), fill=(255, 232, 150), anchor="lm", stroke_width=4, stroke_fill=(50, 6, 40))
-                d.text((W - GX - 140, yb), "남은 기회", font=fx.ko(30), fill=(255, 226, 240), anchor="rm", stroke_width=4, stroke_fill=(50, 6, 40))
+                _line(fr, (GX, yb), f"진주 {n_have} / {CELLS}", size=36, fill=(255, 232, 150), anchor="lm", edge=(50, 6, 40))
+                _line(fr, (W - GX - 140, yb), "남은 기회", size=30, fill=(255, 226, 240), anchor="rm", edge=(50, 6, 40))
                 for j in range(CHANCES):
                     x = W - GX - 108 + j * 44
                     d.ellipse((x - 16, yb - 16, x + 16, yb + 16), fill=(255, 120, 190) if j < left else (60, 26, 60), outline=(255, 232, 246), width=3)

@@ -27,6 +27,7 @@ _last_play: dict = {}
 GAME_HELP = ("🎰 <b>제주유흥도감 포인트 게임</b>\n"
              "<i>앞에 <b>.</b> 이나 <b>/</b> 를 붙여 주세요 · 금액 안 쓰면 10,000원 · 올인 가능 · 현금 아님</i>\n\n"
              "💰 <b>.지갑</b> (남의 글에 답장하면 그 사람 지갑) · <b>.돈받기</b>(1시간마다 10,000원) · <b>.부자랭킹</b>\n"
+             "🥺 <b>.구걸</b> (10분마다 · 지갑이 1억원보다 적을 때 · 방 사람들이 버튼으로 적선) · <b>.구걸왕</b>\n"
              "🍊 <b>.출석</b> (하루 한 번 상금 · 선착순·연속 보너스) · <b>.출석판</b> · <b>.출석왕</b> · <b>.출석이벤트</b>\n"
              "🧧 <b>.세배</b> (1월 1일 하루, 세뱃돈 10,000원~10,000,000원) · <b>.세뱃돈 확률</b> · <b>.세뱃돈순위</b>\n"
              "💼 <b>.월급</b> (하루 한 번, 레벨이 높을수록 많이) · <b>.월급표</b> (레벨별 직업·은행 한도·월세 혜택)\n"
@@ -318,9 +319,9 @@ def g_baccarat(pick: str):
     pv_, bv_ = [c[2] for c in p], [c[2] for c in b]
 
     def render(top, footer_res, chat_id=0, bet=0, payout=0):  # 고급 영상 (소리·딜러·쪼기·칩·그림장)
-        import fx_bac
+        import farm
         road, no = render.shoe
-        return fx_bac.baccarat_video(pc, bc, pv_, bv_, res, top, footer_res,
+        return farm.run("fx_bac", "baccarat_video", pc, bc, pv_, bv_, res, top, footer_res,
                                      pick=pick, bet=bet, payout=payout, road=road, shoe=(no, SHOE))
     render.key, render.shoe = {"플": "P", "뱅": "B", "타이": "T"}[res], ("", 1)
     return mult, line, render
@@ -346,9 +347,9 @@ def g_bac8(pick: str):
     pc, bc, pv_, bv_ = [(c[1], c[3]) for c in p], [(c[1], c[3]) for c in b], [c[2] for c in p], [c[2] for c in b]
 
     def render(top, footer_res, chat_id=0, bet=0, payout=0):
-        import fx_bac
+        import farm
         road, no = render.shoe
-        return fx_bac.baccarat_video(pc, bc, pv_, bv_, res, top, footer_res, pick=pick, bet=bet, payout=payout, road=road, shoe=(no, SHOE), table="8")
+        return farm.run("fx_bac", "baccarat_video", pc, bc, pv_, bv_, res, top, footer_res, pick=pick, bet=bet, payout=payout, road=road, shoe=(no, SHOE), table="8")
     render.key, render.shoe = {"플": "P", "뱅": "B", "타이": "T"}[res], ("", 1)
     return mult, line, render
 
@@ -367,8 +368,8 @@ def g_dragon(pick: str):
     key = {"드래곤": "D", "타이거": "T", "타이": "X"}
 
     def render(top, footer_res, chat_id=0, bet=0, payout=0):
-        import fx_dt
-        return fx_dt.dt_video((d[1], d[3]), (t[1], t[3]), key[res], key[pick], bet, top, footer_res, render.road)
+        import farm
+        return farm.run("fx_dt", "dt_video", (d[1], d[3]), (t[1], t[3]), key[res], key[pick], bet, top, footer_res, render.road)
     render.key, render.road = key[res], ""
     return mult, line, render
 
@@ -394,8 +395,8 @@ def g_thunder(_pick):
         line = "⚡ <b>번개신전</b> · 같은 그림 8개가 안 모였어요"
 
     def render(top, footer_res, chat_id=0, bet=0, payout=0):
-        import fx_thunder
-        return fx_thunder.thunder_video(res, bet, top, footer_res)
+        import farm
+        return farm.run("fx_thunder", "thunder_video", res, bet, top, footer_res)
     return mult, line, render
 
 
@@ -415,8 +416,8 @@ def g_pearl(_pick):
     line = "\n".join(out)
 
     def render(top, footer_res, chat_id=0, bet=0, payout=0):
-        import fx_pearl
-        return fx_pearl.video(r, bet, render.pot, render.got, payout, top, footer_res)
+        import farm
+        return farm.run("fx_pearl", "video", r, bet, render.pot, render.got, payout, top, footer_res)
     render.full, render.pot, render.got = r["full"], 0, 0
     return r["total"], line, render
 
@@ -433,8 +434,8 @@ def g_pearlfree(_pick):
             + f"\n합계 1회 베팅의 <b>x{r['total']:,.1f}</b> (구매가의 x{r['total'] / pearl.BUY:,.2f})")
 
     def render(top, footer_res, chat_id=0, bet=0, payout=0):
-        import fx_pearl
-        return fx_pearl.video(r, bet, render.pot, render.got, payout, top.replace("베팅", "구매"), footer_res, pearl.BUY)
+        import farm
+        return farm.run("fx_pearl", "video", r, bet, render.pot, render.got, payout, top.replace("베팅", "구매"), footer_res, pearl.BUY)
     render.full, render.pot, render.got = r["full"], 0, 0
     return r["total"], line, render
 
@@ -449,8 +450,8 @@ def g_freespin(_pick):
             f"→ 1회 베팅의 <b>x{fs['total']:,.1f}</b> (구매가의 x{mult:,.2f})")
 
     def render(top, footer_res, chat_id=0, bet=0, payout=0):
-        import fx_thunder
-        return fx_thunder.freespin_video(fs, bet / thunder.BUY_COST, top.replace("베팅", "구매"), footer_res)
+        import farm
+        return farm.run("fx_thunder", "freespin_video", fs, bet / thunder.BUY_COST, top.replace("베팅", "구매"), footer_res)
     return mult, line, render
 
 
@@ -488,8 +489,8 @@ def g_slot(_pick):
     else:
         mult = 0
     def render(top, footer_res, chat_id=0, bet=0, payout=0):  # 고급 영상 (한 번만 돌고 결과에서 멈춤)
-        import fx_slot
-        return fx_slot.slot_video(r, mult, top, footer_res)
+        import farm
+        return farm.run("fx_slot", "slot_video", r, mult, top, footer_res)
     return mult, f"🎰 [ {' | '.join(r)} ]", render
 
 

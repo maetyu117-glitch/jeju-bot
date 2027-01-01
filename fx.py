@@ -6,6 +6,7 @@ import platform
 import random
 import subprocess
 import tempfile
+import threading
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
@@ -24,11 +25,18 @@ SERIF = "/System/Library/Fonts/Supplemental/Georgia Bold.ttf"
 SANS = "/System/Library/Fonts/Supplemental/Arial Bold.ttf"
 
 
+_fonts = threading.local()   # 글꼴은 한 번만 엶 (장면마다 새로 열면 느림). 줄마다 따로 → 동시에 써도 안전
+
+
 def font(path, size, index=0):
-    try:
-        return ImageFont.truetype(path, size, index=index)
-    except OSError:
-        return ImageFont.load_default()
+    got = _fonts.__dict__
+    key = (path, size, index)
+    if key not in got:
+        try:
+            got[key] = ImageFont.truetype(path, size, index=index)
+        except OSError:
+            got[key] = ImageFont.load_default()
+    return got[key]
 
 
 def ko(size, heavy=True):

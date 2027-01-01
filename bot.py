@@ -34,6 +34,7 @@ import delivery
 import heist
 import mission
 import rain
+import beg
 import store
 import rooms
 import sports
@@ -874,7 +875,7 @@ async def run_command(msg, user, cmd, context) -> bool:
         return True
     if await boss.handle(msg, user, cmd, context.bot) or await give.handle(msg, user, cmd, context.bot) or await leave.handle(msg, user, cmd, context.bot) or await evad.handle(msg, user, cmd, context.bot) or await event.handle(msg, user, cmd, context.bot) or await volcano.handle(msg, user, cmd) or await fight.handle(msg, user, cmd, context.bot) or await news9.handle(msg, user, cmd) or await clips.handle(msg, user, cmd) or await subin.handle(msg, user, cmd) or await loan.handle(msg, user, cmd) or await party.handle(msg, user, cmd) or await salary.handle(msg, user, cmd) or await attend.handle(msg, user, cmd, do_attend) or await box.handle(msg, user, cmd) or await newbok.handle(msg, user, cmd) or await wins.handle(msg, user, cmd) or await work.handle(msg, user, cmd) or await talk.handle(msg, user, cmd) or await ox.handle(msg, user, cmd, context.bot) or await number.handle(msg, user, cmd, context.bot) or await winners.handle(msg, user, cmd, context.bot) or await quiz.handle(msg, user, cmd, context.bot):
         return True
-    for m in (who, jo, mission, comp, store, delivery, heist, rain, sports):  # 돈벌이
+    for m in (who, jo, mission, comp, store, delivery, heist, rain, beg, sports):  # 돈벌이
         if await m.handle(msg, user, cmd):
             return True
     if cmd in KEYWORDS:
@@ -996,6 +997,8 @@ def _keep(loop, coro, **kw):
 
 async def post_init(app: Application) -> None:
     asyncio.get_running_loop().set_task_factory(_keep)
+    import farm
+    farm.start()   # 게임 영상 일꾼
     await rooms.links(app.bot)
     await gate.open_link(app.bot)
     games.setup(db, say, mention, prem)
@@ -1150,9 +1153,11 @@ def main() -> None:
     heist.setup()
     delivery.setup(shop.OWNER_ID)
     rain.setup(shop.OWNER_ID)
+    beg.setup()
     app.add_handler(CallbackQueryHandler(delivery.on_button, pattern=r"^dl:"))
     app.add_handler(CallbackQueryHandler(heist.on_button, pattern=r"^hs:"))
     app.add_handler(CallbackQueryHandler(rain.on_button, pattern=r"^rn:"))
+    app.add_handler(CallbackQueryHandler(beg.on_button, pattern=r"^bg:"))
     app.job_queue.run_repeating(heist.tick, interval=3, first=11)  # 모집이 끝난 은행 털기 출발
     if GROUP_ID:
         app.job_queue.run_repeating(mission.tick, interval=12, first=14, data=GROUP_ID)  # 미션 완료 알림 모아서
