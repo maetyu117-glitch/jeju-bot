@@ -1,35 +1,42 @@
 """스포츠방: 당일 경기 일정, 골·퇴장·결과를 바로 알림. 점수는 ESPN 이 공개한 점수판 자료 (키 없음, 비공식이라 막히면 조용히 쉼).
+국내 리그(KBL·V리그·K리그1·KBO)는 TheSportsDB 무료 자료라 일정과 결과만 (실시간 점수 없음).
 방은 방장이 그 방에서 .스포츠방연결 을 쳐서 정함. 돈을 거는 기능은 없음."""
 import asyncio
 import datetime as dt
 import html
+import io
 import json
 import logging
 import time
 
 import httpx
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
 import fast
 import games as G
-from sports_names import player, team
+from sports_names import korean, player, team
 
 log = logging.getLogger("jejubot")
 KST = dt.timezone(dt.timedelta(hours=9))
+TSDB = "https://www.thesportsdb.com/api/v1/json/123/eventsday.php"
 URL = "https://site.api.espn.com/apis/site/v2/sports/{}/scoreboard"
 OWNER = MAIN = 0
 #         주소, 이름, 그림, 종류
 LEAGUES = (("soccer/afc.asian.cup", "아시안컵", "🏆", "s"), ("soccer/eng.1", "프리미어리그", "🏴󠁧󠁢󠁥󠁮󠁧󠁿", "s"), ("soccer/esp.1", "라리가", "🇪🇸", "s"), ("soccer/ger.1", "분데스리가", "🇩🇪", "s"), ("soccer/ita.1", "세리에A", "🇮🇹", "s"),
            ("soccer/fra.1", "리그1", "🇫🇷", "s"), ("soccer/uefa.champions", "챔피언스리그", "⭐", "s"), ("soccer/uefa.europa", "유로파리그", "🟠", "s"), ("soccer/eng.fa", "FA컵", "🏆", "s"), ("soccer/eng.league_cup", "카라바오컵", "🏆", "s"),
-           ("soccer/afc.champions", "AFC 챔피언스리그", "🌏", "s"), ("soccer/fifa.friendly", "국가대표 친선", "🤝", "s"), ("soccer/usa.1", "MLS", "🇺🇸", "s"), ("basketball/nba", "NBA", "🏀", "b"), ("baseball/mlb", "MLB", "⚾", "m"))
+           ("soccer/afc.champions", "AFC 챔피언스리그", "🌏", "s"), ("soccer/fifa.friendly", "국가대표 친선", "🤝", "s"), ("soccer/usa.1", "MLS", "🇺🇸", "s"), ("basketball/nba", "NBA", "🏀", "b"), ("baseball/mlb", "MLB", "⚾", "m"),
+           ("tsdb/5124", "KBL", "🇰🇷", "b"), ("tsdb/5757", "V리그 남자", "🏐", "v"), ("tsdb/5756", "V리그 여자", "🏐", "v"), ("tsdb/4689", "K리그1", "🇰🇷", "s"), ("tsdb/4830", "KBO", "🇰🇷", "m"))
 NAME = {k: (n, e, t) for k, n, e, t in LEAGUES}
 LOOK, HOLD, POST_H = 20 * 60, 45, 12   # 일정 새로 보기(초) · 득점자 기다리기(초) · 매일 일정 올리는 시각(낮 12시)
-_next, _lock, _client = 0.0, None, None
+_next, _client, _slow = 0.0, None, {}  # _slow: 국내 리그를 마지막으로 본 시각
+links = []                            # 결과 카드 밑 버튼 (글자, 주소)
 COLS = "id lg day ko home away hs aws st name clock ah aa red half soon col hold detail".split()
 
 
-def setup(owner, main=0) -> None:
+def setup(owner, main=0, _links=()) -> None:
     global OWNER, MAIN
     OWNER, MAIN = owner, main
+    links[:] = [x for x in _links if x[1]]
     G.db.execute("""CREATE TABLE IF NOT EXISTS sports_game(id TEXT PRIMARY KEY, lg TEXT, day TEXT, ko REAL, home TEXT, away TEXT, hs INTEGER, aws INTEGER, st TEXT, name TEXT, clock TEXT,
         ah INTEGER, aa INTEGER, red INTEGER, half INTEGER DEFAULT 0, soon INTEGER DEFAULT 0, col TEXT, hold REAL DEFAULT 0, detail TEXT)""")
     G.db.execute("DELETE FROM sports_game WHERE ko<?", (time.time() - 4 * 86400,))
@@ -81,11 +88,28 @@ def parse(lg, day, j) -> list:
                 for l in x.get("leaders") or []:
                     if l.get("name") == "points" and l.get("leaders"):
                         lead[k] = (l["leaders"][0]["athlete"]["displayName"], l["leaders"][0]["displayValue"])
+            q = [[str(l.get("displayValue") or int(l.get("value") or 0)) for l in x.get("linescores") or []] for x in (h, a)]
             num = lambda v: int(float(v or 0)) if str(v or 0).replace(".", "").isdigit() else 0
             out.append({"id": str(e["id"]), "lg": lg, "day": day, "ko": dt.datetime.fromisoformat(e["date"].replace("Z", "+00:00")).timestamp(), "home": h["team"]["displayName"], "away": a["team"]["displayName"],
                         "hs": num(h.get("score")), "aws": num(a.get("score")), "st": s["type"]["state"], "name": s["type"]["name"], "clock": s.get("displayClock") or "", "col": f"{h['team'].get('color') or ''},{a['team'].get('color') or ''}",
-                        "detail": json.dumps({"d": det, "lead": lead, "pen": [h.get("shootoutScore"), a.get("shootoutScore")]}, ensure_ascii=False)})
+                        "detail": json.dumps({"d": det, "lead": lead, "q": q, "p": s.get("period") or 0, "say": s["type"].get("shortDetail") or "", "pen": [h.get("shootoutScore"), a.get("shootoutScore")]}, ensure_ascii=False)})
         except (KeyError, IndexError, ValueError, TypeError) as x:
+            log.warning("sports parse %s: %r", lg, x)
+    return out
+
+
+def parse_kr(lg, day, j) -> list:
+    """국내 리그: 끝난 경기만 점수가 믿을 만함 → 끝나기 전엔 모두 '시작 전'으로 둠"""
+    out = []
+    for e in j.get("events") or []:
+        try:
+            s = str(e.get("strStatus") or "").upper()
+            end = s in ("FT", "AOT", "AET", "AP", "MATCH FINISHED") and e.get("intHomeScore") is not None
+            gone = s in ("PST", "POST", "CANC", "ABD") or e.get("strPostponed") == "yes"
+            out.append({"id": "k" + e["idEvent"], "lg": lg, "day": day, "ko": dt.datetime.fromisoformat(e["strTimestamp"].split("+")[0]).replace(tzinfo=dt.timezone.utc).timestamp(),
+                        "home": korean(NAME[lg][0], e["strHomeTeam"]), "away": korean(NAME[lg][0], e["strAwayTeam"]), "hs": int(e["intHomeScore"]) if end else 0, "aws": int(e["intAwayScore"]) if end else 0,
+                        "st": "post" if end or gone else "pre", "name": "STATUS_FINAL" if end else "STATUS_POSTPONED" if gone else "STATUS_SCHEDULED", "clock": "", "col": ",", "detail": json.dumps({"d": [], "lead": {}})})
+        except (KeyError, ValueError, TypeError, AttributeError) as x:
             log.warning("sports parse %s: %r", lg, x)
     return out
 
@@ -94,6 +118,14 @@ async def fetch(lg, day) -> list:
     """못 받으면 None"""
     global _client
     _client = _client or httpx.AsyncClient(timeout=12)
+    if lg.startswith("tsdb/"):
+        try:
+            r = await _client.get(TSDB, params={"d": f"{day[:4]}-{day[4:6]}-{day[6:]}", "l": lg[5:]})
+            r.raise_for_status()
+            return parse_kr(lg, day, r.json())
+        except Exception as e:
+            log.warning("sports fetch %s %s: %r", lg, day, e)
+            return None
     try:
         r = await _client.get(URL.format(lg), params={"dates": day})
         r.raise_for_status()
@@ -115,13 +147,29 @@ async def look(now=None) -> None:
     async def one(lg, day):
         async with gate:
             return await fetch(lg, day)
-    for got in await asyncio.gather(*(one(lg, day) for lg, *_ in LEAGUES if NAME[lg][0] not in off() for day in days)):
+    for got in await asyncio.gather(*(one(lg, day) for lg, *_ in LEAGUES if NAME[lg][0] not in off() and not lg.startswith("tsdb/") for day in days)):
         for g in got or []:
             if not game(g["id"]):
                 first(g)
             elif g["st"] == "pre":  # 시간이 바뀐 경기
                 G.db.execute("UPDATE sports_game SET ko=? WHERE id=?", (g["ko"], g["id"]))
     G.db.commit()
+
+
+async def slow(now) -> list:
+    """국내 리그는 한 번에 하나씩 천천히 (무료 자료라 자주 못 물어봄). 일정은 한 시간에 한 번, 끝날 때가 된 경기는 3분에 한 번 → 새 소식"""
+    day = sday(now).strftime("%Y%m%d")
+    for lg, nm, _, k in LEAGUES:
+        if not lg.startswith("tsdb/") or nm in off():
+            continue
+        near = G.db.execute("SELECT 1 FROM sports_game WHERE lg=? AND st='pre' AND ko<? AND ko>?", (lg, now - 75 * 60, now - 7 * 3600)).fetchone()
+        at, d = _slow.get(lg, (0, ""))
+        if d == day and now - at < (180 if near else 3600):
+            continue
+        got = await fetch(lg, day)
+        _slow[lg] = (now if got is not None else now - (180 if near else 3600) + 120, day)
+        return [(g, *e) for g in got or [] for e in step(g, now)]
+    return []
 
 
 def game(i):
@@ -237,14 +285,137 @@ def board(day, live=False) -> str:
         for g in rows[:50 - n]:
             t = dt.datetime.fromtimestamp(g["ko"], KST)
             kr = "🇰🇷 " if "South Korea" in (g["home"], g["away"]) else ""
-            ls.append(f"{t:%H:%M} {kr}{vs(g, False)}" if g["st"] == "pre" else f"{'🔴 ' + html.escape(g['clock']) if g['st'] == 'in' else '🏁'} {vs(g)}")
+            ls.append(f"{t:%H:%M} {kr}{vs(g, False)}" if g["st"] == "pre" and g["ko"] > time.time() else f"▶️ {t:%H:%M} {vs(g, False)} <i>진행 중</i>" if g["st"] == "pre" else f"{'🔴 ' + html.escape(g['clock']) if g['st'] == 'in' else '🏁'} {vs(g)}")
         n += len(ls)
         out.append(f"{e} <b>{nm}</b>\n<blockquote>" + "\n".join(ls) + "</blockquote>")
     more = len(gs) - n
     return (f"🔴 <b>지금 하는 경기</b>\n" if live else f"📅 <b>{day.month}월 {day.day}일 오늘의 경기</b> ({len(gs)}경기)\n<i>낮 12시 ~ 내일 낮 12시, 한국 시간</i>\n") + "\n".join(out) + (f"\n외 {more}경기" if more > 0 else "")
 
 
+# ---------------------------------------------------------------- LIVE 판 (글 하나가 저절로 바뀜)
+KIND = {"s": ("⚽", "축구"), "b": ("🏀", "농구"), "m": ("⚾", "야구")}
+SHOW = 20
+
+
+def dots(p) -> str:
+    n = max(0, min(10, round(p * 10)))
+    return "●" * n + "○" * (10 - n)
+
+
+def _sec(c) -> float:
+    try:
+        m = [float(x) for x in c.replace("'", "").split("+")[0].split(":")]
+        return m[0] * 60 + m[1] if len(m) > 1 else m[0]
+    except ValueError:
+        return 0
+
+
+def now_line(g) -> str:
+    """🔴 2쿼터 5:12 ●●●●○○○○○○"""
+    x, k = json.loads(g["detail"]), NAME[g["lg"]][2]
+    p, c = x.get("p") or 0, html.escape(g["clock"])
+    if g["name"] == "STATUS_HALFTIME":
+        return "⏸ 전반 끝 " + dots(.5)
+    if k == "s":
+        if g["name"] == "STATUS_SHOOTOUT":
+            return "🥅 승부차기"
+        return f"🔴 {'전반' if p < 2 else '후반' if p == 2 else '연장'} {c} " + dots(_sec(g["clock"]) / (90 if p < 3 else 120))
+    if k == "b":
+        if g["name"] == "STATUS_END_PERIOD":
+            return f"⏸ {p}쿼터 끝 " + dots(p / 4)
+        return f"🔴 {f'{p}쿼터' if p < 5 else '연장'} {c} " + dots((p - 1 + 1 - _sec(g["clock"]) / 720) / 4 if p < 5 else 1)
+    half = x.get("say", "").split()[:1]
+    return f"🔴 {p}회{ {'Top': '초', 'Bot': '말', 'Bottom': '말', 'Mid': '초 끝', 'Middle': '초 끝', 'End': '말 끝'}.get(half[0] if half else '', '')} " + dots((p - .5) / 9)
+
+
+def score_line(g) -> str:
+    """쿼터·회별 점수, 축구는 골"""
+    x, k = json.loads(g["detail"]), NAME[g["lg"]][2]
+    if k == "s":
+        d = [v for v in x["d"] if not v["r"]]
+        return "⚽ " + " · ".join(f"{html.escape(v['t'])} {html.escape(player(v['p']) or '골')}" for v in d[-6:]) if d else ""
+    q = x.get("q") or [[], []]
+    row = [f"{i + 1}{'Q' if k == 'b' else '회'} {html.escape(a)}-{html.escape(b)}" for i, (a, b) in enumerate(zip(*q))]
+    if k == "m":
+        row = [r for r in row if not r.endswith(" 0-0")]
+    return "📊 " + " · ".join(row) if row else ""
+
+
+def live_text(kind, now) -> str:
+    gs = [g for g in today(sday(now)) + [g for g in today(sday(now) - dt.timedelta(days=1)) if g["st"] == "in"] if g["st"] == "in" and NAME[g["lg"]][2] == kind]
+    if not gs:
+        return ""
+    t = dt.datetime.fromtimestamp(now, KST)
+    e, n = KIND[kind]
+    out = [f"🔴 <b>{e} {n} LIVE</b> 🔥🔥\n📅 {t.month}월 {t.day}일 ({'월화수목금토일'[t.weekday()]}) · 진행 {len(gs)}"]
+    for lg, nm, le, _ in LEAGUES:
+        rows = [g for g in gs[:SHOW] if g["lg"] == lg]
+        if rows:
+            out.append(f"{le} <b>{nm}</b>\n" + "\n".join("<blockquote>" + "\n".join(x for x in (
+                f"<b>{html.escape(team(g['home']))}</b>  <code>{g['hs']} : {g['aws']}</code>  <b>{html.escape(team(g['away']))}</b>", now_line(g), score_line(g)) if x) + "</blockquote>" for g in rows))
+    return "\n\n".join(out) + (f"\n\n외 {len(gs) - SHOW}경기" if len(gs) > SHOW else "")
+
+
+async def live(bot, now) -> None:
+    """종목마다 글 하나: 경기가 시작되면 올려 고정하고, 바뀔 때마다 고치고, 다 끝나면 고정을 풂"""
+    chat = room()
+    for kind in KIND:
+        k = f"sports:live:{kind}"
+        o = json.loads(_kv(k) or "{}")
+        if o and o["chat"] != chat:
+            o = {}
+        text = live_text(kind, now)
+        stamp = f"\n\n⚡ {dt.datetime.fromtimestamp(now, KST):%H:%M} 업데이트 · 실시간 자동 갱신"
+        if not text:
+            if o:
+                _kv(k, "{}")
+                try:
+                    await bot.edit_message_text(G.prem_fn(f"🏁 <b>{KIND[kind][0]} {KIND[kind][1]} 경기가 모두 끝났어요</b>\n결과는 아래 카드로 · 일정은 <b>.경기</b>"), chat, o["mid"], parse_mode="HTML")
+                    await bot.unpin_chat_message(chat, o["mid"])
+                except Exception as e:
+                    log.warning("sports live end: %r", e)
+            continue
+        if o and now - o["ts"] < 35 or o and text == o["text"] and now - o["ts"] < 120:
+            continue
+        try:
+            if o:
+                await bot.edit_message_text(G.prem_fn(text + stamp), chat, o["mid"], parse_mode="HTML")
+            else:
+                m = await bot.send_message(chat, G.prem_fn(text + stamp), parse_mode="HTML", disable_notification=True)
+                o = {"chat": chat, "mid": m.message_id}
+                try:
+                    await bot.pin_chat_message(chat, m.message_id, disable_notification=True)
+                except Exception as e:
+                    log.warning("sports pin failed: %r", e)  # 고정 권한이 없어도 판은 계속 바뀜
+        except Exception as e:
+            log.warning("sports live edit: %r", e)
+            if "not found" in str(e):  # 누가 지웠으면 다음에 새로 올림
+                _kv(k, "{}")
+                continue
+            if not o:
+                continue
+        _kv(k, json.dumps({**o, "ts": now, "text": text}, ensure_ascii=False))
+
+
 # ---------------------------------------------------------------- 보내기
+def _kb():
+    return InlineKeyboardMarkup([[InlineKeyboardButton(t, url=u) for t, u in links]]) if links else None
+
+
+async def result(bot, gs) -> None:
+    """경기 결과 카드 (한 번에 4경기까지) + 글 + 버튼"""
+    text = "\n\n".join(final(g) for g in gs)
+    try:
+        import fx_sports
+        x = dt.datetime.fromtimestamp(gs[0]["ko"], KST)
+        rows = [(NAME[g["lg"]][0], team(g["home"]), team(g["away"]), g["hs"], g["aws"], g["col"]) for g in gs]
+        img = await asyncio.to_thread(fx_sports.card, f"{x.month}월 {x.day}일 ({'월화수목금토일'[x.weekday()]})", rows)
+        await fast.patient(lambda: bot.send_photo(room(), io.BytesIO(img), caption=G.prem_fn(text), parse_mode="HTML", reply_markup=_kb()))
+    except Exception as e:
+        log.warning("sports card failed: %r", e)
+        await send(bot, text)
+
+
 async def send(bot, text, quiet=False) -> None:
     try:
         await fast.patient(lambda: bot.send_message(room(), G.prem_fn(text), parse_mode="HTML", disable_notification=quiet))
@@ -253,15 +424,14 @@ async def send(bot, text, quiet=False) -> None:
 
 
 async def tell(bot, evs) -> None:
-    """한 번에 나온 일을 모아서 보냄. evs: [(경기, 종류, 글, 골)]"""
-    for k, head in (("start", "▶️ <b>경기 시작!</b>"), ("half", "⏱ <b>전반 끝</b>")):
-        ls = [t for _, kk, t, _ in evs if kk == k]
-        if ls:
-            await send(bot, head + "\n" + "\n".join(ls), True)
+    """한 번에 나온 일을 모아서 보냄 (시작·전반 끝은 LIVE 판에 보이니 따로 안 보냄). evs: [(경기, 종류, 글, 골)]"""
     gs = [t for _, k, t, _ in evs if k == "goal"]
     for i in range(0, len(gs), 12):  # 한꺼번에 터지면 한 글로
         await send(bot, "\n\n".join(gs[i:i + 12]))
-    ls = [t for _, k, t, _ in evs if k in ("text", "final")]
+    ends = [g for g, k, *_ in evs if k == "final" and g["name"].startswith(("STATUS_F",))]
+    for i in range(0, len(ends), 4):
+        await result(bot, ends[i:i + 4])
+    ls = [t for g, k, t, _ in evs if k == "text" or k == "final" and g not in ends]
     for i in range(0, len(ls), 6):
         await send(bot, "\n\n".join(ls[i:i + 6]))
 
@@ -284,14 +454,15 @@ async def tick(context) -> None:
         G.db.commit()
         if NAME[g["lg"]][0] not in o:
             await send(bot, f"🇰🇷 <b>곧 대한민국 경기!</b> {dt.datetime.fromtimestamp(g['ko'], KST):%H:%M}\n{tag(g)} {vs(g, False)}\n다 같이 응원해요! 📣")
-    want = {(lg, day) for lg, day in G.db.execute("SELECT DISTINCT lg, day FROM sports_game WHERE st<>'post' AND ko<? AND ko>?", (now + 30, now - 6 * 3600)).fetchall() if lg in NAME and NAME[lg][0] not in o}
-    evs = []
+    want = {(lg, day) for lg, day in G.db.execute("SELECT DISTINCT lg, day FROM sports_game WHERE st<>'post' AND ko<? AND ko>?", (now + 30, now - 6 * 3600)).fetchall() if lg in NAME and NAME[lg][0] not in o and not lg.startswith("tsdb/")}
+    evs = await slow(now)
     for got in await asyncio.gather(*(fetch(lg, day) for lg, day in sorted(want))):
         for g in got or []:
             evs += [(g, *e) for e in step(g, now)]
     if evs:
         log.info("sports events %s", [(g["id"], k) for g, k, *_ in evs])
         await tell(bot, evs)
+    await live(bot, now)
 
 
 # ---------------------------------------------------------------- 명령
@@ -351,8 +522,10 @@ async def outside(update, context) -> bool:
             _kv("sports:room", msg.chat_id)
             _kv("sports:posted", sday().isoformat())
             log.info("sports room linked")
-            await G.say(msg, "✅ <b>스포츠방 연결 완료!</b>\n┣ 매일 낮 12시 오늘의 경기\n┣ ⚽ 골·퇴장·결과 바로 알림\n┗ <b>.경기</b> 일정 · <b>.점수</b> 지금 점수 · <b>.리그</b>")
+            await G.say(msg, "✅ <b>스포츠방 연결 완료!</b>\n┣ 매일 낮 12시 오늘의 경기\n┣ 🔴 경기 중엔 LIVE 판이 저절로 바뀜\n┣ ⚽ 골·퇴장 바로 알림 · 🏁 끝나면 결과 카드\n┗ <b>.경기</b> 일정 · <b>.점수</b> 지금 점수 · <b>.리그</b>")
             await look()
+            for _ in range(5):  # 국내 리그 일정도 바로
+                await slow(time.time())
             await G.say(msg, board(sday()))
         return True
     if msg.chat_id == room():

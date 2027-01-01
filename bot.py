@@ -1084,7 +1084,7 @@ def main() -> None:
     if GROUP_ID:
         app.job_queue.run_repeating(attend.tick, interval=2, first=9, data=GROUP_ID)  # 출석 0시 안내
     work.setup()
-    sports.setup(shop.OWNER_ID, GROUP_ID)
+    sports.setup(shop.OWNER_ID, GROUP_ID, [("📢 공식 채널", CHANNEL_URL), ("💬 소통방 가기", GROUP_URL)])
     app.job_queue.run_repeating(sports.tick, interval=20, first=22, job_kwargs={"misfire_grace_time": 30})  # 스포츠방 골 소식
     mission.setup()
     comp.setup()

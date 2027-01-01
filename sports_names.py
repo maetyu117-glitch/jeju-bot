@@ -55,3 +55,23 @@ def team(n: str) -> str:
 def player(n: str) -> str:
     k = KOREAN.get(" ".join(n.lower().replace("-", " ").split()))
     return f"🇰🇷{k}" if k else n
+
+
+# 국내 리그: 영어 이름에 이 말이 들어 있으면 (리그마다 따로, 앞에서부터)
+KR = {"KBL": (("mobis", "울산 현대모비스"), ("kogas", "대구 한국가스공사"), ("sonicboom", "수원 KT"), ("goyang", "고양 소노"), ("anyang", "안양 정관장"), ("samsung", "서울 삼성"), ("wonju", "원주 DB"), ("sakers", "창원 LG"), ("sk knights", "서울 SK"), ("kcc", "부산 KCC")),
+      "V리그 남자": (("woori", "우리카드"), ("skywalkers", "현대캐피탈"), ("korean air", "대한항공"), ("bluefangs", "삼성화재"), ("kb ", "KB손해보험"), ("stars", "KB손해보험"), ("ok ", "OK저축은행"), ("vixtorm", "한국전력"), ("kepco", "한국전력")),
+      "V리그 여자": (("hillstate", "현대건설"), ("hi-pass", "한국도로공사"), ("gs caltex", "GS칼텍스"), ("pepper", "페퍼저축은행"), ("pink", "흥국생명"), ("heungkuk", "흥국생명"), ("altos", "IBK기업은행"), ("ibk", "IBK기업은행"), ("red sparks", "정관장"), ("daejeon", "정관장")),
+      "K리그1": (("ulsan", "울산"), ("pohang", "포항"), ("jeonbuk", "전북"), ("gangwon", "강원"), ("gwangju", "광주"), ("daejeon", "대전"), ("seoul e", "서울 이랜드"), ("seoul", "FC서울"), ("jeju", "제주"), ("gimcheon", "김천"), ("daegu", "대구"), ("suwon fc", "수원FC"),
+               ("suwon", "수원 삼성"), ("incheon", "인천"), ("anyang", "안양"), ("bucheon", "부천"), ("busan", "부산")),
+      "KBO": (("kia", "KIA"), ("samsung", "삼성"), ("lg ", "LG"), ("doosan", "두산"), ("kt ", "KT"), ("ssg", "SSG"), ("lotte", "롯데"), ("hanwha", "한화"), ("nc ", "NC"), ("kiwoom", "키움"))}
+
+
+def korean(league: str, n: str) -> str:
+    return next((v for k, v in KR.get(league, ()) if k in n.lower() + " "), n)
+
+
+_NICK = {"Hawks": "호크스", "Celtics": "셀틱스", "Nets": "네츠", "Hornets": "호네츠", "Bulls": "불스", "Cavaliers": "캐벌리어스", "Mavericks": "매버릭스", "Nuggets": "너기츠", "Pistons": "피스톤스", "Warriors": "워리어스", "Rockets": "로케츠", "Pacers": "페이서스",
+         "Grizzlies": "그리즐리스", "Heat": "히트", "Bucks": "벅스", "Timberwolves": "팀버울브스", "Pelicans": "펠리컨스", "Knicks": "닉스", "Thunder": "썬더", "Magic": "매직", "76ers": "세븐티식서스", "Suns": "선즈", "Blazers": "블레이저스", "Kings": "킹스",
+         "Spurs": "스퍼스", "Raptors": "랩터스", "Jazz": "재즈", "Wizards": "위저즈"}
+for _n in [n for n in TEAM if n.split()[-1] in _NICK and n not in ("Tottenham Hotspur",)]:  # NBA 는 별명까지 (뉴욕 닉스)
+    TEAM[_n] += " " + _NICK[_n.split()[-1]]

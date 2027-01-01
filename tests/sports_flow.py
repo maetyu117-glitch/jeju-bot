@@ -8,10 +8,13 @@ G.db = db = __import__("bigdb").connect(":memory:"); bot.db = db
 db.execute("CREATE TABLE kv(k TEXT PRIMARY KEY, v TEXT)"); P.setup(9, 5); P.setup(9, 5)
 class O:
     def __init__(s, **k): s.__dict__.update(k)
-said, sent, vids = [], [], []
+said, sent, vids, edits, pins = [], [], [], [], []
 class Bot:
-    async def send_message(s, c, t, **k): sent.append((c, t))
-    async def send_animation(s, c, v, caption="", **k): vids.append((c, caption, len(v.read())))
+    async def send_message(s, c, t, **k): sent.append((c, t)); return O(message_id=900)
+    async def send_photo(s, c, v, caption="", **k): vids.append((c, caption, len(v.read()), k.get("reply_markup")))
+    async def edit_message_text(s, t, c, m, **k): edits.append(t)
+    async def pin_chat_message(s, c, m, **k): pins.append(m)
+    async def unpin_chat_message(s, c, m): pins.append(-m)
 async def say(m, t, **k): said.append(t)
 G.say = say; run = asyncio.run
 now = time.time(); z = lambda t: dt.datetime.fromtimestamp(t, dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
@@ -39,14 +42,23 @@ ok(not out(".경기", c=5) and not out(".경기") and not said, "연결 전엔 �
 ok(out(".스포츠방 연결") and P.room() == 77, "연결"); print(said[-1]); ok(out("안녕", 3) and out(".바카라", 3), "스포츠방에선 게임 안 됨"); n = len(said); out(".점수", 3); ok("지금 하는" in said[-1], "점수")
 # tick: 골 글, 몰린 골은 한 글로
 async def fake(lg, day): return P.parse(lg, day, {"events": cur})
-P.fetch = fake; ctx = O(bot=Bot()); db.execute("DELETE FROM sports_game"); P._kv("sports:posted", P.sday().isoformat()); G.REVEAL_LAG = 0
+P.fetch = fake; lv, P.live = P.live, (lambda *a: asyncio.sleep(0)); P.links[:] = [('채널', 'https://t.me/x')]; ctx = O(bot=Bot()); db.execute("DELETE FROM sports_game"); P._kv("sports:posted", P.sday().isoformat()); G.REVEAL_LAG = 0
 for i in range(6): P.first(P.parse(AC, "20270110", {"events": [ev("in", "STATUS_FIRST_HALF", 0, 0, i=f"m{i}")]})[0])
 cur = [ev("in", "STATUS_FIRST_HALF", 1, 0, [g1], i="m0")]; run(P.tick(ctx)); ok(len(sent) == 1 and sent[0][0] == 77 and "손흥민" in sent[0][1], "골 글이 스포츠방으로")
 cur = [ev("in", "STATUS_FIRST_HALF", 2, 0, [g1, g1], i=f"m{i}") for i in range(1, 6)]; n = len(sent); run(P.tick(ctx)); ok(len(sent) == n + 1 and sent[-1][1].count("골!!") == 10, "몰리면 한 글로")
 P.first(P.parse(AC, "20270110", {"events": [ev("pre", "STATUS_SCHEDULED", 0, 0, i="kr", ko=now + 1500)]})[0]); cur = []; n = len(sent); run(P.tick(ctx)); run(P.tick(ctx)); ok(len(sent) == n + 1 and "곧 대한민국" in sent[-1][1], "한국 경기 30분 전 한 번")
 run(P.leagues(O(), O(id=9), ["리그", "끄기", "nba"])); ok("🔕 NBA" in said[-1] and "NBA" in P.off(), "리그 끄기"); run(P.leagues(O(), O(id=3), ["리그", "켜기", "nba"])); ok("NBA" in P.off(), "회원은 못 바꿈")
+# 결과 카드 · LIVE 판
+db.execute("DELETE FROM sports_game"); q = lambda *v: [{"displayValue": str(x)} for x in v]; B = dict(lg=NBA, home="New York Knicks", away="Phoenix Suns")
+def nb(st, name, h, a, hq, aq, i, clock="5:12", p=2):
+    e = ev(st, name, h, a, i=i, home="New York Knicks", away="Phoenix Suns", hx={"linescores": q(*hq)}, ax={"linescores": q(*aq)}); e["status"].update(displayClock=clock, period=p); return e
+P._kv("sports:off", "[]"); P.first(P.parse(NBA, "20270110", {"events": [nb("in", "STATUS_IN_PROGRESS", 35, 19, (25, 10), (12, 7), "L1")]})[0]); x = ev("in", "STATUS_FIRST_HALF", 1, 0, [g1], i="L2"); x["status"]["period"] = 1; P.first(P.parse(AC, "20270110", {"events": [x]})[0])
+print(P.live_text("b", now)); print(P.live_text("s", now)); n = len(sent); run(lv(Bot(), now)); ok(len(sent) == n + 2 and pins == [900, 900], "종목마다 판 하나 + 고정"); run(lv(Bot(), now + 10)); ok(not edits, "너무 자주 안 고침"); run(lv(Bot(), now + 130)); ok(len(edits) == 2 and "업데이트" in edits[0], "같은 글을 고침")
+cur = [nb("post", "STATUS_FINAL", 102, 121, (25, 30, 20, 27), (30, 30, 30, 31), "L1", "0.0", 4)]; vids.clear(); run(P.tick(ctx)); ok(len(vids) == 1 and vids[0][0] == 77 and "피닉스 선즈 승리" in vids[0][1] and vids[0][3], "결과 카드 + 버튼"); print(vids[0][1]); run(lv(Bot(), now + 200)); ok(pins[-1] == -900 and any("모두 끝났" in e for e in edits), "끝나면 고정 풂")
+K = lambda s, a, b: {"events": [{"idEvent": "1", "strHomeTeam": "Wonju DB Promy", "strAwayTeam": "Changwon LG Sakers", "intHomeScore": a, "intAwayScore": b, "strStatus": s, "strTimestamp": "2027-01-01T05:00:00"}]}
+p = lambda *a: P.parse_kr("tsdb/5124", "20270101", K(*a))[0]; ok(P.step(p("NS", None, None), now) == [] and P.step(p("2Q", "3", "4"), now) == [], "KBL 경기 중엔 조용"); r = P.step(p("FT", "80", "91"), now); ok(len(r) == 1 and "창원 LG 승리" in r[0][1] and P.step(p("FT", "80", "91"), now) == [], "KBL 결과 한 번")
 if os.environ.get("LIVE"):
     import importlib; importlib.reload(P); P.setup(9, 5); db.execute("DELETE FROM sports_game")
-    async def lv(): t = time.time(); await P.look(); print(f"받는 데 {time.time() - t:.1f}초"); print(P.board(P.sday())); h = await P.fetch("soccer/eng.1", "20261230"); print(P.final(h[0])); h = await P.fetch(NBA, "20261230"); print(P.final(h[0]))
+    async def lv(): t = time.time(); await P.look(); [await P.slow(time.time() + k) for k in range(5)]; print(f"받는 데 {time.time() - t:.1f}초"); print(P.board(P.sday())); h = await P.fetch("soccer/eng.1", "20261230"); print(P.final(h[0])); h = await P.fetch(NBA, "20261230"); print(P.final(h[0]))
     run(lv())
 print("문제", len(bad), bad)
