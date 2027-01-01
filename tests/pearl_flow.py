@@ -28,7 +28,7 @@ ok(all(q(t) == ("1조", "해녀 슬롯") for t in ("해녀 1조", "해녀1조", 
 ok(q("해녀") is None and work.WORDS["해녀"] == "물질" and q("해녀슬롯") == (None, "해녀 슬롯") and q("슬롯 1조") == ("1조", "슬롯"), "'.해녀'만 치면 물질 그대로")
 ok(typo._vocab() and "해녀슬롯" in typo.FIRST and "잭팟" in typo.FIRST, "오타 목록")
 import re; ok(len(re.sub("<[^>]+>", "", G.GAME_HELP).encode("utf-16-le")) // 2 < 4096, f"도움말 길이 {len(G.GAME_HELP)}")
-r = P.simulate(200000); ok(.86 < r[0] < .95, f"환수율(잭팟 빼고) {r}")
+r = P.simulate(200000); ok(.93 < r[0] < 1.03, f"환수율(잭팟 빼고) {r}")
 for s in range(20000):  # 규칙
     x = P.spin(random.Random(s)); g, tot, w0 = x["first"], 0, 1
     for c in g: w0 *= len(c); assert 2 <= len(c) <= 6
@@ -73,7 +73,7 @@ ok(all(q(t) == ("10억", N) for t in ("무료스핀 10억", "무료스핀구매 
    and q("무료스핀") == (None, N) and q("무료스핀 올인") == ("올인", N) and q("해녀 올인") == ("올인", "해녀 슬롯"), "무료 스핀 명령")
 ok(all(q(t) == ("10억", "번개 프리스핀") for t in ("프리스핀 10억", "프리스핀구매 10억", "프리스핀 구매 10억", "번개 구매 10억")) and q("무료나눔") is None and q("무료 쿠폰") is None and q("해녀 1조") == ("1조", "해녀 슬롯"), "다른 말은 그대로")
 g = random.Random(5); R = [P.free_spins(g) for _ in range(60000)]; T = [x["total"] / P.BUY for x in R]; full = sum(x["full"] for x in R)
-rt = sum(T) / len(T); ok(1.42 < rt < 1.58, f"환수율 {rt:.3f} · 잭팟 1/{len(R) / full:.0f} · 잭팟 포함 최대 {rt + full / len(R) * P.FREE_POT:.3f} · 본전 이상 {100 * sum(t >= 1 for t in T) / len(T):.0f}% · 최대 {max(T):.0f}배")
+rt = sum(T) / len(T); ok(.94 < rt < 1.02, f"환수율 {rt:.3f} · 잭팟 1/{len(R) / full:.0f} · 잭팟 포함 최대 {rt + full / len(R) * P.FREE_POT:.3f} · 본전 이상 {100 * sum(t >= 1 for t in T) / len(T):.0f}% · 최대 {max(T):.0f}배")
 for x in R[:5000]:
     seen = dict(x["vals"]); assert len(x["spins"]) == P.FREE and len(seen) == max(P.NEED, x["pearls"]) and x["bonus"]
     for new in x["rounds"]: assert not set(new) & set(seen); seen.update(new)
