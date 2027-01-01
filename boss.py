@@ -16,7 +16,7 @@ BOOK = ("👑 <b>방장 전용 명령어집</b>\n<i>소통방에서 치시면 �
         "<code>.이벤트공지 시간 밤 10시</code>  시작 시간 넣기\n"
         "<code>.이벤트공지 끔</code>  자동 올리기 끄기\n"
         "<code>.명단</code>  참여자 전체 보기\n"
-        "<code>.마감</code>  참여 닫기</blockquote>\n"
+        "<code>.마감</code>  참여 닫기 · <code>.마감취소</code>  명단 그대로 다시 열기</blockquote>\n"
         "🥊 <b>격투</b> · <code>.격투</code> 열기(누구나) · <code>.격투취소</code> 베팅 중인 경기 취소, 전액 환불\n\n"
         "🧩 <b>초성 퀴즈</b>\n"
         "<blockquote><code>.초성퀴즈</code>  정답을 직접 정하기 (봇이 1:1로 물어봄)\n"

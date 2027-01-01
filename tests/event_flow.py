@@ -29,5 +29,6 @@ async def main():
     old = st["mid"]; await cmd("이벤트", 5); ok("다시 올리기 (예전 글 삭제)", st["mid"] == old + 1 and st["del"][-1] == old)
     await cmd("이벤트 또"); ok("겹쳐 열기 막음", "먼저" in out[-1])
     await cmd("마감"); ok("마감", "마감" in post[0] and st["kb"] is None); await tap(500); ok("마감 뒤 참여 막음", "마감" in ans[0])
+    await cmd("마감취소", 5); ok("남은 다시 못 엶", "방장만" in out[-1]); await cmd("마감취소"); ok("마감취소: 명단 그대로", "101명" in post[0] and st["kb"]); await tap(501); await asyncio.sleep(.1); ok("다시 연 뒤 참여", "102번" in ans[0] and "102명" in post[0]); await cmd("마감")
     await cmd("이벤트 새것"); await tap(7, 2); ok("새 이벤트는 1번부터", "1번" in ans[0]); await tap(8, 1); ok("옛 버튼 막음", "마감" in ans[0])
 asyncio.run(main())

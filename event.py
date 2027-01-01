@@ -92,6 +92,19 @@ async def _send(msg, chat, e, bot) -> None:
 
 
 async def handle(msg, user, cmd, bot) -> bool:
+    if "".join(cmd.split()) in ("마감취소", "명단다시", "다시명단", "이벤트다시", "이벤트재개", "명단열기", "다시열기"):   # 마감한 명단을 그대로 다시 엶
+        e = _last(msg.chat_id)
+        if user.id != OWNER:
+            await say(msg, "🔒 이벤트는 방장만 열 수 있어요.")
+        elif not e:
+            await say(msg, "🎁 아직 연 이벤트가 없어요.")
+        else:
+            if not e["open"]:
+                db.execute("UPDATE event SET open=1 WHERE id=?", (e["id"],))
+                db.commit()
+                log.info("event reopen %s", e["id"])
+            await _send(msg, msg.chat_id, _last(msg.chat_id), bot)
+        return True
     t = cmd.split(None, 1)
     if not t or t[0] not in ("이벤트", "명단", "참여명단", "마감", "이벤트마감"):
         return False
