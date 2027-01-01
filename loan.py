@@ -97,10 +97,10 @@ def lend(chat, lender, lname, uid, name, amt, rate, sec, now=None) -> dict:
     now = now or time.time()
     if lender:
         G.add_points(chat, lender, -amt)
-    G.add_points(chat, uid, amt)
     owe = amt * (100 + rate) // 100
     c = G.db.execute("INSERT INTO loans(chat_id, lender, lname, user_id, name, amt, rate, owe, t, due) VALUES(?,?,?,?,?,?,?,?,?,?)",
                      (chat, lender, lname, uid, name, amt, rate, owe, now, now + sec))
+    G.add_points(chat, uid, amt)  # 빚을 적은 뒤에 (1조 이벤트에서 빌린 돈을 빼려고)
     G.db.commit()
     log.info("loan %d: %s->%s %d %d%% %ds", c.lastrowid, lender, uid, amt, rate, sec)
     return _rows("id=?", c.lastrowid)[0]

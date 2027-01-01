@@ -10,6 +10,7 @@ from telegram.request import HTTPXRequest
 import boss
 import evad
 import gate
+import jo
 import attend
 import box
 import newbok
@@ -821,7 +822,7 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 KEYWORDS = {"출석": do_attend, "운세": do_fortune, "내정보": do_myinfo, "랭킹": do_rank, "뉴스": do_news,
             "채널": do_channel, "메뉴": do_menu,
             "게임": games.do_help, "지갑": games.do_wallet, "돈받기": games.do_claim,
-            "낚시": games.do_fish, "주식": games.do_market, "내주식": games.do_portfolio, **work.KEYS, **mission.KEYS, **comp.KEYS, **store.KEYS, **delivery.KEYS, **heist.KEYS, **rain.KEYS}
+            "낚시": games.do_fish, "주식": games.do_market, "내주식": games.do_portfolio, **work.KEYS, **mission.KEYS, **comp.KEYS, **store.KEYS, **delivery.KEYS, **heist.KEYS, **rain.KEYS, **jo.KEYS}
 
 
 async def cmd_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -840,7 +841,7 @@ async def run_command(msg, user, cmd, context) -> bool:
     rooms.seen(msg.chat_id, user.id)
     if await boss.handle(msg, user, cmd, context.bot) or await give.handle(msg, user, cmd, context.bot) or await leave.handle(msg, user, cmd, context.bot) or await evad.handle(msg, user, cmd, context.bot) or await event.handle(msg, user, cmd, context.bot) or await volcano.handle(msg, user, cmd) or await fight.handle(msg, user, cmd, context.bot) or await news9.handle(msg, user, cmd) or await clips.handle(msg, user, cmd) or await subin.handle(msg, user, cmd) or await loan.handle(msg, user, cmd) or await party.handle(msg, user, cmd) or await salary.handle(msg, user, cmd) or await attend.handle(msg, user, cmd, do_attend) or await box.handle(msg, user, cmd) or await newbok.handle(msg, user, cmd) or await wins.handle(msg, user, cmd) or await work.handle(msg, user, cmd) or await talk.handle(msg, user, cmd) or await ox.handle(msg, user, cmd, context.bot) or await number.handle(msg, user, cmd, context.bot) or await winners.handle(msg, user, cmd, context.bot) or await quiz.handle(msg, user, cmd, context.bot):
         return True
-    for m in (mission, comp, store, delivery, heist, rain, sports):  # 돈벌이
+    for m in (jo, mission, comp, store, delivery, heist, rain, sports):  # 돈벌이
         if await m.handle(msg, user, cmd):
             return True
     if cmd in KEYWORDS:
@@ -1100,6 +1101,8 @@ def main() -> None:
     app.job_queue.run_repeating(sports.tick, interval=20, first=22, job_kwargs={"misfire_grace_time": 30})  # 스포츠방 골 소식
     mission.setup()
     comp.setup()
+    jo.setup(shop.OWNER_ID, GROUP_ID)
+    app.job_queue.run_repeating(jo.tick, interval=3, first=15)  # 1조 달성 축하
     app.add_handler(CallbackQueryHandler(comp.on_button, pattern=r"^cp:"))
     store.setup()
     heist.setup()

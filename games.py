@@ -145,14 +145,21 @@ def balance(chat_id: int, user) -> int:
     return db.execute("SELECT points FROM wallet WHERE chat_id=? AND user_id=?", (chat_id, user.id)).fetchone()[0]
 
 
-WALLET_MAX = 9999 * 10**8  # 9,999억
+WALLET_MAX = 9999 * 10**12  # 9,999조 (1조 이벤트가 있어서 그보다 넉넉히)
 
 
 def add_points(chat_id: int, user_id: int, delta: int) -> None:
     """지갑에 더하기·빼기 (commit 은 부르는 쪽에서). 상한에서 멈춤. 계산은 파이썬에서 (해 단위는 SQL 로 못 더함)."""
     r = db.execute("SELECT points FROM wallet WHERE chat_id=? AND user_id=?", (chat_id, user_id)).fetchone()
     if r:
-        db.execute("UPDATE wallet SET points=? WHERE chat_id=? AND user_id=?", (min(WALLET_MAX, int(r[0] or 0) + int(delta)), chat_id, user_id))
+        now = min(WALLET_MAX, int(r[0] or 0) + int(delta))
+        db.execute("UPDATE wallet SET points=? WHERE chat_id=? AND user_id=?", (now, chat_id, user_id))
+        if delta > 0 and now >= 10**12:
+            try:
+                import jo
+                jo.check(chat_id, user_id, now)
+            except Exception as e:  # 이벤트가 잘못돼도 돈은 그대로
+                logging.getLogger("jejubot").warning("jo check failed: %r", e)
 
 
 def change(chat_id: int, user_id: int, delta: int) -> int:
@@ -916,6 +923,8 @@ async def do_gift(msg, user, amt_tok) -> None:
                   f"💸 보낼 금액을 확인해 주세요. 예) <b>.송금 100000</b> · <b>.송금 500000</b> (지갑 {fmt(bal)})")
         return
     balance(msg.chat_id, target)
+    import jo
+    jo.gift(msg.chat_id, user.id, target.id, amt)
     change(msg.chat_id, user.id, -amt)
     change(msg.chat_id, target.id, amt)
     import fx_misc

@@ -35,6 +35,9 @@ async def handle(msg, user, cmd, bot) -> bool:
         return await _private(msg, bot, "🤔 봇이나 채널 글에는 충전할 수 없어요. 받을 분이 쓴 글에 답장해 주세요.")
     to = to or user
     before = G.balance(msg.chat_id, to)
+    if to.id != OWNER:
+        import jo
+        jo.gift(msg.chat_id, OWNER, to.id, n)
     now = G.change(msg.chat_id, to.id, n)
     log.info("owner charge %s %d", to.id, now - before)
     full = f"\n<i>지갑 한도 {G.fmt(G.WALLET_MAX)}까지만 들어갔어요.</i>" if now - before < n else ""
