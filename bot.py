@@ -31,6 +31,7 @@ import heist
 import mission
 import rain
 import store
+import sports
 import number
 import winners
 import josa
@@ -831,7 +832,7 @@ async def run_command(msg, user, cmd, context) -> bool:
     """명령 하나를 실행. 아는 명령이면 True."""
     if await boss.handle(msg, user, cmd, context.bot) or await give.handle(msg, user, cmd, context.bot) or await leave.handle(msg, user, cmd, context.bot) or await evad.handle(msg, user, cmd, context.bot) or await event.handle(msg, user, cmd, context.bot) or await volcano.handle(msg, user, cmd) or await fight.handle(msg, user, cmd, context.bot) or await news9.handle(msg, user, cmd) or await clips.handle(msg, user, cmd) or await subin.handle(msg, user, cmd) or await loan.handle(msg, user, cmd) or await party.handle(msg, user, cmd) or await salary.handle(msg, user, cmd) or await attend.handle(msg, user, cmd, do_attend) or await box.handle(msg, user, cmd) or await newbok.handle(msg, user, cmd) or await wins.handle(msg, user, cmd) or await work.handle(msg, user, cmd) or await talk.handle(msg, user, cmd) or await ox.handle(msg, user, cmd, context.bot) or await number.handle(msg, user, cmd, context.bot) or await winners.handle(msg, user, cmd, context.bot) or await quiz.handle(msg, user, cmd, context.bot):
         return True
-    for m in (mission, comp, store, delivery, heist, rain):  # 돈벌이
+    for m in (mission, comp, store, delivery, heist, rain, sports):  # 돈벌이
         if await m.handle(msg, user, cmd):
             return True
     if cmd in KEYWORDS:
@@ -845,6 +846,8 @@ async def run_command(msg, user, cmd, context) -> bool:
 
 
 async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if await sports.outside(update, context):
+        return
     if not in_group(update) or update.message is None:
         return
     if await guard(update, context):
@@ -1081,6 +1084,8 @@ def main() -> None:
     if GROUP_ID:
         app.job_queue.run_repeating(attend.tick, interval=2, first=9, data=GROUP_ID)  # 출석 0시 안내
     work.setup()
+    sports.setup(shop.OWNER_ID, GROUP_ID)
+    app.job_queue.run_repeating(sports.tick, interval=20, first=22, job_kwargs={"misfire_grace_time": 30})  # 스포츠방 골 소식
     mission.setup()
     comp.setup()
     app.add_handler(CallbackQueryHandler(comp.on_button, pattern=r"^cp:"))
