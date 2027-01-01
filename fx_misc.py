@@ -338,7 +338,7 @@ def _creature(name):
     return q.resize((520, 360), Image.LANCZOS)
 
 
-def fishing(title, name, pts, g=0) -> bytes:
+def fishing(title, name, pts, g=0, word="") -> bytes:
     from duel import short
     sky = np.zeros((H, W, 3), np.float32)
     v = (_yy / H)[..., None]
@@ -355,7 +355,7 @@ def fishing(title, name, pts, g=0) -> bytes:
     body = None if name == "꽝" else fx_work.photo(name) or _creature(name)
     legend = name == "다금바리"
     lab = _w("꽝… 물고기가 도망갔어요" if name == "꽝" else ("전설의 다금바리!!" if legend else name), 96 if len(name) < 6 else 80, GOLD if pts else WHITE)
-    foot = _w(f"+{short(pts)}" if pts else ("아쉽네요" if name == "꽝" else "0P · 다음엔 꼭!"), 58, WHITE if pts else BLUE)
+    foot = _w((word or f"+{short(pts)}") if pts else ("아쉽네요" if name == "꽝" else "0P · 다음엔 꼭!"), 58, WHITE if pts else BLUE)
     parts = fx.confetti(90, W, H, 5)
     drops = [(random.Random(k).uniform(-1, 1), random.Random(k + 90).uniform(.5, 1), random.Random(k + 9).uniform(4, 13)) for k in range(46)]
     BX, BITE, UP = 560, 1.9, 2.5

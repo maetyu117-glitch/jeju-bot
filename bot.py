@@ -816,6 +816,10 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not q.message or (GROUP_ID and not rooms.ours(q.message.chat.id)) or name not in KEYWORDS:
         await q.answer()
         return
+    no = work.tap(q.message.chat.id, q.from_user.id, name)
+    if no:   # 쉬는 시간이면 방에 글을 쌓지 않고 누른 사람에게만
+        await q.answer(no[:200], show_alert=True)
+        return
     await q.answer(f"{name} 확인 중…")
     rooms.seen(q.message.chat.id, q.from_user.id)
     await KEYWORDS[name](q.message, q.from_user)

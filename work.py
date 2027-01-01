@@ -31,7 +31,7 @@ GEAR = (("맨손", 0, 0, 300, 1), ("목장갑", 10 * 만, 20, 300, 1), ("튼튼�
         ("은하수 도구", 15000 * 만, 400, 180, 3), ("창조신의 도구", 3 * 억, 500, 150, 4))
 WORDS = {"일터": "menu", "일하기": "menu", "알바": "menu", "돈벌기": "menu", "물질": "물질", "해녀": "물질", "잠수": "물질",
          "귤따기": "귤따기", "감귤따기": "귤따기", "귤": "귤따기", "고사리": "고사리", "고사리따기": "고사리", "고사리꺾기": "고사리", "나물캐기": "고사리",
-         "낚시": "낚시", "낚시하기": "낚시", "장비": "gear", "장비업": "up", "장비구매": "up", "장비업그레이드": "up", "일꾼순위": "rank", "일터순위": "rank"}
+         "낚시": "낚시", "낚시하기": "낚시", "전부일하기": "all", "한꺼번에일하기": "all", "한번에일하기": "all", "다일하기": "all", "몰아일하기": "all", "일터전부": "all", "장비": "gear", "장비업": "up", "장비구매": "up", "장비업그레이드": "up", "일꾼순위": "rank", "일터순위": "rank"}
 
 
 def setup() -> None:
@@ -66,11 +66,66 @@ def kb(rows):
 
 def _jobs_kb(extra=()):
     j = [(f"{v[0]} {k}", k) for k, v in JOBS.items()]
-    return kb([j[:2], j[2:], *extra])
+    return kb([j[:2], j[2:], [("⚡ 한꺼번에 일하기", "전부일하기")], *extra])
 
 
 def _using(g) -> str:
     return f"🧰 {GEAR[g][0]} <b>+{GEAR[g][2]}%</b>\n" if g else ""
+
+
+VERB = {"낚시": "낚았다", "물질": "건졌다", "귤따기": "땄다", "고사리": "캤다"}
+_doing = {}  # (방, 사람) → (하는 일, 언제까지) : 영상을 올리는 동안
+
+
+def _earn(chat, uid, job, g):
+    """한 번 일하고 바로 지급 (await 없음 → 두 번 못 받음) → 이름, 이모지, 배율, 번 돈, 전 최고 배율, 지갑"""
+    table = JOBS[job][2]
+    name, icon, m, _ = random.choices(table, [t[3] * (GEAR[g][4] if t is table[-1] else 1) for t in table])[0]
+    pay = worth(chat, uid, m)
+    G.db.execute("INSERT OR IGNORE INTO work(chat_id,user_id,job) VALUES(?,?,?)", (chat, uid, job))
+    best = G.db.execute("SELECT best_m FROM work WHERE chat_id=? AND user_id=? AND job=?", (chat, uid, job)).fetchone()[0]
+    G.db.execute("UPDATE work SET last=?, n=n+1, earned=MIN(?, earned+?), best=CASE WHEN ?>best_m THEN ? ELSE best END, best_m=MAX(best_m, ?) WHERE chat_id=? AND user_id=? AND job=?",
+                 (time.time(), G.WALLET_MAX, pay, m, name, m, chat, uid, job))
+    bal = G.change(chat, uid, pay)
+    import mission
+    mission.hit(chat, uid, job, "work")
+    log.info("work %s %s %s %d", uid, job, name, pay)
+    return name, icon, m, pay, best, bal
+
+
+def tap(chat, uid, word):
+    """버튼을 눌렀을 때 아직 못 하는 일이면 누른 사람에게만 보일 말 (방에 글을 안 쌓음). 할 수 있으면 None"""
+    act = WORDS.get(word)
+    if act not in JOBS and act != "all":
+        return None
+    d = _doing.get((chat, uid))
+    if d and time.time() < d[1]:
+        return f"{JOBS[d[0]][0]} 지금 {d[0]} 중이에요! 끝나면 눌러 주세요.\n네 군데를 한 번에 하려면 ⚡ 한꺼번에"
+    ls = {k: left(chat, uid, k) for k in (JOBS if act == "all" else (act,))}
+    if all(ls.values()):
+        k = min(ls, key=ls.get)
+        return f"⏳ {k}는 {_mmss(ls[k])} 뒤에 할 수 있어요!"
+    return None
+
+
+async def do_all(msg, user) -> None:
+    """지금 되는 일터를 한꺼번에: 영상 없이 글 하나로 바로"""
+    from duel import short
+    chat, uid = msg.chat_id, user.id
+    bal, g, total, rows = G.balance(chat, user), gear(chat, uid), 0, []
+    wait = {k: left(chat, uid, k) for k in JOBS}
+    if all(wait.values()):
+        k = min(wait, key=wait.get)
+        await G.say(msg, f"⏳ {G.mention(user)} 님, 일터가 모두 쉬는 중이에요. <b>{k}</b>가 <b>{_mmss(wait[k])}</b> 뒤에 제일 먼저 열려요.")
+        return
+    for k, (e, _w, _t) in JOBS.items():
+        if wait[k]:
+            rows.append(f"┣ {e} {k} · ⏳ {_mmss(wait[k])}")
+            continue
+        name, icon, m, pay, best, bal = _earn(chat, uid, k, g)
+        total += pay
+        rows.append(f"┣ {e} {k} · " + (f"{icon} <b>{name}</b> +{short(pay)}" + (" 🎉 <b>대박!!</b>" if m >= 3000 else " 🏆 최고 기록" if m > best else "") if m else f"{icon} {name} 😢"))
+    await G.say(msg, f"⚡ {G.mention(user)} 님이 일터를 한 바퀴 돌았어요!\n" + "\n".join(rows) + f"\n┗ 💵 모두 <b>+{short(total)}</b>\n{_using(g)}💰 지갑 <b>{short(bal)}</b>", reply_markup=_jobs_kb())
 
 
 async def do(msg, user, job) -> None:
@@ -84,29 +139,25 @@ async def do(msg, user, job) -> None:
         await G.say(msg, f"{emo} {G.mention(user)} 님, <b>{job}</b>는 <b>{_mmss(s)}</b> 뒤에 또 할 수 있어요." + (f"\n지금 되는 곳: <b>{' · '.join('.' + k for k in other)}</b>" if other else ""))
         return
     g = gear(chat, uid)
-    name, icon, m, _ = random.choices(table, [t[3] * (GEAR[g][4] if t is table[-1] else 1) for t in table])[0]
-    pay = worth(chat, uid, m)
-    G.db.execute("INSERT OR IGNORE INTO work(chat_id,user_id,job) VALUES(?,?,?)", (chat, uid, job))
-    best = G.db.execute("SELECT best_m FROM work WHERE chat_id=? AND user_id=? AND job=?", (chat, uid, job)).fetchone()[0]
-    G.db.execute("UPDATE work SET last=?, n=n+1, earned=MIN(?, earned+?), best=CASE WHEN ?>best_m THEN ? ELSE best END, best_m=MAX(best_m, ?) WHERE chat_id=? AND user_id=? AND job=?",
-                 (time.time(), G.WALLET_MAX, pay, m, name, m, chat, uid, job))
-    bal = G.change(chat, uid, pay)
-    import mission
-    mission.hit(chat, uid, job, "work")
+    name, icon, m, pay, best, bal = _earn(chat, uid, job, g)
     from duel import short
     import fx_misc
     import fx_work
-    log.info("work %s %s %s %d", uid, job, name, pay)
     head, jack = f"{emo} {G.mention(user)} 님의 {job}", m >= 3000
     if not m:
         body = f"{icon} " + (f"<b>{name}</b>… 이건 못 팔아요 😢" if name != "꽝" else f"<b>꽝</b>… {MISS[job]} 😢")
     else:
-        body = ("🎉🎉 <b>대박!!</b> 🎉🎉\n" if jack else "") + f"{icon} <b>{name}</b> 땄다! <b>+{short(pay)}</b>".replace("땄다", {"낚시": "낚았다", "물질": "건졌다", "귤따기": "땄다", "고사리": "캤다"}[job])
+        body = ("🎉🎉 <b>대박!!</b> 🎉🎉\n" if jack else "") + f"{icon} <b>{name}</b> 땄다! <b>+{short(pay)}</b>".replace("땄다", VERB[job])
         body += "\n🏆 개인 최고 기록!" if m > best else ""
-    who, foot = fx_misc.clean(user.full_name), f"+{short(pay)}" if pay else ""
-    fn, args = (fx_misc.fishing, (f"{who}님의 낚시", name, pay, g)) if job == "낚시" else (fx_work.video, (job, f"{who}님의 {job}", name, foot, jack, g))
-    await G.clip(msg, ("work", job, who, name, pay, g), fn, args, f"{head}\n{body}\n{_using(g)}💰 지갑 <b>{short(bal)}</b>", pending=f"{head}\n🌊 {wait}" if job in ("낚시", "물질") else f"{head}\n{wait}",
-                 reveal=fx_misc.FISH_REVEAL if job == "낚시" else fx_work.REVEAL)
+    # 영상에는 이름·금액을 안 넣음 → 같은 것을 잡으면 전에 올린 영상을 바로 다시 씀 (새로 안 만들어서 빠름)
+    word = f"{VERB[job]}!" if pay else ""
+    fn, args = (fx_misc.fishing, ("제주 낚시", name, pay, g, word)) if job == "낚시" else (fx_work.video, (job, f"제주 {job}", name, word, jack, g))
+    _doing[chat, uid] = job, time.time() + 20
+    try:
+        await G.clip(msg, ("work2", job, name, bool(pay), g), fn, args, f"{head}\n{body}\n{_using(g)}💰 지갑 <b>{short(bal)}</b>", pending=f"{head}\n🌊 {wait}" if job in ("낚시", "물질") else f"{head}\n{wait}",
+                     reveal=fx_misc.FISH_REVEAL if job == "낚시" else fx_work.REVEAL)
+    finally:
+        _doing.pop((chat, uid), None)
 
 
 async def menu(msg, user) -> None:
@@ -120,7 +171,7 @@ async def menu(msg, user) -> None:
         s = left(chat, uid, k)
         rows.append(f"┣ {e} <b>.{k}</b> · {'⏳ ' + _mmss(s) if s else '✅ 지금 가능'} · 대박 <b>{t[-1][0]}</b> {short(worth(chat, uid, t[-1][2]))}")
     await G.say(msg, f"🏝 <b>제주 일터</b> · {G.mention(user)} 님\n" + "\n".join(rows) + f"\n┗ 🧰 장비 <b>{GEAR[g][0]}</b> ({fx_gear.perks(GEAR[g])}) · 직업 <b>{salary.job(lv)[0]}</b>\n\n"
-                f"일터마다 {_mmss(GEAR[g][3]).replace(' 0초', '')}에 한 번, 공짜예요. 레벨과 장비가 좋을수록 많이 벌어요!", reply_markup=_jobs_kb([[("🧰 장비", "장비"), ("🏆 일꾼순위", "일꾼순위")]]))
+                f"일터마다 {_mmss(GEAR[g][3]).replace(' 0초', '')}에 한 번, 공짜예요. 레벨과 장비가 좋을수록 많이 벌어요!\n⚡ <b>.전부일하기</b> 로 네 군데를 한 번에!", reply_markup=_jobs_kb([[("🧰 장비", "장비"), ("🏆 일꾼순위", "일꾼순위")]]))
 
 
 async def show_gear(msg, user) -> None:
@@ -177,7 +228,7 @@ async def handle(msg, user, cmd) -> bool:
     act = WORDS.get("".join(cmd.split()))
     if not act:
         return False
-    f = {"menu": menu, "gear": show_gear, "up": upgrade, "rank": rank}.get(act)
+    f = {"menu": menu, "gear": show_gear, "up": upgrade, "rank": rank, "all": do_all}.get(act)
     await (f(msg, user) if f else do(msg, user, act))
     return True
 
