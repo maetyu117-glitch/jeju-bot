@@ -93,28 +93,43 @@ def short_amount(n):
     return f"{int(n):,}"
 
 
-def _stack(amount, n=None):
+def _tag(amount):
+    """금액표 (길이에 맞춰 넓어지고, 아주 큰 돈은 글자를 줄임)."""
+    key = ("tag", amount)
+    if key not in _static:
+        txt, size = short_amount(amount), 20
+        measure = ImageDraw.Draw(Image.new("L", (1, 1))).textlength
+        while size > 12 and measure(txt, font=ko(size)) > 158:
+            size -= 1
+        w = int(measure(txt, font=ko(size))) + 24
+        im = Image.new("RGBA", (w, 30), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        d.rounded_rectangle((1, 1, w - 2, 28), 12, fill=(0, 0, 0, 215), outline=GOLD, width=2)
+        d.text((w / 2, 15), txt, font=ko(size), fill=(255, 235, 170), anchor="mm")
+        _static[key] = im
+    return _static[key]
+
+
+def _stack(amount, n=None, tag=True):
     """칩 더미 + 금액 표시."""
-    key = ("stack", amount, n)
+    key = ("stack", amount, n, tag)
     if key in _static:
         return _static[key]
     n = n or max(3, min(9, int(math.log10(max(10, amount))) - 1))
     chip = _chip(_chip_color(amount))
     h = chip.height + (n - 1) * 7 + 34
-    im = Image.new("RGBA", (chip.width + 40, h), (0, 0, 0, 0))
+    label = _tag(amount)
+    wide = max(chip.width + 40, label.width) if tag else chip.width + 40   # 금액표가 잘리지 않게 그림을 넓힘
+    left = (wide - chip.width) // 2
+    im = Image.new("RGBA", (wide, h), (0, 0, 0, 0))
     sh = Image.new("RGBA", im.size, (0, 0, 0, 0))
-    ImageDraw.Draw(sh).ellipse((16, h - chip.height + 6, 16 + chip.width + 8, h + 4), fill=(0, 0, 0, 120))
+    ImageDraw.Draw(sh).ellipse((left - 4, h - chip.height + 6, left + chip.width + 4, h + 4), fill=(0, 0, 0, 120))
     sh = sh.filter(ImageFilter.GaussianBlur(5))
     im.paste(sh, (0, 0), sh)
     for i in range(n):
-        im.paste(chip, (20, h - chip.height - i * 7), chip)
-    d = ImageDraw.Draw(im)
-    txt = short_amount(amount)
-    f = ko(20)
-    tw = d.textlength(txt, font=f)
-    cx = im.width // 2
-    d.rounded_rectangle((cx - tw / 2 - 9, 0, cx + tw / 2 + 9, 28), 12, fill=(0, 0, 0, 190), outline=GOLD, width=2)
-    d.text((cx, 14), txt, font=f, fill=(255, 235, 170), anchor="mm")
+        im.paste(chip, (left, h - chip.height - i * 7), chip)
+    if tag:
+        im.paste(label, ((wide - label.width) // 2, 0), label)
     _static[key] = im
     return im
 
@@ -492,8 +507,9 @@ def baccarat_video(p_cards, b_cards, p_vals, b_vals, winner, footer_top, footer_
     bd.text((280, 46), banner_txt, font=font(SERIF, 44), fill=(255, 246, 225), anchor="mm")
     bd.text((280, 96), banner_ko, font=ko(30), fill=(255, 255, 255), anchor="mm")
     banner, bpad = fx.shadow(banner, 14, (0, 12), 200)
-    stack_bet = _stack(bet)
-    stack_win = _stack(max(1, payout - bet)) if won else None
+    stack_bet, tag_bet = _stack(bet, tag=False), _tag(bet)
+    stack_win, tag_win = (_stack(payout - bet, tag=False), _tag(payout - bet)) if won else (None, None)
+    inside = lambda x, im: max(im.width / 2 + 28, min(W - im.width / 2 - 28, x))   # 화면 밖으로 안 나가게
     foot_pre = Image.new("RGBA", (W, FOOT_H))
     fx.draw_footer(foot_pre, footer_top)
     parts = fx.confetti(110, W, TH, seed=random.random()) if won else None
@@ -536,6 +552,7 @@ def baccarat_video(p_cards, b_cards, p_vals, b_vals, winner, footer_top, footer_
                         dd.ellipse((pt[0] - rr, pt[1] + 548 - rr, pt[0] + rr, pt[1] + 548 + rr), outline=(255, 240, 150), width=3)
         # 칩 (내 베팅)
         cs_x, cs_y = spot
+        tag = None   # 금액표는 카드에 가리지 않게 칩 아래에, 카드를 다 그린 뒤에 붙임
         if now >= t_chip:
             k = ease_out(prog(now, t_chip, 0.5))
             x = 480 + (cs_x - 480) * k
@@ -548,13 +565,15 @@ def baccarat_video(p_cards, b_cards, p_vals, b_vals, winner, footer_top, footer_
                     k2 = ease_in_out(prog(now, t_pay + 0.3, 0.6))
                     x, y = x + (DEALER[0] - x) * k2, y + (DEALER[1] + 40 - y) * k2
             fx.paste_center(fr, stack_bet, x, y - stack_bet.height / 2 + 30)
+            tag = (tag_bet, x, y)
             if won and now >= t_pay:  # 딜러가 상금 칩을 밀어 줌
                 k3 = ease_out(prog(now, t_pay, 0.5))
-                wx = DEALER[0] + (cs_x + 56 - DEALER[0]) * k3
+                wx = DEALER[0] + (cs_x + (-56 if cs_x > W * .8 else 56) - DEALER[0]) * k3
                 wy = DEALER[1] + 40 + (cs_y - DEALER[1] - 40) * k3
                 k4 = ease_in_out(prog(now, t_pay + 0.9, 0.6))
                 wx, wy = wx + (480 - wx) * k4, wy + (TH + 80 - wy) * k4
                 fx.paste_center(fr, stack_win, wx, wy - stack_win.height / 2 + 30)
+                tag = (tag_win, wx, wy)
         # 카드
         for (side, i), (tx, ty) in slot.items():
             st = deal_t[(side, i)]
@@ -598,6 +617,8 @@ def baccarat_video(p_cards, b_cards, p_vals, b_vals, winner, footer_top, footer_
                     fade = 1 - prog(now, end2 - 0.3, 0.3)
                     cy = y - (CARD_W if i == 2 else CARD_H) / 2 - 30
                     fx.paste_center(fr, side_caption(SIDE_NAME[rank]), x, cy, scale=max(0.05, pop), alpha=fade)
+        if tag:
+            fx.paste_center(fr, tag[0], inside(tag[1], tag[0]), tag[2] + 24)
         # 점수
         for side in (0, 1):
             ts = score_t[side]
