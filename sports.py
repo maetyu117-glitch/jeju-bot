@@ -3,7 +3,6 @@
 import asyncio
 import datetime as dt
 import html
-import io
 import json
 import logging
 import time
@@ -259,19 +258,9 @@ async def tell(bot, evs) -> None:
         ls = [t for _, kk, t, _ in evs if kk == k]
         if ls:
             await send(bot, head + "\n" + "\n".join(ls), True)
-    gs = [(g, t, x) for g, k, t, x in evs if k == "goal"]
-    if len(gs) > 3:
-        for i in range(0, len(gs), 12):
-            await send(bot, "\n\n".join(t for _, t, _ in gs[i:i + 12]))
-    else:
-        for g, t, x in gs:
-            try:
-                import fx_goal
-                v = await asyncio.to_thread(fx_goal.video, NAME[g["lg"]][0], team(g["home"]), team(g["away"]), g["hs"], g["aws"], x["side"], x["who"].replace("🇰🇷", ""), x["t"], g["col"])
-                await fast.patient(lambda: bot.send_animation(room(), io.BytesIO(v), filename="goal.mp4", width=960, height=640, caption=G.prem_fn(t), parse_mode="HTML"))
-            except Exception as e:
-                log.warning("sports goal video failed: %r", e)
-                await send(bot, t)
+    gs = [t for _, k, t, _ in evs if k == "goal"]
+    for i in range(0, len(gs), 12):  # 한꺼번에 터지면 한 글로
+        await send(bot, "\n\n".join(gs[i:i + 12]))
     ls = [t for _, k, t, _ in evs if k in ("text", "final")]
     for i in range(0, len(ls), 6):
         await send(bot, "\n\n".join(ls[i:i + 6]))
