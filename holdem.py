@@ -24,6 +24,7 @@ SUITS = "♠♥♦♣"
 NAMES = ["하이카드", "원페어", "투페어", "트리플", "스트레이트", "플러시", "풀하우스", "포카드", "스트레이트 플러시", "로열 플러시"]
 STREET = ["프리플랍", "플랍", "턴", "리버"]
 SEATS, MIN_IN, BASE = 7, 10000, 100000
+PICK = (10**8, 10 * 10**8, 50 * 10**8)     # 고를 수 있는 참가비 버튼
 LOBBY, TURN, RUN = 120, 45, 4      # 모집 · 한 사람 차례 · 올인 뒤 카드 까는 간격 (초)
 WORDS = r"(?:텍사스\s*)?홀덤|포커"
 rng = random.SystemRandom()
@@ -400,12 +401,16 @@ def text(st) -> str:
     return "\n".join(out)
 
 
+def picks() -> list:
+    return [InlineKeyboardButton(f"💰 {m // 10**8}억 판", callback_data=f"hd:again:{m}:0", api_kwargs={"style": s}) for m, s in zip(PICK, ("success", "primary", "danger"))]
+
+
 def kb(st):
     b = lambda t, k, s=None: InlineKeyboardButton(t, callback_data=f"hd:{k}:{st['id']}:{st['n']}", api_kwargs={"style": s} if s else None)
     if st["phase"] == "lobby":
         return InlineKeyboardMarkup([[b(f"🙋 참가하기 ({len(st['ps'])}/{SEATS})", "join", "success")], [b("🚀 바로 시작", "go", "primary"), b("🚪 나가기", "out", "danger")]])
     if st["phase"] in ("done", "cancel"):
-        return InlineKeyboardMarkup([[InlineKeyboardButton("🔄 한 판 더", callback_data=f"hd:again:{st['buyin']}:0", api_kwargs={"style": "success"})]])
+        return InlineKeyboardMarkup([[InlineKeyboardButton("🔄 한 판 더", callback_data=f"hd:again:{st['buyin']}:0", api_kwargs={"style": "success"})], picks()])
     rows = [[b("🂠 내 카드 보기", "see", "primary")]]
     if st["turn"] >= 0:
         p = st["ps"][st["turn"]]
@@ -566,7 +571,11 @@ async def handle(msg, user, cmd) -> bool:
             _down(st)
             touch(msg.get_bot(), st["id"])
         return True
-    buyin = G.parse_amount(m[1], G.balance(chat, user)) if m[1] else BASE
+    if not m[1]:                 # 금액 없이 치면 참가비부터 고름
+        await G.say(msg, "🃏 <b>텍사스 홀덤</b>\n💁‍♀️ <b>수빈</b> <i>얼마짜리 판으로 할까요? 😉</i>\n\n아래에서 <b>참가비</b>를 고르면 바로 자리가 열려요.\n<i>다른 금액은 .홀덤 100000 처럼 · 방법은 .홀덤방법</i>",
+                    reply_markup=InlineKeyboardMarkup([picks(), [InlineKeyboardButton("🪙 10만원 판", callback_data=f"hd:again:{BASE}:0")]]))
+        return True
+    buyin = G.parse_amount(m[1], G.balance(chat, user))
     if buyin is None or buyin < MIN_IN:
         await G.say(msg, f"🤔 참가비는 {G.fmt(MIN_IN)}부터예요. 예) <b>.홀덤 100000</b>\n<i>방법과 족보는 .홀덤방법</i>")
         return True
@@ -593,6 +602,10 @@ def press(chat, user, k, gid, n):
         no = _short(chat, user, buyin)
         if no:
             return no, True, None
+        if st and int(gid) != buyin and buyin > int(gid):   # 고른 것보다 비싼 판이 이미 열려 있으면 모르고 앉지 않게
+            return f"지금 {G.fmt(buyin)} 판이 열려 있어요. 그 판의 참가하기를 눌러 주세요", True, None
+        if not MIN_IN <= buyin:
+            return None, False, None
         st = st or new_table(chat, buyin)
         sit(st, user)
         if ready(st):

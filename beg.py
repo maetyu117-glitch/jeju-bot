@@ -17,7 +17,7 @@ TOP = {"구걸왕", "구걸순위", "구걸랭킹", "거지왕", "기부왕", "�
 WAIT = 10 * 60          # 다음 구걸까지
 OPEN = 10 * 60          # 적선 받는 시간
 RICH = 10**8            # 이만큼 있으면 구걸 못 함
-GIVE = (10 * 만, 100 * 만, 1000 * 만)
+GIVE = (10 * 만, 100 * 만, 1000 * 만, 10**8, 10 * 10**8, 50 * 10**8)
 #       확률(%), 최소, 최대, 말
 LUCK = ((45, 0, 0, ("사람들이 못 본 척 지나갔어요… 🚶", "지나가던 아저씨가 \"일을 해, 일을!\" 하고 갔어요 😤", "비둘기가 깡통을 물고 날아갔어요 🕊", "수빈이가 \"나도 거지야\" 하고 옆에 앉았어요 💋",
                    "관광객이 사진만 찍고 갔어요 📸", "깡통에 귤껍질만 쌓였어요 🍊")),
@@ -26,6 +26,7 @@ LUCK = ((45, 0, 0, ("사람들이 못 본 척 지나갔어요… 🚶", "지나�
         (4, 300, 500, ("카지노에서 막 딴 손님이 칩을 던져 줬어요 🎰", "외제차 창문이 열리더니 돈다발이 나왔어요 🚗")),
         (1, 1000, 1000, ("재벌 회장님이 \"젊을 때 나 같다\"며 봉투를 줬어요!! 👑",)))
 _wait = set()
+_sure = {}
 
 
 def setup() -> None:
@@ -56,7 +57,8 @@ def post(bid):
     if give:
         text += f"\n\n💰 모두 <b>{G.fmt(got + sum(m for _, m in give.values()))}</b> 벌었어요!"
     text += "\n\n<i>불쌍하면 아래 버튼으로 적선해 주세요 (내 지갑에서 나가요)</i>" if live else "\n\n<i>구걸이 끝났어요</i>"
-    kb = InlineKeyboardMarkup([[InlineKeyboardButton(f"💝 {m // 만:,}만원", callback_data=f"bg:{bid}:{m}", api_kwargs={"style": s}) for m, s in zip(GIVE, ("success", "primary", "danger"))]]) if live else None
+    b = lambda m, s: InlineKeyboardButton(f"💝 {m // 10**8}억원" if m >= 10**8 else f"💝 {m // 만:,}만원", callback_data=f"bg:{bid}:{m}", api_kwargs={"style": s})
+    kb = InlineKeyboardMarkup([[b(m, s) for m, s in zip(row, ("success", "primary", "danger"))] for row in (GIVE[:3], GIVE[3:])]) if live else None
     return text, kb
 
 
@@ -111,6 +113,12 @@ async def on_button(update, context) -> None:
     if bal < amt:
         await q.answer(f"지갑에 {G.fmt(bal)} 밖에 없어요. 같이 구걸할래요? 🥺", show_alert=True)
         return
+    if amt >= 10**8:   # 큰돈은 실수로 눌러도 안 나가게 두 번 눌러야 나감
+        key = (bid, u.id, amt)
+        if time.time() - _sure.pop(key, 0) > 8:
+            _sure[key] = time.time()
+            await q.answer(f"💝 {G.fmt(amt)} 정말 줄까요? 8초 안에 한 번 더 누르면 나가요")
+            return
     import jo
     jo.gift(chat, u.id, r[0], amt)   # 적선받은 돈은 송금처럼 셈
     G.add_points(chat, u.id, -amt)

@@ -114,4 +114,8 @@ ok("화면이" in H.press(A, u, "c", st["id"], n0 - 1)[0] and H._load(st["id"])[
 for s_ in range(4):
     ps = [{"id": 1, "fold": False, "cards": [[14, "♠"], [14, "♥"]]}, {"id": 2, "fold": False, "cards": [[7, "♣"], [2, "♦"]]}, {"id": 3, "fold": True, "cards": [[9, "♣"], [9, "♦"]]}]
     o = H.odds({"id": "x", "street": s_, "ps": ps, "board": [[10, "♠"], [9, "♥"], [3, "♣"], [5, "♦"], [13, "♣"]][:[0, 3, 4, 5][s_]]}); ok((o == {}) if s_ == 3 else (o[1] > 75 and 99 <= o[1] + o[2] <= 101 and 3 not in o), f"이길 확률 {o}")
+db.execute("DELETE FROM kv WHERE k LIKE 'holdem:%'"); rich(200 * 10**8); H._last.clear()
+ok([b.callback_data for b in H.picks()] == ["hd:again:100000000:0", "hd:again:1000000000:0", "hd:again:5000000000:0"], "1억·10억·50억 버튼")
+H.press(A, U[1], "again", str(50 * 10**8), 0); ok(H._table(A)["buyin"] == 50 * 10**8 and bal(1) == 150 * 10**8, "50억 판 열림"); ok("열려 있어요" in H.press(A, U[2], "again", str(10**8), 0)[0] and bal(2) == 200 * 10**8, "1억 눌렀는데 50억 판에 앉지 않음")
+H.press(A, U[2], "again", str(50 * 10**8), 0); ok(len(H._table(A)["ps"]) == 2, "같은 금액이면 같이 앉음")
 print("문제", len(bad), bad)
