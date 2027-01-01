@@ -9,6 +9,7 @@ import datetime as dt
 from telegram.request import HTTPXRequest
 import boss
 import evad
+import gate
 import attend
 import box
 import newbok
@@ -278,6 +279,7 @@ def welcome_text(user, gift: int = 0) -> str:
             f"✨ {mention(user)} 님, 반가워요! ✨\n"
             f"<blockquote>제주 밤문화 · 핫플 · 맛집\n실시간 정보를 함께 나누는 방입니다 🍹</blockquote>\n"
             f"{RULES}\n\n"
+            + ("🔒 <b>공식 채널을 구독하면 채팅할 수 있어요!</b> 아래 버튼 👇\n\n" if gate.on() else "") +
             f"{present}🎁 <b>지금 바로 '.출석'</b> 치고 상금도 받아 보세요!\n{ROADMAP}\n{LINE}")
 
 
@@ -1047,6 +1049,7 @@ def main() -> None:
         app.job_queue.run_repeating(news_job, interval=3600, first=to_hour)
     app.add_handler(CallbackQueryHandler(on_button, pattern=r"^g:"))
     app.add_handler(TypeHandler(Update, skip_old), group=-100)
+    app.add_handler(TypeHandler(Update, gate.on_update), group=-50)  # 채널 구독한 사람만 채팅
     import bj
     app.add_handler(CallbackQueryHandler(bj.on_button, pattern=r"^bj:"))
     app.add_handler(ChatMemberHandler(on_member, ChatMemberHandler.CHAT_MEMBER))
@@ -1057,6 +1060,7 @@ def main() -> None:
     shop.init(db)
     leave.setup(db, say, prem, GROUP_ID, shop.OWNER_ID)
     event.setup(db, say, prem, shop.OWNER_ID)
+    gate.setup(GROUP_ID, CHANNEL_ID if CHANNEL_URL else 0, shop.OWNER_ID, kv_get, kv_set, prem, lambda: InlineKeyboardMarkup([[btn('📢 공식 채널 구독하기', CHANNEL_URL, '📢', style='success')]]), is_admin)
     evad.setup(kv_get, kv_set, prem, lambda: InlineKeyboardMarkup([[btn('📢 공식 채널 바로가기', CHANNEL_URL, '📢')]]) if CHANNEL_URL else None, games.say, event.OWNER, GROUP_ID)
     boss.setup(prem, shop.OWNER_ID)
     quiz.setup(shop.OWNER_ID, GROUP_ID)
