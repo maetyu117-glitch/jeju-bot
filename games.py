@@ -23,6 +23,7 @@ say = None
 prem_fn = lambda t: t  # bot.prem (프리미엄 이모지)
 mention = None
 _last_play: dict = {}
+_mine: dict = {}   # 사람마다 영상 만드는 줄
 
 GAME_HELP = ("🎰 <b>제주유흥도감 포인트 게임</b>\n"
              "<i>앞에 <b>.</b> 이나 <b>/</b> 를 붙여 주세요 · 금액 안 쓰면 10,000원 · 올인 가능 · 현금 아님</i>\n\n"
@@ -730,7 +731,9 @@ async def play(msg, user, parsed) -> None:
                 res_txt, res_col = f"{_result_word(detail, pick)}패배  -{fmt(bet - win)}", (255, 110, 110)
             import asyncio
             if callable(media):  # 고화질 MP4
-                media = await asyncio.to_thread(media, top, (res_txt, res_col, mult > 1), msg.chat_id, bet, win)
+                line = _mine.setdefault(user.id, asyncio.Semaphore(2))   # 한 사람이 연달아 눌러도 두 개까지만 동시에 → 다른 사람이 안 밀림
+                async with line:
+                    media = await asyncio.to_thread(media, top, (res_txt, res_col, mult > 1), msg.chat_id, bet, win)
                 ext = "mp4"
             else:  # 움짤은 텔레그램이 계속 반복 재생하니, 한 번만 재생되고 결과에서 멈추는 동영상으로 바꿈
                 gif = await asyncio.to_thread(cards.add_bet_footer, media, top, res_txt, res_col)

@@ -1,4 +1,5 @@
 """차고 주차 영상: 문이 열리고, 산 차가 들어와 멈추면 조명이 켜진다."""
+import functools
 import os
 import random
 import subprocess
@@ -34,11 +35,21 @@ def _car(name):
 
 
 def _glow(size, col, power=1.0):
+    """둥근 빛. 같은 빛은 한 번만 만들어 둠 (장면마다 새로 만들면 느림)"""
+    if size > 420:
+        return _glow_new(size, col, power)
+    return _glow_kept(size, tuple(col), round(power, 2)).copy()
+
+
+def _glow_new(size, col, power):
     g = Image.radial_gradient("L").resize((size, size))
     a = ImageOps.invert(g).point(lambda v: int(min(255, max(0, v - 75) * 1.42) * power) if v > 75 else 0)
     im = Image.new("RGB", (size, size), (0, 0, 0))
     im.paste(col, (0, 0), a)
     return im
+
+
+_glow_kept = functools.lru_cache(600)(_glow_new)
 
 
 def _add(frame, layer, cx, cy):

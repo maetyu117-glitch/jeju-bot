@@ -204,15 +204,19 @@ def video(res, bet, pot, got, pay, top, footer, div=1) -> bytes:
             got_at[i] = ts + d
             have0[i] = new[i]
 
+    dims = {}
+
     def put(fr, cell, c, y, h, glow=0.0, dim=False, k=1.0, alpha=1.0, spin_=0):
         im = block(cell["s"], h, amt(cell["v"]) if cell["s"] == PEARL else f"x{cell['v']}" if cell["s"] == WILD else "")
         x = GX + CW * c + CW / 2
         if glow:
             _add(fr, _glow(int(h * 1.5 + 90) // 10 * 10, (255, 220, 110), round(glow, 1)), x, y)
         if dim:
-            q = ImageEnhance.Brightness(im.convert("RGB")).enhance(.4)
-            q.putalpha(im.getchannel("A"))
-            im = q
+            if id(im) not in dims:   # 어두운 그림도 한 번만 (원래 그림을 같이 들고 있어 번호가 안 겹침)
+                q = ImageEnhance.Brightness(im.convert("RGB")).enhance(.4)
+                q.putalpha(im.getchannel("A"))
+                dims[id(im)] = (im, q)
+            im = dims[id(im)][1]
         _stamp(fr, im, x, y, k, alpha)
 
     def base_board(fr, d, t, g):

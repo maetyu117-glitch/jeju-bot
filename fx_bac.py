@@ -682,8 +682,8 @@ def _encode(frames, ev_snd, dur, h, width=540):
         mp4_path = os.path.join(td, "v.mp4")
         _mix(ev_snd, dur, wav_path)
         cmd = [fx.FFMPEG, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{h}",
-               "-r", str(FPS), "-i", "-", "-i", wav_path, "-c:v", "libx264", "-preset", "veryfast", "-crf", "27", "-tune", "animation",
-               "-pix_fmt", "yuv420p", "-vf", f"tpad=stop_mode=clone:stop_duration={fx.HOLD},scale={width}:-2,fps={fx.OUT_FPS}", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", mp4_path]
+               "-r", str(FPS), "-i", "-", "-i", wav_path, "-c:v", "libx264", "-preset", "veryfast", "-crf", "27",
+               "-pix_fmt", "yuv420p", "-vf", f"scale={width}:-2:flags=bilinear,tpad=stop_mode=clone:stop_duration={fx.HOLD},fps={fx.OUT_FPS}", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", mp4_path]
         p = subprocess.Popen(cmd, stdin=subprocess.PIPE)
         for fr in frames:
             p.stdin.write(fr.tobytes())
