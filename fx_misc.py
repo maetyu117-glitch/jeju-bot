@@ -338,7 +338,7 @@ def _creature(name):
     return q.resize((520, 360), Image.LANCZOS)
 
 
-def fishing(title, name, pts) -> bytes:
+def fishing(title, name, pts, g=0) -> bytes:
     from duel import short
     sky = np.zeros((H, W, 3), np.float32)
     v = (_yy / H)[..., None]
@@ -350,6 +350,7 @@ def fishing(title, name, pts) -> bytes:
         for dx, dy, q in ((-50, 8, 30), (-15, -8, 40), (30, 0, 34), (62, 12, 22)):
             d.ellipse((x + dx * s - q * s, y + dy * s - q * s * .8, x + dx * s + q * s, y + dy * s + q * s * .8), fill=(255, 255, 255))
     d.polygon([(500, 384), (640, 280), (720, 250), (800, 262), (900, 320), (960, 340), (960, 380), (560, 380)], fill=(74, 134, 120), outline=(24, 50, 60))  # 섬
+    import fx_gear
     import fx_work
     body = None if name == "꽝" else fx_work.photo(name) or _creature(name)
     legend = name == "다금바리"
@@ -389,7 +390,7 @@ def fishing(title, name, pts) -> bytes:
             sea(fr, t, 512, (18, 74, 134), 12, 2.4, 52)
             d = ImageDraw.Draw(fr)
             rod = [(20 + (tip[0] - 20) * u, 640 + (tip[1] - 640) * u ** (1 - .28 * pull)) for u in np.linspace(0, 1, 18)]
-            for w, c in ((17, (22, 16, 34)), (9, (196, 122, 52))):
+            for w, c in ((17, (22, 16, 34)), (9, fx_gear.MAT[g][0] if g > 2 else (196, 122, 52))):
                 for (x1, y1), (x2, y2), u in zip(rod, rod[1:], np.linspace(1, .3, 17)):
                     d.line((x1, y1, x2, y2), fill=c, width=max(2, int(w * u)))
             if bite:
@@ -419,6 +420,7 @@ def fishing(title, name, pts) -> bytes:
                     _stamp(fr, lab, W / 2, H * (.755 if body else .45), 1.8 - .8 * e, e)
                     if p > .25:
                         _stamp(fr, foot, W / 2, H * (.90 if body else .62), 1, min(1, (p - .25) / .2))
+            fx_gear.badge(fr, g, "낚시", 1 - fx.prog(t, FISH_REVEAL - .3, .3))
             _tag(fr, title)
             yield fr
     return encode(spread(frames, int(5.2 * FPS) + 1))

@@ -509,8 +509,9 @@ def _hunt(t):
 SCENE = {"물질": (_dive, (600, 470)), "귤따기": (_pick, (480, 480)), "고사리": (_hunt, (560, 500))}
 
 
-def video(job, title, name, foot, jack=False) -> bytes:
-    """foot 이 비면 꽝."""
+def video(job, title, name, foot, jack=False, g=0) -> bytes:
+    """foot 이 비면 꽝. g = 장비 단계"""
+    import fx_gear
     scene, (sx, sy) = SCENE[job]
     pay = bool(foot)
     im = None if (job == "물질" and name == "꽝") else item(job, name)
@@ -550,6 +551,7 @@ def video(job, title, name, foot, jack=False) -> bytes:
                     _stamp(fr, lab, W / 2, H * (.755 if im else .43), 1.8 - .8 * e, e)
                     if p > .25:
                         _stamp(fr, sub, W / 2, H * (.90 if im else .60), 1, min(1, (p - .25) / .2))
+            fx_gear.badge(fr, g, job, 1 - fx.prog(t, REVEAL - .3, .3))
             _tag(fr, title)
             yield fr
     return encode(spread(frames, int(5.2 * FPS) + 1))

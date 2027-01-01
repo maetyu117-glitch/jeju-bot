@@ -8,7 +8,7 @@ import salary
 
 log = logging.getLogger("jejubot")
 만, 억 = 10**4, 10**8
-COOL = 5 * 60  # 일터마다 따로
+COOL = 5 * 60  # 일터마다 따로 (좋은 장비면 더 짧음)
 #       이름, 이모지, 월급 배율(천분의 몇), 가중치
 JOBS = {
     "낚시": ("🎣", "찌를 보는 중…", (
@@ -25,8 +25,10 @@ JOBS = {
         ("영지버섯", "🍄", 180, 6), ("더덕", "🥕", 400, 1.8), ("산삼", "👑", 3500, .2))),
 }
 MISS = {"낚시": "물고기가 도망갔어요", "물질": "숨이 차서 빈손으로 올라왔어요", "귤따기": "벌레 먹은 귤이었어요", "고사리": "뱀이 나와서 도망쳤어요"}
-#        장비, 값, 더 버는 %
-GEAR = (("맨손", 0, 0), ("목장갑", 10 * 만, 20), ("튼튼한 바구니", 50 * 만, 40), ("전문가 도구", 200 * 만, 60), ("황금 도구", 500 * 만, 80), ("용왕의 도구", 1000 * 만, 100))
+#        장비, 값, 더 버는 %, 쉬는 시간(초), 대박 확률 배수
+GEAR = (("맨손", 0, 0, 300, 1), ("목장갑", 10 * 만, 20, 300, 1), ("튼튼한 바구니", 50 * 만, 40, 300, 1), ("전문가 도구", 200 * 만, 60, 300, 1), ("황금 도구", 500 * 만, 80, 300, 1),
+        ("용왕의 도구", 1000 * 만, 100, 300, 1), ("백록담 도구", 2000 * 만, 150, 270, 1.5), ("화산 도구", 4000 * 만, 200, 240, 2), ("설문대할망 도구", 8000 * 만, 300, 210, 2.5),
+        ("은하수 도구", 15000 * 만, 400, 180, 3), ("창조신의 도구", 3 * 억, 500, 150, 4))
 WORDS = {"일터": "menu", "일하기": "menu", "알바": "menu", "돈벌기": "menu", "물질": "물질", "해녀": "물질", "잠수": "물질",
          "귤따기": "귤따기", "감귤따기": "귤따기", "귤": "귤따기", "고사리": "고사리", "고사리따기": "고사리", "고사리꺾기": "고사리", "나물캐기": "고사리",
          "낚시": "낚시", "낚시하기": "낚시", "장비": "gear", "장비업": "up", "장비구매": "up", "장비업그레이드": "up", "일꾼순위": "rank", "일터순위": "rank"}
@@ -46,7 +48,7 @@ def gear(chat, uid) -> int:
 
 def left(chat, uid, job) -> int:
     r = G.db.execute("SELECT last FROM work WHERE chat_id=? AND user_id=? AND job=?", (chat, uid, job)).fetchone()
-    return max(0, int(COOL - (time.time() - r[0]) + .999)) if r else 0
+    return max(0, int(GEAR[gear(chat, uid)][3] - (time.time() - r[0]) + .999)) if r else 0
 
 
 def worth(chat, uid, m) -> int:
@@ -67,6 +69,10 @@ def _jobs_kb(extra=()):
     return kb([j[:2], j[2:], *extra])
 
 
+def _using(g) -> str:
+    return f"🧰 {GEAR[g][0]} <b>+{GEAR[g][2]}%</b>\n" if g else ""
+
+
 async def do(msg, user, job) -> None:
     """한 번 일하기. 기록·지급까지 await 없음 → 두 번 못 받음."""
     chat, uid = msg.chat_id, user.id
@@ -77,7 +83,8 @@ async def do(msg, user, job) -> None:
         other = [k for k in JOBS if k != job and not left(chat, uid, k)]
         await G.say(msg, f"{emo} {G.mention(user)} 님, <b>{job}</b>는 <b>{_mmss(s)}</b> 뒤에 또 할 수 있어요." + (f"\n지금 되는 곳: <b>{' · '.join('.' + k for k in other)}</b>" if other else ""))
         return
-    name, icon, m, _ = random.choices(table, [t[3] for t in table])[0]
+    g = gear(chat, uid)
+    name, icon, m, _ = random.choices(table, [t[3] * (GEAR[g][4] if t is table[-1] else 1) for t in table])[0]
     pay = worth(chat, uid, m)
     G.db.execute("INSERT OR IGNORE INTO work(chat_id,user_id,job) VALUES(?,?,?)", (chat, uid, job))
     best = G.db.execute("SELECT best_m FROM work WHERE chat_id=? AND user_id=? AND job=?", (chat, uid, job)).fetchone()[0]
@@ -95,12 +102,13 @@ async def do(msg, user, job) -> None:
         body = ("🎉🎉 <b>대박!!</b> 🎉🎉\n" if jack else "") + f"{icon} <b>{name}</b> 땄다! <b>+{short(pay)}</b>".replace("땄다", {"낚시": "낚았다", "물질": "건졌다", "귤따기": "땄다", "고사리": "캤다"}[job])
         body += "\n🏆 개인 최고 기록!" if m > best else ""
     who, foot = fx_misc.clean(user.full_name), f"+{short(pay)}" if pay else ""
-    fn, args = (fx_misc.fishing, (f"{who}님의 낚시", name, pay)) if job == "낚시" else (fx_work.video, (job, f"{who}님의 {job}", name, foot, jack))
-    await G.clip(msg, ("work", job, who, name, pay), fn, args, f"{head}\n{body}\n💰 지갑 <b>{short(bal)}</b>", pending=f"{head}\n🌊 {wait}" if job in ("낚시", "물질") else f"{head}\n{wait}",
+    fn, args = (fx_misc.fishing, (f"{who}님의 낚시", name, pay, g)) if job == "낚시" else (fx_work.video, (job, f"{who}님의 {job}", name, foot, jack, g))
+    await G.clip(msg, ("work", job, who, name, pay, g), fn, args, f"{head}\n{body}\n{_using(g)}💰 지갑 <b>{short(bal)}</b>", pending=f"{head}\n🌊 {wait}" if job in ("낚시", "물질") else f"{head}\n{wait}",
                  reveal=fx_misc.FISH_REVEAL if job == "낚시" else fx_work.REVEAL)
 
 
 async def menu(msg, user) -> None:
+    import fx_gear
     from duel import short
     chat, uid = msg.chat_id, user.id
     G.balance(chat, user)
@@ -109,33 +117,47 @@ async def menu(msg, user) -> None:
     for k, (e, _w, t) in JOBS.items():
         s = left(chat, uid, k)
         rows.append(f"┣ {e} <b>.{k}</b> · {'⏳ ' + _mmss(s) if s else '✅ 지금 가능'} · 대박 <b>{t[-1][0]}</b> {short(worth(chat, uid, t[-1][2]))}")
-    await G.say(msg, f"🏝 <b>제주 일터</b> · {G.mention(user)} 님\n" + "\n".join(rows) + f"\n┗ 🧰 장비 <b>{GEAR[g][0]}</b> (+{GEAR[g][2]}%) · 직업 <b>{salary.job(lv)[0]}</b>\n\n"
-                "일터마다 5분에 한 번, 공짜예요. 레벨과 장비가 좋을수록 많이 벌어요!", reply_markup=_jobs_kb([[("🧰 장비", "장비"), ("🏆 일꾼순위", "일꾼순위")]]))
+    await G.say(msg, f"🏝 <b>제주 일터</b> · {G.mention(user)} 님\n" + "\n".join(rows) + f"\n┗ 🧰 장비 <b>{GEAR[g][0]}</b> ({fx_gear.perks(GEAR[g])}) · 직업 <b>{salary.job(lv)[0]}</b>\n\n"
+                f"일터마다 {_mmss(GEAR[g][3]).replace(' 0초', '')}에 한 번, 공짜예요. 레벨과 장비가 좋을수록 많이 벌어요!", reply_markup=_jobs_kb([[("🧰 장비", "장비"), ("🏆 일꾼순위", "일꾼순위")]]))
 
 
 async def show_gear(msg, user) -> None:
-    from duel import short
+    """지금 장비와 다음 장비를 그림 한 장으로"""
+    import fx_gear
+    import fx_misc
+    import shop
     g = gear(msg.chat_id, user.id)
-    out = [f"{'👉 ' if i == g else '┣ '}{'<b>' if i == g else ''}{n} · +{p}%{' · ' + short(c) if c else ''}{'</b>' if i == g else ''}" for i, (n, c, p) in enumerate(GEAR)]
-    await G.say(msg, f"🧰 <b>일터 장비</b> · {G.mention(user)} 님\n" + "\n".join(out) + "\n\n모든 일터에서 그만큼 더 벌어요. 한 단계씩 <b>.장비업</b>",
-                **({"reply_markup": kb([[(f"⬆️ {GEAR[g + 1][0]} 사기", "장비업")]])} if g + 1 < len(GEAR) else {}))
+    bal = G.balance(msg.chat_id, user)
+    cap = f"🧰 {G.mention(user)} 님의 장비 <b>{GEAR[g][0]}</b> ({fx_gear.perks(GEAR[g])})\n"
+    if g + 1 < len(GEAR):
+        n = GEAR[g + 1]
+        cap += f"⬆️ 다음 <b>{n[0]}</b> · {fx_gear.perks(n)} · <b>{shop.short(n[1])}</b>\n💰 지갑 {G.fmt(bal)}\n\n모든 일터에서 그만큼 더 벌어요. 한 단계씩 <b>.장비업</b>"
+    else:
+        cap += "👑 제일 좋은 장비예요!"
+    await shop._send(msg, ((fx_gear.card, (fx_misc.clean(user.full_name), g, GEAR, shop.short)), cap,
+                           kb([[(f"⬆️ {GEAR[g + 1][0]} 사기", "장비업")], [("🏝 일터", "일터")]] if g + 1 < len(GEAR) else [[("🏝 일터", "일터")]])))
 
 
 async def upgrade(msg, user) -> None:
-    from duel import short
+    import fx_gear
+    import fx_misc
+    import shop
     chat, uid = msg.chat_id, user.id
     bal, g = G.balance(chat, user), gear(chat, uid)
     if g + 1 >= len(GEAR):
         await G.say(msg, f"🧰 {G.mention(user)} 님은 이미 제일 좋은 <b>{GEAR[g][0]}</b>를 갖고 있어요!")
         return
-    n, cost, p = GEAR[g + 1]
+    n, cost = GEAR[g + 1][:2]
     if bal < cost:
-        await G.say(msg, f"🧰 {G.mention(user)} 님, <b>{n}</b>는 <b>{short(cost)}</b>이에요. <b>{short(cost - bal)}</b> 더 모아 오세요!")
+        await G.say(msg, f"🧰 {G.mention(user)} 님, <b>{n}</b>는 <b>{shop.short(cost)}</b>이에요. <b>{G.fmt(cost - bal)}</b> 더 모아 오세요!")
         return
     G.db.execute("INSERT OR REPLACE INTO work_gear VALUES(?,?,?)", (chat, uid, g + 1))
     bal = G.change(chat, uid, -cost)
     log.info("work gear %s %d", uid, g + 1)
-    await G.say(msg, f"🧰 {G.mention(user)} 님이 <b>{n}</b> 장만! 이제 일터에서 <b>+{p}%</b> 더 벌어요.\n💰 지갑 <b>{short(bal)}</b>")
+    who = fx_misc.clean(user.full_name)
+    await G.clip(msg, ("gear", who, g + 1), fx_gear.upgrade, (who, g + 1, GEAR),
+                 f"🧰 {G.mention(user)} 님이 <b>{n}</b> 장만!\n일터에서 <b>{fx_gear.perks(GEAR[g + 1])}</b>\n💰 지갑 <b>{G.fmt(bal)}</b>",
+                 pending=f"🧰 {G.mention(user)} 님의 장비가 빛나기 시작해요… ✨", reveal=fx_gear.UP_REVEAL + .5)
 
 
 async def rank(msg, user) -> None:
