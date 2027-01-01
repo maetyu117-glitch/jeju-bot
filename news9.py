@@ -64,6 +64,9 @@ def note(chat, uid, kind, name="", amt=0, other=0, bet=0, shown=False, even=True
     try:
         G.db.execute("INSERT INTO daylog VALUES(?,?,?,?,?,?,?)", (time.time(), chat, uid, kind, name, int(amt), other))
         _count(chat, uid, kind, name, amt, other)
+        if kind == "join":
+            import who
+            who.joined(chat, uid)
         if kind in ("game", "duel"):
             import wins
             wins.add(chat, uid, "대결" if kind == "duel" else name, amt, bet, other, shown, even)
@@ -82,6 +85,11 @@ def note(chat, uid, kind, name="", amt=0, other=0, bet=0, shown=False, even=True
 
 def chat_one(chat, uid) -> None:
     G.db.execute("INSERT INTO daychat VALUES(?,?,?,1) ON CONFLICT(hour, chat_id, user_id) DO UPDATE SET n=n+1", (int(time.time()) // 3600, chat, uid))
+    try:
+        import who
+        who.chatted(chat, uid)
+    except Exception as e:
+        log.warning("member count failed: %r", e)
     G.db.commit()
 
 

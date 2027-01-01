@@ -9,7 +9,7 @@ import games as G
 
 log = logging.getLogger("jejubot")
 MAIN = OWNER = 0
-SHARED = re.compile(r"\b(users|wallet|fishing|holdings|assets|loans|salary|work|work_gear|attend_log|newbok|wins|feats|comp|comp_out|store|mission_cnt|mission_done|daylog|daychat|talk|talk_king|game_rec|winners|clips)\b")
+SHARED = re.compile(r"\b(users|wallet|fishing|holdings|assets|loans|salary|work|work_gear|attend_log|newbok|wins|feats|comp|comp_out|member|store|mission_cnt|mission_done|daylog|daychat|talk|talk_king|game_rec|winners|clips)\b")
 KEYS = re.compile(r"^(box_free|stock|event_pot|pearlpot):(-\d+)")
 last = {}   # 사람 → 마지막으로 게임한 방 (축하 글을 그 방에 올리려고)
 
