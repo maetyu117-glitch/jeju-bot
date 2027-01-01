@@ -40,6 +40,7 @@ BOOK = ("👑 <b>방장 전용 명령어집</b>\n<i>소통방에서 치시면 �
         "<code>.OX그만</code>  상품 없이 멈추기</blockquote>\n"
         "🚪 <b>입장 관리</b>\n"
         "<blockquote><code>.게임끄기</code> / <code>.게임켜기</code>  이벤트 동안 게임 닫기\n"
+        "<code>.게임방으로</code>  게임은 게임방에서만 · <code>.방</code>  방 안내\n"
         "<code>.채널필수 끄기</code> / <code>켜기</code>  채널 구독해야 채팅 가능\n"
         "<code>.입장허용</code>  나가서 차단된 사람 목록·풀기\n"
         "<code>.입장허용 이름</code>  그 사람만 풀기\n"

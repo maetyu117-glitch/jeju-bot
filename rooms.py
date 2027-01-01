@@ -58,6 +58,43 @@ def where(chat, uid) -> int:
     return last.get(uid, chat) if chat == MAIN and ours(last.get(uid, chat)) else chat
 
 
+async def link(bot, chat) -> str:
+    """그 방에 들어가는 주소. 한 번 만들면 DB 에 적어 두고 계속 씀 (봇에 '초대 링크' 관리자 권한이 있어야 함)"""
+    u = _kv(f"rooms:link:{chat}")
+    if u or not chat or bot is None:
+        return u
+    try:
+        c = await bot.get_chat(chat)
+        u = f"https://t.me/{c.username}" if c.username else (await bot.create_chat_invite_link(chat, name="방 안내 버튼")).invite_link
+    except Exception as e:
+        log.warning("room link failed: %r", e)
+        return ""
+    return _kv(f"rooms:link:{chat}", u)
+
+
+async def doors(bot, only=None):
+    """방 들어가기 버튼 (연결된 방만)"""
+    from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup as K
+    got = []
+    for name, chat in (("🎰 게임방 들어가기", game()), ("⚽ 스포츠방 들어가기", int(_kv("sports:room") or 0))):
+        if chat and (only is None or chat == only):
+            u = await link(bot, chat)
+            if u:
+                got.append([B(name, url=u)])
+    return K(got) if got else None
+
+
+async def handle(msg, user, cmd) -> bool:
+    """.방 : 어느 방에서 뭘 하는지 안내"""
+    if "".join(cmd.split()) not in ("방", "방안내", "방목록", "게임방", "스포츠방", "방링크"):
+        return False
+    g, s = game(), int(_kv("sports:room") or 0)
+    rows = ["🏝 <b>소통방</b>  수다 · 이벤트 · 퀴즈 · 출석"] + (["🎰 <b>게임방</b>  바카라 · 슬롯 · 홀덤 · 일터 <i>(지갑은 똑같이 이어져요)</i>"] if g else []) + (["⚽ <b>스포츠방</b>  오늘 경기 · 실시간 점수 · 골 알림"] if s else [])
+    kb = await doors(msg.get_bot())
+    await G.say(msg, "🚪 <b>제주유흥도감 방 안내</b>\n\n" + "\n".join(rows) + ("" if g or s else "\n\n<i>다른 방은 준비 중이에요!</i>"), **({"reply_markup": kb} if kb else {}))
+    return True
+
+
 async def outside(update) -> bool:
     """게임방 연결·해제 (방장만)"""
     msg, user = update.message, update.effective_user
@@ -72,6 +109,7 @@ async def outside(update) -> bool:
         await G.say(msg, "🔒 방장만 연결할 수 있어요.")
     elif w[1:] == "게임방연결":
         _kv("rooms:game", msg.chat_id)
+        _kv(f"rooms:link:{msg.chat_id}", "")   # 다시 연결하면 들어가는 주소도 새로
         _apply()
         log.info("game room linked")
         await G.say(msg, "✅ <b>게임방 연결 완료!</b>\n┣ 💰 지갑·콤프·가게·등급이 <b>본방과 똑같이</b> 이어져요\n┣ 🎰 <b>.게임</b> 게임 목록\n┗ 👛 <b>.지갑</b> 내 지갑")

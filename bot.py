@@ -845,7 +845,7 @@ async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 async def run_command(msg, user, cmd, context) -> bool:
     """명령 하나를 실행. 아는 명령이면 True."""
     rooms.seen(msg.chat_id, user.id)
-    if await pause.handle(msg, user, cmd):
+    if await pause.handle(msg, user, cmd) or await rooms.handle(msg, user, cmd):
         return True
     if pause.closed(msg.chat_id) and not pause.free(cmd):  # 게임을 꺼 둔 동안: 방장 명령·이벤트·퀴즈·소식만
         b = context.bot

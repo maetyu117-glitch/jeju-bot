@@ -521,6 +521,7 @@ async def outside(update, context) -> bool:
                 await G.say(msg, "🔌 스포츠 알림을 껐어요.")
         else:
             _kv("sports:room", msg.chat_id)
+            _kv(f"rooms:link:{msg.chat_id}", "")
             _kv("sports:posted", sday().isoformat())
             log.info("sports room linked")
             await G.say(msg, "✅ <b>스포츠방 연결 완료!</b>\n┣ 매일 낮 12시 오늘의 경기\n┣ 🔴 경기 중엔 LIVE 판이 저절로 바뀜\n┣ ⚽ 골·퇴장 바로 알림 · 🏁 끝나면 결과 카드\n┗ <b>.경기</b> 일정 · <b>.점수</b> 지금 점수 · <b>.리그</b>")
