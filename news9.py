@@ -67,8 +67,11 @@ def note(chat, uid, kind, name="", amt=0, other=0, bet=0, shown=False, even=True
         if kind in ("game", "duel"):
             import wins
             wins.add(chat, uid, "대결" if kind == "duel" else name, amt, bet, other, shown, even)
+            import mission
+            mission.played(chat, uid, "대결" if kind == "duel" else name)
             if kind == "duel":
                 wins.add(chat, other, "대결", -amt, bet)
+                mission.played(chat, other, "대결")
         G.db.commit()
     except Exception as e:
         log.warning("news note failed: %r", e)

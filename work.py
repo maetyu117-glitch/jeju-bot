@@ -91,6 +91,8 @@ async def do(msg, user, job) -> None:
     G.db.execute("UPDATE work SET last=?, n=n+1, earned=MIN(?, earned+?), best=CASE WHEN ?>best_m THEN ? ELSE best END, best_m=MAX(best_m, ?) WHERE chat_id=? AND user_id=? AND job=?",
                  (time.time(), G.WALLET_MAX, pay, m, name, m, chat, uid, job))
     bal = G.change(chat, uid, pay)
+    import mission
+    mission.hit(chat, uid, job, "work")
     from duel import short
     import fx_misc
     import fx_work

@@ -78,6 +78,8 @@ def on_chat(msg, user) -> None:
     G.db.execute("INSERT INTO talk VALUES(?,?,?,?,1) ON CONFLICT(day, chat_id, user_id) DO UPDATE SET n=n+1, name=excluded.name",
                  (today().isoformat(), msg.chat_id, user.id, user.full_name))
     G.db.commit()
+    import mission
+    mission.hit(msg.chat_id, user.id, "chat")
 
 
 def ranking(chat, kind, start):
