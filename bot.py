@@ -10,6 +10,7 @@ from telegram.request import HTTPXRequest
 import boss
 import evad
 import gate
+import pause
 import who
 import jo
 import attend
@@ -840,6 +841,15 @@ async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 async def run_command(msg, user, cmd, context) -> bool:
     """명령 하나를 실행. 아는 명령이면 True."""
     rooms.seen(msg.chat_id, user.id)
+    if await pause.handle(msg, user, cmd):
+        return True
+    if pause.closed(msg.chat_id) and not pause.free(cmd):  # 게임을 꺼 둔 동안: 방장 명령·이벤트·퀴즈·소식만
+        b = context.bot
+        for m, more in ((boss, (b,)), (give, (b,)), (leave, (b,)), (evad, (b,)), (event, (b,)), (ox, (b,)), (number, (b,)), (winners, (b,)), (quiz, (b,)), (news9, ()), (clips, ()), (subin, ()), (talk, ())):
+            if await m.handle(msg, user, cmd, *more):
+                return True
+        await pause.tell(msg)
+        return True
     if await boss.handle(msg, user, cmd, context.bot) or await give.handle(msg, user, cmd, context.bot) or await leave.handle(msg, user, cmd, context.bot) or await evad.handle(msg, user, cmd, context.bot) or await event.handle(msg, user, cmd, context.bot) or await volcano.handle(msg, user, cmd) or await fight.handle(msg, user, cmd, context.bot) or await news9.handle(msg, user, cmd) or await clips.handle(msg, user, cmd) or await subin.handle(msg, user, cmd) or await loan.handle(msg, user, cmd) or await party.handle(msg, user, cmd) or await salary.handle(msg, user, cmd) or await attend.handle(msg, user, cmd, do_attend) or await box.handle(msg, user, cmd) or await newbok.handle(msg, user, cmd) or await wins.handle(msg, user, cmd) or await work.handle(msg, user, cmd) or await talk.handle(msg, user, cmd) or await ox.handle(msg, user, cmd, context.bot) or await number.handle(msg, user, cmd, context.bot) or await winners.handle(msg, user, cmd, context.bot) or await quiz.handle(msg, user, cmd, context.bot):
         return True
     for m in (who, jo, mission, comp, store, delivery, heist, rain, sports):  # 돈벌이
@@ -889,7 +899,7 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         await quiz.on_chat(msg, user)  # 초성 퀴즈 정답
         if not await clips.play(msg, text, True):  # 등록한 단어면 영상
             context.application.create_task(subin.on_chat(msg, user, text))  # 수빈이 수다
-        if msg.chat_id != rooms.game():
+        if msg.chat_id != rooms.game() and not pause.closed(msg.chat_id):
             context.application.create_task(volcano.on_chat(msg, user))  # 한라산 용암
     row = get_user(msg.chat_id, user)  # 채팅 경험치: 1분에 한 번 +2
     if time.time() - (row["last_msg"] or 0) > 60:
@@ -1042,6 +1052,7 @@ def main() -> None:
     app.add_handler(CallbackQueryHandler(gate.on_button, pattern=r"^gt:"))
     app.add_handler(ChatJoinRequestHandler(gate.on_request))  # 채널 입장 요청은 바로 승인
     app.add_handler(TypeHandler(Update, gate.on_update), group=-50)  # 채널 구독한 사람만 채팅
+    app.add_handler(TypeHandler(Update, pause.on_update), group=-40)  # 게임을 꺼 둔 동안 버튼 막기
     import bj
     app.add_handler(CallbackQueryHandler(bj.on_button, pattern=r"^bj:"))
     app.add_handler(ChatMemberHandler(on_member, ChatMemberHandler.CHAT_MEMBER))
@@ -1056,6 +1067,7 @@ def main() -> None:
     gate.setup(GROUP_ID, CHANNEL_ID if CHANNEL_URL else 0, shop.OWNER_ID, kv_get, kv_set, prem, lambda: InlineKeyboardMarkup([[btn('📢 채널 들어가기', CHANNEL_URL, '📢', style='success')], [cbtn('✅ 구독 확인', 'gt:ok', '✅', style='primary')]]), is_admin)
     evad.setup(kv_get, kv_set, prem, lambda: InlineKeyboardMarkup([[btn('📢 공식 채널 바로가기', CHANNEL_URL, '📢')]]) if CHANNEL_URL else None, games.say, event.OWNER, GROUP_ID)
     boss.setup(prem, shop.OWNER_ID)
+    pause.setup(shop.OWNER_ID)
     quiz.setup(shop.OWNER_ID, GROUP_ID)
     number.setup(shop.OWNER_ID, GROUP_ID)
     ox.setup(shop.OWNER_ID, GROUP_ID)
@@ -1107,8 +1119,8 @@ def main() -> None:
     app.job_queue.run_repeating(heist.tick, interval=3, first=11)  # 모집이 끝난 은행 털기 출발
     if GROUP_ID:
         app.job_queue.run_repeating(mission.tick, interval=12, first=14, data=GROUP_ID)  # 미션 완료 알림 모아서
-        app.job_queue.run_repeating(delivery.tick, interval=20, first=18, data=GROUP_ID)  # 배달 주문
-        app.job_queue.run_repeating(rain.tick, interval=30, first=40, data=GROUP_ID)  # 돈벼락
+        app.job_queue.run_repeating(pause.quiet(delivery.tick), interval=20, first=18, data=GROUP_ID)  # 배달 주문
+        app.job_queue.run_repeating(pause.quiet(rain.tick), interval=30, first=40, data=GROUP_ID)  # 돈벼락
     app.add_handler(CallbackQueryHandler(loan.on_button, pattern=r"^ln:"))
     import hilo
     app.add_handler(CallbackQueryHandler(hilo.on_button, pattern=r"^hl:"))
