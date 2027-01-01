@@ -11,10 +11,11 @@ from telegram.ext import ApplicationHandlerStop
 log = logging.getLogger("jejubot")
 MAIN = CHANNEL = OWNER = 0
 kv_get = kv_set = prem = kb = is_admin = None
-KEEP, GAP, SHOWN = 1800, 5, 60    # 구독 확인을 기억하는 시간 · 안내 사이 간격 · 안내를 지우는 시간(초)
+KEEP, GAP, SHOWN = 1800, 5, 60    # 구독 확인을 기억하는 시간 · 안내 사이 간격 · 구독 안 해도 안내를 지우는 시간(초)
 _ok = {}        # 사람 → 구독을 확인한 시각
 _wait = {}      # 안내를 기다리는 사람 → 이름
 _told = {}      # 사람 → 마지막 안내 시각
+_open = {}      # 방에 떠 있는 안내: 글 번호 → (글, {사람: 이름})
 _busy = False
 
 
@@ -92,10 +93,14 @@ async def _tell(bot) -> None:
             who = list(_wait.items())[:10]
             for u, _ in who:
                 _wait.pop(u, None)
-            names = ", ".join(f'<a href="tg://user?id={u}">{html.escape(n[:20])}</a>' if u > 0 else f"<b>{html.escape(n[:20])}</b>" for u, n in who)
+            who = {u: n for u, n in who if time.time() - _ok.get(u, 0) > KEEP}  # 그사이 구독한 사람은 뺌
+            if not who:
+                continue
             try:
-                m = await bot.send_message(MAIN, prem(f"🔒 {names} 님, <b>공식 채널을 구독하면 바로 채팅할 수 있어요!</b>\n\n┣ 1️⃣ 아래 <b>공식 채널</b>을 눌러 구독(참여)하기\n┗ 2️⃣ 방으로 돌아와서 그대로 채팅하기"),
-                                           parse_mode="HTML", reply_markup=kb(), disable_notification=True)
+                m = await bot.send_message(MAIN, prem(_text(who)), parse_mode="HTML", reply_markup=kb(), disable_notification=True)
+                _open[m.message_id] = (m, who)
+                for u in [u for u in who if time.time() - _ok.get(u, 0) < KEEP]:  # 보내는 사이에 구독한 사람
+                    await passed(u)
                 asyncio.ensure_future(_clean(m))
             except Exception as e:
                 log.warning("gate notice failed: %r", e)
@@ -104,8 +109,33 @@ async def _tell(bot) -> None:
         _busy = False
 
 
+def _text(who) -> str:
+    names = ", ".join(f'<a href="tg://user?id={u}">{html.escape(n[:20])}</a>' if u > 0 else f"<b>{html.escape(n[:20])}</b>" for u, n in who.items())
+    return (f"🔒 {names} 님, <b>공식 채널을 구독하면 바로 채팅할 수 있어요!</b>\n\n"
+            "┣ 1️⃣ <b>채널 들어가기</b> 누르고 참여하기\n┗ 2️⃣ 돌아와서 <b>구독 확인</b> 누르고 채팅하기")
+
+
+async def passed(uid) -> None:
+    """구독한 사람의 안내를 없앰. 여러 명을 묶은 글이면 이름만 빼고, 다 구독했으면 글을 지움"""
+    _wait.pop(uid, None)
+    _told.pop(uid, None)
+    for mid, (m, who) in list(_open.items()):
+        if who.pop(uid, None) is None:
+            continue
+        try:
+            if who:
+                await m.edit_text(prem(_text(who)), parse_mode="HTML", reply_markup=kb())
+            else:
+                _open.pop(mid, None)
+                await m.delete()
+        except Exception as e:
+            log.warning("gate notice clear failed: %r", e)
+
+
 async def _clean(m) -> None:
     await asyncio.sleep(SHOWN)
+    if _open.pop(m.message_id, None) is None:  # 이미 지움
+        return
     try:
         await m.delete()
     except Exception:
@@ -119,7 +149,7 @@ async def on_update(update, context) -> None:
         uid = c.new_chat_member.user.id
         if inside(c.new_chat_member):
             _ok[uid] = time.time()
-            _wait.pop(uid, None)
+            await passed(uid)
         else:
             _ok.pop(uid, None)
         return
@@ -150,6 +180,8 @@ async def on_update(update, context) -> None:
             log.warning("gate admin check failed: %r", e)
             return
         if await joined(context.bot, uid):
+            if any(uid in w for _, w in _open.values()):
+                asyncio.ensure_future(passed(uid))
             return
     try:
         await msg.delete()
@@ -162,6 +194,16 @@ async def on_update(update, context) -> None:
         _wait[uid] = name
         asyncio.ensure_future(_tell(context.bot))
     raise ApplicationHandlerStop
+
+
+async def on_button(update, context) -> None:
+    """구독 확인: 누른 사람한테만 보이는 창으로 알려 줌"""
+    q = update.callback_query
+    if await joined(context.bot, q.from_user.id, fresh=True):
+        await q.answer("✅ 구독 확인! 이제 바로 채팅할 수 있어요 🎉", show_alert=True)
+        await passed(q.from_user.id)
+    else:
+        await q.answer("❌ 아직 채널에 안 들어오셨어요.\n위의 [채널 들어가기]를 누르고 참여한 뒤 다시 눌러 주세요!", show_alert=True)
 
 
 def _service(m) -> bool:

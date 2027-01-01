@@ -13,7 +13,7 @@ class Bot:
         if s.err: raise Exception(s.err)
         return N(status="member" if u in subs else "left")
     async def send_message(s, c, t, **k):
-        sent.append(t); m = N(); m.delete = lambda: asyncio.sleep(0, gone.append("안내")); return m
+        sent.append(t); m = N(message_id=len(sent)); m.delete = lambda: asyncio.sleep(0, gone.append("안내")); m.edit_text = lambda t, **k: asyncio.sleep(0, sent.append("고침" + t)); return m
 async def adm(c, chat, u): return u == 5
 T.setup(-7, -9, 1, kv.get, kv.__setitem__, lambda t: t, lambda: None, adm); T.GAP = 0
 def msg(uid, text="안녕", chat=-7, sc=None, auto=False, **k):
@@ -28,6 +28,7 @@ async def main():
     ok(await go(msg(2)) and await go(msg(2)) and asked == [2], "구독한 사람은 통과 (한 번만 확인)")
     ok(not await go(msg(3)) and gone == [3], "안 한 사람 글은 지움"); ok(not await go(msg(3, ".바카라")) and not await go(msg(4, None)), "명령어·사진도 막음")
     await asyncio.sleep(1.2); ok(len(sent) == 1 and "회원3" in sent[0] and "회원4" in sent[0], "안내는 묶어서 하나"); print(sent[0])
+    subs.add(4); await go(cm(4, "member")); ok(sent[-1].startswith("고침") and "회원4" not in sent[-1] and "회원3" in sent[-1] and "안내" not in gone, "묶은 안내에서 구독한 사람만 빠짐"); await go(cm(3, "member")); ok(gone[-1] == "안내" and not T._open, "다 구독하면 안내가 사라짐"); subs.discard(4); T._ok.clear()
     subs.add(3); await go(cm(3, "member")); ok(await go(msg(3)), "구독하면 바로 채팅"); subs.discard(3); await go(cm(3, "left")); ok(not await go(msg(3)), "구독을 끊으면 다시 막음"); subs.add(4); ok(await go(msg(4)), "소식을 놓쳐도 다시 확인해서 통과")
     ok(await go(msg(5)) and await go(msg(1)) and await go(msg(777000)) and await go(msg(8, auto=True)) and await go(msg(8, sc=N(id=-7, title="방"))) and await go(msg(8, new_chat_members=(1,))), "관리자·방장·채널 자동 글·입장 알림은 그대로")
     ok(not await go(msg(8, sc=N(id=-55, title="내채널"))), "개인 채널 이름으로 우회 막음"); ok(await go(msg(8, chat=-70)) and await go(msg(8, chat=8)), "다른 방·1:1은 상관없음")
@@ -41,4 +42,9 @@ async def link():
     rq = lambda c: N(chat_join_request=N(chat=N(id=c), from_user=N(id=3), approve=lambda: asyncio.sleep(0, ap.append(c))))
     await T.on_request(rq(-9), ctx); await T.on_request(rq(-7), ctx); ok(ap == [-9], "채널 입장 요청만 바로 승인")
 asyncio.run(link())
+async def press():
+    al = []; bq = lambda u: N(callback_query=N(from_user=N(id=u), answer=lambda s, show_alert: asyncio.sleep(0, al.append((s[0], show_alert)))))
+    subs.discard(3); await T.on_button(bq(3), ctx); subs.add(3); await T.on_button(bq(3), ctx); subs.discard(3); T._ok[3] = 9e12; await T.on_button(bq(3), ctx)
+    ok(al == [("❌", True), ("✅", True), ("❌", True)] and 3 not in T._ok, "구독 확인 버튼 (기억 말고 새로 확인)")
+asyncio.run(press()); asked.clear(); T._ok.clear()
 asyncio.run(main()); ok(len(boss.BOOK) < 4096, f"명령어집 길이 {len(boss.BOOK)}"); print("문제", len(bad), bad)

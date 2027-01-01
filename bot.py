@@ -1051,6 +1051,7 @@ def main() -> None:
         app.job_queue.run_repeating(news_job, interval=3600, first=to_hour)
     app.add_handler(CallbackQueryHandler(on_button, pattern=r"^g:"))
     app.add_handler(TypeHandler(Update, skip_old), group=-100)
+    app.add_handler(CallbackQueryHandler(gate.on_button, pattern=r"^gt:"))
     app.add_handler(ChatJoinRequestHandler(gate.on_request))  # 채널 입장 요청은 바로 승인
     app.add_handler(TypeHandler(Update, gate.on_update), group=-50)  # 채널 구독한 사람만 채팅
     import bj
@@ -1064,7 +1065,7 @@ def main() -> None:
     leave.setup(db, say, prem, GROUP_ID, shop.OWNER_ID)
     event.setup(db, say, prem, shop.OWNER_ID)
     gate.use_link = lambda u: globals().__setitem__('CHANNEL_URL', u)
-    gate.setup(GROUP_ID, CHANNEL_ID if CHANNEL_URL else 0, shop.OWNER_ID, kv_get, kv_set, prem, lambda: InlineKeyboardMarkup([[btn('📢 공식 채널 구독하기', CHANNEL_URL, '📢', style='success')]]), is_admin)
+    gate.setup(GROUP_ID, CHANNEL_ID if CHANNEL_URL else 0, shop.OWNER_ID, kv_get, kv_set, prem, lambda: InlineKeyboardMarkup([[btn('📢 채널 들어가기', CHANNEL_URL, '📢', style='success')], [cbtn('✅ 구독 확인', 'gt:ok', '✅', style='primary')]]), is_admin)
     evad.setup(kv_get, kv_set, prem, lambda: InlineKeyboardMarkup([[btn('📢 공식 채널 바로가기', CHANNEL_URL, '📢')]]) if CHANNEL_URL else None, games.say, event.OWNER, GROUP_ID)
     boss.setup(prem, shop.OWNER_ID)
     quiz.setup(shop.OWNER_ID, GROUP_ID)
