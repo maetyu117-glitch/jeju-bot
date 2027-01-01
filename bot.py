@@ -303,18 +303,34 @@ def cbtn(text: str, data: str, emoji: Optional[str] = None, style: Optional[str]
     return InlineKeyboardButton(text, callback_data=data, api_kwargs=extra or None)
 
 
-def game_rows() -> list:
+def room_row(chat=0) -> list:
+    """다른 방으로 가는 버튼 (연결된 방만, 지금 있는 방은 빼고)"""
+    row = []
+    g = rooms.url("game") if chat != rooms.game() else ""
+    if g:
+        row.append(btn("🎰 게임방", g, "🎰", style="danger"))
+    if rooms.url("sports"):
+        row.append(btn("⚽ 스포츠방", rooms.url("sports"), "⚽", style="success"))
+    if chat and chat == rooms.game() and GROUP_URL:
+        row.append(btn("💬 소통방", GROUP_URL, "💬"))
+    return [row] if row else []
+
+
+def game_rows(chat=0) -> list:
+    if pause.moved(chat or GROUP_ID) and chat != rooms.game():   # 게임을 게임방으로 옮겼으면 소통방에서 되는 것만
+        return [[cbtn("📅 출석", "g:출석", "📅", "success"), cbtn("🔮 운세", "g:운세", "🔮", "primary"), cbtn("📰 뉴스", "g:뉴스", "📰", "primary")],
+                [cbtn("👤 내정보", "g:내정보", "👤"), cbtn("🏆 랭킹", "g:랭킹", "🏆", "danger"), cbtn("💰 지갑", "g:지갑", "💰")]] + room_row(chat)
     return [[cbtn("📅 출석", "g:출석", "📅", "success"), cbtn("🔮 운세", "g:운세", "🔮", "primary"),
              cbtn("📰 뉴스", "g:뉴스", "📰", "primary")],
             [cbtn("👤 내정보", "g:내정보", "👤"), cbtn("🏆 랭킹", "g:랭킹", "🏆", "danger")],
             [cbtn("🎰 게임", "g:게임", "🎰", "success"), cbtn("💰 지갑", "g:지갑", "💰"),
              cbtn("💵 돈받기", "g:돈받기", "💵", "primary")],
             [cbtn("🏝 일터", "g:일터", "🏝", "primary"), cbtn("📈 주식", "g:주식", "📈", "danger"),
-             cbtn("💼 내주식", "g:내주식", "💼")]]
+             cbtn("💼 내주식", "g:내주식", "💼")]] + room_row(chat)
 
 
-def game_kb() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(game_rows())
+def game_kb(chat=0) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(game_rows(chat))
 
 
 def notice_kb() -> InlineKeyboardMarkup:
@@ -333,7 +349,8 @@ def welcome_kb(chat_id: int) -> InlineKeyboardMarkup:
     nid = kv_get(f"notice_msg:{chat_id}")
     if nid:
         row.append(btn("📌 공지 보기", f"https://t.me/c/{str(chat_id)[4:]}/{nid}", "📌", style="success"))
-    return InlineKeyboardMarkup([row]) if row else None
+    rows = ([row] if row else []) + room_row(chat_id)
+    return InlineKeyboardMarkup(rows) if rows else None
 
 
 async def on_join(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -346,7 +363,8 @@ async def on_join(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         pass
     for user in msg.new_chat_members:
         if msg.chat_id == rooms.game() and not user.is_bot:  # 게임방은 짧게 (선물은 본방에서)
-            await context.bot.send_message(msg.chat_id, prem(f"🎰 {mention(user)} 님, 전국 게임방에 오신 걸 환영해요!\n┣ <b>.게임</b> 게임 목록 · <b>.지갑</b> 내 지갑\n┗ 처음이면 <b>{games.fmt(games.START_POINTS)}</b>으로 시작해요"), parse_mode=ParseMode.HTML)
+            await context.bot.send_message(msg.chat_id, prem(f"🎰 {mention(user)} 님, 전국 게임방에 오신 걸 환영해요!\n┣ <b>.게임</b> 게임 목록 · <b>.지갑</b> 내 지갑\n┗ 처음이면 <b>{games.fmt(games.START_POINTS)}</b>으로 시작해요"), parse_mode=ParseMode.HTML,
+                                           reply_markup=InlineKeyboardMarkup(room_row(msg.chat_id)) if room_row(msg.chat_id) else None)
             continue
         await welcome(context, msg.chat_id, user)
 
@@ -807,7 +825,7 @@ async def news_job(context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def do_menu(msg: Message, user) -> None:
-    await say(msg, "🎮 <b>제주유흥도감 놀거리</b>\n버튼을 눌러 보세요! 👇", reply_markup=game_kb())
+    await say(msg, "🎮 <b>제주유흥도감 놀거리</b>\n버튼을 눌러 보세요! 👇", reply_markup=game_kb(msg.chat_id))
 
 
 async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -839,7 +857,7 @@ async def cmd_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    await say(update.message, f"{COMMANDS}\n\n{RULES}", reply_markup=game_kb())
+    await say(update.message, f"{COMMANDS}\n\n{RULES}", reply_markup=game_kb(update.message.chat_id))
 
 
 async def run_command(msg, user, cmd, context) -> bool:
@@ -871,6 +889,8 @@ async def run_command(msg, user, cmd, context) -> bool:
 
 async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if await rooms.outside(update) or await sports.outside(update, context):
+        if "방연결" in "".join((update.message.text or "").split()):
+            await rooms.links(context.bot)   # 방금 연결한 방의 들어가는 버튼 준비
         return
     if not in_group(update) or update.message is None:
         return
@@ -963,7 +983,20 @@ async def ad_job(context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 # ---------------------------------------------------------------- 시작
+_alive = set()
+
+
+def _keep(loop, coro, **kw):
+    """맡겨 둔 일(결과 글 바꾸기·안내 지우기 등)을 끝날 때까지 붙잡아 둠. 안 그러면 파이썬이 도중에 치워 버릴 수 있음."""
+    t = asyncio.Task(coro, loop=loop, **kw)
+    _alive.add(t)
+    t.add_done_callback(_alive.discard)
+    return t
+
+
 async def post_init(app: Application) -> None:
+    asyncio.get_running_loop().set_task_factory(_keep)
+    await rooms.links(app.bot)
     await gate.open_link(app.bot)
     games.setup(db, say, mention, prem)
     fight.resume(app.bot)  # 열려 있던 격투 경기 이어서

@@ -1124,7 +1124,8 @@ async def do_road(msg, user, table=""):
     cap = (f"🃏 <b>{table}바카라 그림장</b> · {no}번째 슈 {len(hist)}/{SHOE}판\n"
            f"🔵 플 {hist.count('P')} · 🔴 뱅 {hist.count('B')} · 🟢 타이 {hist.count('T')}") if hist else \
         f"🃏 <b>{no}번째 슈</b>가 막 시작됐어요. <b>.{table + ' ' if table else ''}플 10000</b> 으로 첫 판을 열어 보세요!"
-    await msg.reply_photo(png, caption=prem_fn(cap) if prem_fn else cap, parse_mode="HTML")
+    from fast import patient
+    await patient(lambda: msg.reply_photo(png, caption=prem_fn(cap) if prem_fn else cap, parse_mode="HTML"))
 
 
 SIMPLE = {"8그림장": do_road8, "그림장8": do_road8, "8 그림장": do_road8, "그림장 8": do_road8, "8바카라 그림장": do_road8, "8바카라그림장": do_road8, "그림장": do_road, "출목표": do_road, "본매": do_road, "빅로드": do_road, "바카라그림": do_road,

@@ -72,6 +72,19 @@ async def link(bot, chat) -> str:
     return _kv(f"rooms:link:{chat}", u)
 
 
+def url(which) -> str:
+    """적어 둔 들어가는 주소 (기다림 없음). which = 'game' | 'sports'"""
+    chat = game() if which == "game" else int(_kv("sports:room") or 0)
+    return _kv(f"rooms:link:{chat}") if chat else ""
+
+
+async def links(bot) -> None:
+    """연결된 방의 들어가는 주소를 미리 만들어 둠"""
+    for chat in (game(), int(_kv("sports:room") or 0)):
+        if chat:
+            await link(bot, chat)
+
+
 async def doors(bot, only=None):
     """방 들어가기 버튼 (연결된 방만)"""
     from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup as K

@@ -400,7 +400,10 @@ async def live(bot, now) -> None:
 
 # ---------------------------------------------------------------- 보내기
 def _kb():
-    return InlineKeyboardMarkup([[InlineKeyboardButton(t, url=u) for t, u in links]]) if links else None
+    row = [InlineKeyboardButton(t, url=u) for t, u in links]
+    g = rooms.url("game")
+    rows = ([row] if row else []) + ([[InlineKeyboardButton("🎰 게임방 가기", url=g)]] if g else [])
+    return InlineKeyboardMarkup(rows) if rows else None
 
 
 async def result(bot, gs) -> None:

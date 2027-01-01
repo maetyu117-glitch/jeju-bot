@@ -27,4 +27,15 @@ def btn(c):
 ok("게임방" in btn(A) and not btn(B), "본방 옛 버튼은 안내, 게임방은 됨")
 t = []; tick = P.quiet(lambda c: asyncio.sleep(0, t.append(c.job.data))); c = N(bot=None, job=N(data=A)); run(tick(c)); ok(t == [B], "돈벼락·배달은 게임방에"); go(9, "게임끄기", B); run(tick(c)); ok(t == [B] and P.closed(B), "게임방도 따로 끔"); go(9, "게임켜기", B)
 go(9, "게임끄기"); ok(P.closed(A) and not P.moved(A), "이벤트 때 끄기는 그대로"); go(9, "게임켜기"); ok(not P.closed(A), "켜면 본방에서도 다시 됨"); go(9, "게임방으로"); R._kv("rooms:game", 0); R._apply(); ok(not P.closed(A), "게임방 연결을 풀면 본방에서 다시 됨")
+R._kv("rooms:game", B); R._apply(); bot.GROUP_ID = A; bot.GROUP_URL = "https://t.me/+main"; run(R.links(T())); txt = lambda kb: [[(b.text, b.url or b.callback_data) for b in r] for r in kb.inline_keyboard]
+k = str(txt(bot.notice_kb())); ok("+x1002" in k and "+x1003" in k and "일터" not in k and "출석" in k, "공지 버튼: 게임방·스포츠방, 막힌 게임 버튼은 뺌"); print(txt(bot.game_kb(A)))
+k = str(txt(bot.game_kb(B))); ok("일터" in k and "+x1002" not in k and "+x1003" in k and "+main" in k, "게임방 메뉴: 게임 그대로 + 스포츠방·소통방"); ok("+x1002" in str(txt(bot.welcome_kb(A))), "환영 글 버튼")
+import sports as Z; Z.links[:] = [("소통방", "https://t.me/+main")]; ok("+x1002" in str(txt(Z._kb())), "스포츠방 글에도 게임방 버튼"); ok(all(P.passes(b[1]) for r in txt(bot.game_kb(A))[:2] for b in r), "소통방 메뉴 버튼은 다 됨")
+go(9, "게임켜기"); ok("일터" in str(txt(bot.game_kb(A))), "다시 켜면 게임 버튼도 돌아옴")
+async def gc_test():
+    import gc
+    asyncio.get_running_loop().set_task_factory(bot._keep); hit = []
+    async def late(): await asyncio.get_running_loop().create_future() if 0 else await asyncio.sleep(.05); hit.append(1)
+    asyncio.ensure_future(late()); gc.collect(); await asyncio.sleep(.1); return hit and not [t for t in bot._alive if t is not asyncio.current_task()]
+ok(run(gc_test()), "맡겨 둔 일 붙잡기")
 print("문제", len(bad), bad)
