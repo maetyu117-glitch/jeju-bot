@@ -29,7 +29,8 @@ def add(chat, user, what, gift) -> None:
 def _since():
     """하루는 낮 12시에 바뀜 → 밤 이벤트가 자정을 넘겨도 한 명단."""
     n = dt.datetime.now(KST) - dt.timedelta(hours=12)
-    return n.replace(hour=12, minute=0, second=0, microsecond=0).timestamp()
+    r = G.db.execute("SELECT v FROM kv WHERE k='win_clear'").fetchone()   # 방장이 명단을 비운 때 (기록은 남아서 되살릴 수 있음)
+    return max(n.replace(hour=12, minute=0, second=0, microsecond=0).timestamp(), float(r[0]) if r else 0)
 
 
 def text(chat) -> str:
@@ -93,6 +94,16 @@ async def handle(msg, user, cmd, bot) -> bool:
             return True
     if w in ("정답자명단", "당첨명단", "당첨자명단", "당첨자") or cmd in ("정답자 명단", "당첨 명단", "당첨자 명단"):
         await G.say(msg, text(msg.chat_id))
+        return True
+    c = "".join(cmd.split())
+    if c in ("정답자초기화", "정답자비우기", "정답자삭제", "정답자지우기", "정답자명단초기화", "정답자명단삭제", "정답자복구") and user.id == OWNER:
+        if c == "정답자복구":
+            G.db.execute("DELETE FROM kv WHERE k='win_clear'")
+        else:
+            G.db.execute("INSERT OR REPLACE INTO kv(k, v) VALUES('win_clear', ?)", (str(time.time()),))
+        G.db.commit()
+        log.info("winners %s", "restore" if c == "정답자복구" else "clear")
+        await G.say(msg, text(msg.chat_id) if c == "정답자복구" else "🧹 정답자 명단을 비웠어요. 새 이벤트를 시작해 주세요!")
         return True
     if w not in ("정답자", "당첨", "정답자취소", "당첨취소"):
         return False
