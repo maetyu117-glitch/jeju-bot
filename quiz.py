@@ -141,7 +141,7 @@ async def _ask(bot, chat, d) -> None:
     c = cho(d["ans"])
     await _photo(bot, chat, (c, f"초성 퀴즈  {n}{_gift(d)}", f"힌트: {d['hint']}" if d["hint"] else "정답을 채팅으로!"),
                  f"🧩 <b>초성 퀴즈!</b> {n}\n\n<b>{html.escape(' '.join(c))}</b>\n" + (f"💡 {html.escape(d['hint'])}\n" if d["hint"] else "")
-                 + f"🎁 먼저 맞힌 사람에게 <b>{html.escape(_gift(d))}</b>\n<i>정답을 그냥 채팅으로 쳐 주세요 · {LIMIT}초</i>")
+                 + f"🎁 먼저 맞힌 사람에게 <b>{html.escape(_gift(d))}</b>\n<i>정답을 그냥 채팅으로 쳐 주세요 · {LIMIT}초" + (" · 한 사람당 한 번" if d["gift"] and d["rounds"] > 1 else "") + "</i>")
     now = _get(chat)  # 그림이 올라간 때부터 시간을 잼 (그 사이 맞혔으면 그대로 둠)
     if now and now["phase"] == "ask" and now["no"] == d["no"]:
         now["at"] = time.time()
@@ -173,6 +173,8 @@ async def on_chat(msg, user) -> None:
         return  # 직접 낸 문제는 낸 사람이 못 맞힘
     # commit 까지 기다림(await) 없이: 한 문제에 한 명만
     u = str(user.id)
+    if d["gift"] and u in d["score"]:
+        return  # 쿠폰은 한 사람당 한 장
     d["score"][u] = [user.full_name[:20], d["score"].get(u, ["", 0])[1] + 1]
     last = d["no"] >= d["rounds"]
     bal = ""
