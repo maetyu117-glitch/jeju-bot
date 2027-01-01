@@ -948,21 +948,6 @@ async def ad_job(context: ContextTypes.DEFAULT_TYPE) -> None:
             log.warning("ad #%s failed: %s", ad_id, e)
 
 
-# ---------------------------------------------------------------- 채널 글 해시태그
-async def on_channel_post(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """채널 글 끝에 해시태그 자동 추가."""
-    post = update.channel_post
-    if post is None:
-        return
-    try:
-        if post.text and HASHTAGS not in post.text:
-            await post.edit_text(f"{post.text_html}\n\n{HASHTAGS}", parse_mode=ParseMode.HTML)
-        elif post.caption is not None and HASHTAGS not in post.caption:
-            await post.edit_caption(f"{post.caption_html}\n\n{HASHTAGS}", parse_mode=ParseMode.HTML)
-    except Exception as e:
-        log.warning("hashtag edit failed: %s", e)
-
-
 # ---------------------------------------------------------------- 시작
 async def post_init(app: Application) -> None:
     await gate.open_link(app.bot)
@@ -1042,7 +1027,6 @@ def main() -> None:
     app.add_handler(CommandHandler(["attend", "fortune", "news", "me", "rank", "channel"], cmd_game))
     app.add_handler(MessageHandler(filters.StatusUpdate.PINNED_MESSAGE, on_pin))
     app.add_handler(MessageHandler(filters.ChatType.PRIVATE & ~filters.COMMAND, on_private))
-    app.add_handler(MessageHandler(filters.UpdateType.CHANNEL_POST, on_channel_post))
     app.add_handler(MessageHandler(filters.UpdateType.MESSAGE & ~filters.COMMAND & ~filters.StatusUpdate.ALL, on_message))
     app.job_queue.run_repeating(ad_job, interval=AD_INTERVAL, first=AD_INTERVAL)
     app.job_queue.run_repeating(notice_job, interval=60, first=40)  # 공지 5시간마다
