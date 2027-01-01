@@ -23,6 +23,37 @@ def setup(main, channel, owner, _get, _set, _prem, _kb, _is_admin) -> None:
     MAIN, CHANNEL, OWNER, kv_get, kv_set, prem, kb, is_admin = main, channel, owner, _get, _set, _prem, _kb, _is_admin
 
 
+use_link = None   # 버튼에 쓰는 채널 주소를 바꾸는 함수 (bot.py)
+
+
+async def open_link(bot) -> None:
+    """요청·승인 없이 바로 들어오는 채널 링크를 하나 만들어 두고 계속 씀. 실패하면 원래 주소 그대로"""
+    if not CHANNEL or use_link is None:
+        return
+    u = kv_get("channel_open_link")
+    if not u:
+        try:
+            u = (await bot.create_chat_invite_link(CHANNEL, name="바로 입장", creates_join_request=False)).invite_link
+        except Exception as e:
+            log.warning("open link failed: %r", e)
+            return
+        kv_set("channel_open_link", u)
+        log.info("open link made")
+    use_link(u)
+
+
+async def on_request(update, context) -> None:
+    """예전 링크(승인 필요)로 온 채널 입장 요청은 바로 승인. 다른 방의 요청은 건드리지 않음"""
+    q = update.chat_join_request
+    if not CHANNEL or q.chat.id != CHANNEL:
+        return
+    try:
+        await q.approve()
+        log.info("channel join approved %s", q.from_user.id)
+    except Exception as e:
+        log.warning("channel join approve failed: %r", e)
+
+
 def on() -> bool:
     return bool(MAIN and CHANNEL) and kv_get("gate_off") != "1"
 

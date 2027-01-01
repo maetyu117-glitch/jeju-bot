@@ -33,4 +33,12 @@ async def main():
     ok(not await go(msg(8, sc=N(id=-55, title="내채널"))), "개인 채널 이름으로 우회 막음"); ok(await go(msg(8, chat=-70)) and await go(msg(8, chat=8)), "다른 방·1:1은 상관없음")
     bot.err = "Timed out"; ok(await go(msg(9)), "확인이 안 되면 막지 않음"); bot.err = "Bad Request: user not found"; ok(not await go(msg(9)), "채널에 없는 사람"); bot.err = None
     ok(not await go(msg(1, ".채널필수 끄기")) and await go(msg(10)) and not await go(msg(1, ".채널필수 켜기")) and not await go(msg(10)), "방장이 끄고 켬"); ok(not await go(msg(10, ".채널필수 끄기")) and T.on(), "회원은 못 끔")
+async def link():
+    made, url, ap = [], [], []
+    class L:
+        async def create_chat_invite_link(s, c, name, creates_join_request): made.append((c, creates_join_request)); return N(invite_link="https://t.me/+new")
+    T.use_link = url.append; await T.open_link(L()); await T.open_link(L()); ok(made == [(-9, False)] and url == ["https://t.me/+new"] * 2, "바로 입장 링크는 한 번만 만들고 계속 씀")
+    rq = lambda c: N(chat_join_request=N(chat=N(id=c), from_user=N(id=3), approve=lambda: asyncio.sleep(0, ap.append(c))))
+    await T.on_request(rq(-9), ctx); await T.on_request(rq(-7), ctx); ok(ap == [-9], "채널 입장 요청만 바로 승인")
+asyncio.run(link())
 asyncio.run(main()); ok(len(boss.BOOK) < 4096, f"명령어집 길이 {len(boss.BOOK)}"); print("문제", len(bad), bad)
