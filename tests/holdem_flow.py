@@ -26,7 +26,7 @@ def table(k, buy=100000):
 # 무작위로 많이
 random.seed(5); worst = 0; done = 0; t0 = time.time()
 for g in range(1500):
-    k = random.randint(2, 8); st = table(k, random.choice([10000, 100001, 99999])); step = 0
+    k = random.randint(2, 7); st = table(k, random.choice([10000, 100001, 99999])); step = 0
     while st["phase"] == "play":
         step += 1; assert step < 400, "안 끝남"
         tot = H.pot(st) + sum(p["stack"] for p in st["ps"]); assert tot == k * st["buyin"] and all(p["stack"] >= 0 for p in st["ps"])
@@ -57,7 +57,9 @@ ok("한 명 더" in P(1, "go")[0] and "먼저" in P(2, "go")[0], "혼자는 시�
 db.execute("UPDATE wallet SET points=5 WHERE user_id=4"); ok(P(4, "join")[1] and bal(4) == 5, "돈이 모자라면 못 앉음"); P(1, "go"); st = H._load(g); who = st["ps"][st["turn"]]["id"]; other = 3 - who
 s = P(who, "see"); mine = H.seat(st, who)["cards"]; ok(s[1] and all(H.face(x) in s[0] for x in mine) and not all(H.face(x) in s[0] for x in H.seat(st, other)["cards"]) and len(s[0]) <= 200, "내 카드는 나만 (창)"); print(s[0])
 ok("앉은 사람만" in P(7, "see")[0] and "차례가" in P(other, "c", st["n"])[0] and "바뀌었" in P(who, "c", st["n"] - 1)[0], "구경꾼·남의 차례·늦은 버튼"); allc = [H.face(x) for p in st["ps"] for x in p["cards"]] + [H.face(x) for x in st["deck"][-5:]]; t = H.text(st) + str(H.kb(st).to_dict()); ok(not any(x in t for x in allc), "방에 올라가는 글에 카드가 없음"); print(H.text(st))
-P(who, "a", st["n"]); st = H._load(g); ok(len([x for r in H.kb(st).inline_keyboard for x in r]) == 3, "상대 올인엔 콜·폴드만"); P(other, "c", st["n"]); st = H._load(g); ok(st["turn"] == -1 and st["run"], "올인 승부")
+P(who, "a", st["n"]); st = H._load(g); ok(len([x for r in H.kb(st).inline_keyboard for x in r]) == 3, "상대 올인엔 콜·폴드만"); P(other, "c", st["n"]); st = H._load(g); ok(st["turn"] == -1 and st["run"], "올인 승부"); t = H.text(st); ok(all(H.face(x) in t for p in st["ps"] for x in p["cards"]), "올인이면 패 모두 공개"); print(t)
+x = table(3); H.act(x, "f"); H.act(x, "a"); H.act(x, "c"); t = H.text(x); f = next(p for p in x["ps"] if p["fold"]); ok(x["run"] and not any(H.face(c) in t for c in f["cards"]), "폴드한 사람 패는 비공개"); H._street(x); open(os.environ.get("OUT", "/tmp") + "/hd_run.jpg", "wb").write(__import__("fx_holdem").table(x)) if os.environ.get("OUT") else 0
+rich(); db.execute("UPDATE wallet SET points=5 WHERE user_id=4"); db.execute("UPDATE wallet SET points=points-100000 WHERE user_id<3"); H._save(st)
 # 화면과 시간
 import fx_holdem
 log_ = []
@@ -86,9 +88,9 @@ w = next((p for p in st["ps"] if p["win"]), None); ok(not w or (bal(w["id"]) == 
 # 그림
 D = os.environ.get("OUT")
 if D:
-    for k, nm in ((8, "a"), (3, "b"), (2, "c")):
-        st = table(k); [p.update(name=x) for p, x in zip(st["ps"], ["제주도민", "한라산호랑이", "김수빈", "바다가좋아요정말로요", "Zi존", "돌하르방", "귤따는사람", "올인왕"])]
-        if k == 8: H.act(st, "r"); H.act(st, "f"); H.act(st, "a"); H.act(st, "c"); [H.act(st, "f") for _ in range(2)]
+    for k, nm in ((7, "a"), (3, "b"), (2, "c")):
+        st = table(k); [p.update(name=x) for p, x in zip(st["ps"], ["제주도민", "한라산호랑이", "김수빈", "바다가좋아요정말로요", "Zi존", "돌하르방", "귤따는사람"])]
+        if k == 7: H.act(st, "r"); H.act(st, "f"); H.act(st, "a"); H.act(st, "c"); [H.act(st, "f") for _ in range(2)]
         if k == 3: [H.act(st, "c") for _ in range(4)]
         open(f"{D}/hd_{nm}.jpg", "wb").write(fx_holdem.table(st))
         while st["phase"] == "play": H._street(st) if st["turn"] < 0 else H.act(st, "c")

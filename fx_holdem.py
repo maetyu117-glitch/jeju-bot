@@ -1,6 +1,7 @@
 """홀덤 테이블 그림 (사진 한 장)"""
 import functools
 import io
+import os
 
 from PIL import Image, ImageDraw
 
@@ -10,7 +11,7 @@ import fx
 W, H = 1200, 960
 # 아래 가운데부터 시계 방향 자리 (가운데 x, 카드 윗줄 y, 칸 너비)
 SLOT = [(600, 672, 320), (205, 672, 320), (132, 338, 244), (205, 40, 320), (600, 40, 320), (995, 40, 320), (1068, 338, 244), (995, 672, 320)]
-USE = {1: [0], 2: [0, 4], 3: [0, 3, 5], 4: [0, 2, 4, 6], 5: [0, 2, 3, 5, 6], 6: [0, 1, 3, 4, 5, 7], 7: [0, 1, 2, 3, 5, 6, 7], 8: list(range(8))}
+USE = {1: [0], 2: [2, 6], 3: [0, 3, 5], 4: [1, 3, 5, 7], 5: [0, 2, 3, 5, 6], 6: [1, 2, 3, 5, 6, 7], 7: [0, 1, 2, 3, 5, 6, 7]}   # 4번(위 가운데)은 딜러 수빈이 자리
 GOLD, WHITE, GRAY = (255, 214, 92), (255, 255, 255), (150, 158, 170)
 TAG = {"폴드": (86, 90, 100), "올인": (206, 32, 48), "레이즈": (214, 120, 20), "베팅": (214, 120, 20), "콜": (30, 130, 74), "체크": (40, 104, 168)}
 
@@ -25,6 +26,18 @@ def _bg():
     ImageDraw.Draw(mask).rounded_rectangle((104, 144, W - 104, H - 144), 330, fill=255)
     im.paste(felt, (0, 0), mask)
     d.rounded_rectangle((150, 190, W - 150, H - 190), 290, outline=(70, 168, 120), width=3)
+    r = 112    # 딜러 수빈이
+    src = Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "bot_avatar.jpg")).convert("RGB")
+    s = min(src.size)
+    src = src.crop((int(s * .13), 0, int(s * .85), int(s * .72))).resize((r * 2, r * 2), Image.LANCZOS)
+    m = Image.new("L", (r * 8, r * 8), 0)
+    ImageDraw.Draw(m).ellipse((0, 0, r * 8 - 1, r * 8 - 1), fill=255)
+    ring = Image.new("L", (r * 8 + 64, r * 8 + 64), 0)
+    ImageDraw.Draw(ring).ellipse((0, 0, r * 8 + 63, r * 8 + 63), fill=255)
+    im.paste((236, 200, 110), (600 - r - 8, 14), ring.resize((r * 2 + 16, r * 2 + 16), Image.LANCZOS))
+    im.paste(src, (600 - r, 22), m.resize((r * 2, r * 2), Image.LANCZOS))
+    d.rounded_rectangle((494, 222, 706, 274), 26, fill=(120, 20, 40), outline=(236, 200, 110), width=3)
+    d.text((600, 248), "딜러 수빈", font=fx.ko(34), fill=(255, 236, 190), anchor="mm")
     return im
 
 
@@ -75,11 +88,11 @@ def _pill(d, x, y, t, fill, size=32, fg=WHITE, top=290):
 def table(st) -> bytes:
     im = _bg().copy()
     d = ImageDraw.Draw(im)
-    lobby, done = st["phase"] in ("lobby", "cancel"), st["phase"] == "done"
+    lobby, done, run = st["phase"] in ("lobby", "cancel"), st["phase"] == "done", st["phase"] == "play" and st.get("run")
     if lobby:
         _text(d, (600, 400), "텍사스 홀덤", 92, 640, GOLD)
         _text(d, (600, 492), f"참가비 {st['buyin']:,}원", 46, 640, WHITE)
-        _text(d, (600, 556), "자리를 닫았어요" if st["phase"] == "cancel" else f"{len(st['ps'])}명 앉음 · 최대 8명", 36, 640, (176, 222, 196))
+        _text(d, (600, 556), "자리를 닫았어요" if st["phase"] == "cancel" else f"{len(st['ps'])}명 앉음 · 최대 7명", 36, 640, (176, 222, 196))
     else:
         _text(d, (600, 326), f"팟 {sum(p['put'] for p in st['ps']):,}원", 46, 620, GOLD)
         for i in range(5):
@@ -93,7 +106,7 @@ def table(st) -> bytes:
         on, win = st.get("turn", -1) == i, done and p["win"]
         if not lobby and not p["fold"]:
             for k in (0, 1):
-                c = _hole(*p["cards"][k]) if done and p["cards"] else _back(92, 129)
+                c = _hole(*p["cards"][k]) if (done or run) and p["cards"] else _back(92, 129)
                 im.paste(c, (int(x - 96 + k * 100), y), c)
         top = y + 104
         box = (x - w / 2, top, x + w / 2, top + 96)
@@ -114,6 +127,9 @@ def table(st) -> bytes:
             t, c = p["last"], TAG.get(p["last"], (70, 76, 90))
             if p["bet"] and t != "폴드":
                 t = f"{t} {p['bet']:,}".strip()
+        if run and not p["fold"]:
+            import holdem
+            t, c = holdem.label(p["cards"] + st["board"]), (176, 40, 60)
         if t:
             _pill(d, x, py, t, c, top=w)
     out = io.BytesIO()
