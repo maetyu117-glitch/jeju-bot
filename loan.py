@@ -2,6 +2,7 @@
 .은행대출 1억         은행: 기간을 고르면 이자가 정해짐 (답장 없이 .대출 1억 도 같음)
 .대출 1조 20% 1일     (답장) 그 사람에게 빌려 달라고 신청 → 그 사람이 수락하면 바로 이체
 .빌려줄게 1조 20% 1일 (답장) 그 사람에게 빌려주겠다고 제안 → 그 사람이 수락하면 바로 이체
+이자를 안 쓰면 신청한 사람이 이자·기간을 버튼으로 고른 뒤에 상대에게 수락 버튼이 나옴 (수락 단계에서는 조건이 안 바뀜)
 .갚기 [금액] · .빚
 기한이 되면 지갑에서 자동으로 갚음. 모자라면 연체: 다 갚을 때까지 10분마다 지갑의 절반을 갚는 데 씀, 새 대출 금지."""
 import datetime as dt
@@ -22,6 +23,7 @@ KST = dt.timezone(dt.timedelta(hours=9))
 H = 3600
 RATES = (0, 5, 15, 20, 30, 40)
 BANK = ((H, "1시간", 0), (6 * H, "6시간", 5), (24 * H, "1일", 15), (48 * H, "2일", 20), (72 * H, "3일", 30), (168 * H, "7일", 40))
+TERMS = (6 * H, 24 * H, 72 * H, 168 * H)  # 버튼으로 고르는 기간
 ASK_WAIT, SEIZE_GAP, MAX_OPEN = 300, 600, 5
 MAX_AMT = G.WALLET_MAX * 2 // 3  # 이자까지 더해도 지갑 한도를 넘지 않게. 은행 한도는 레벨에 따라 (salary.py)
 WORDS = {"대출": "bank", "은행": "bank", "은행대출": "bank", "빌려줘": "ask", "빌려주세요": "ask", "꿔줘": "ask",
@@ -32,8 +34,9 @@ RATE_LINE = " · ".join(f"{r}%" for r in RATES)
 HOW = ("🏦 <b>은행 대출</b>  <b>.은행대출 100000</b>  → 기간을 고르면 이자가 정해져요\n"
        "┗ " + " · ".join(f"{n} {r}%" for _, n, r in BANK) + "\n"
        "🤝 <b>회원끼리</b> (상대 글에 답장)\n"
-       "┗ <b>.대출 100000 20%</b>  빌려 달라고 하기\n┗ <b>.빌려줄게 100000 20%</b>  빌려주겠다고 하기\n"
-       f"┗ 이자 {RATE_LINE} · 기간은 뒤에 <b>3시간</b>, <b>2일</b>처럼 (안 쓰면 1일, 최대 7일)\n"
+       "┗ <b>.빌려줘 100000</b>  빌려 달라고 하기\n┗ <b>.빌려줄게 100000</b>  빌려주겠다고 하기\n"
+       "┗ 이자와 기간은 버튼으로 골라요\n"
+       "┗ 글로 바로 정하려면 <b>.빌려줄게 100000 20% 2일</b>\n"
        "💸 <b>.갚기</b> · <b>.갚기 100000</b>   📋 <b>.빚</b>\n"
        "<i>기한이 되면 지갑에서 자동으로 갚아요. 모자라면 연체라서 새 대출이 막히고, 10분마다 지갑의 절반이 갚는 데 쓰여요.</i>")
 
@@ -164,8 +167,8 @@ async def handle(msg, user, cmd) -> bool:
         return True
     foe = r.from_user if r and r.sender_chat is None else None
     if foe is None or foe.is_bot or foe.id == user.id or not tok:
-        await G.say(msg, "🤝 상대가 쓴 글에 <b>답장</b>으로 보내 주세요.\n<b>.대출 100000 20%</b>  빌려 달라고 하기\n<b>.빌려줄게 100000 20%</b>  빌려주겠다고 하기\n"
-                         f"이자 {RATE_LINE} · 기간은 <b>.대출 100000 20% 3일</b>처럼 (안 쓰면 1일)")
+        await G.say(msg, "🤝 상대가 쓴 글에 <b>답장</b>으로 보내 주세요.\n<b>.빌려줘 100000</b>  빌려 달라고 하기\n<b>.빌려줄게 100000</b>  빌려주겠다고 하기\n"
+                         "이자와 기간은 버튼으로 골라요. 글로 정하려면 <b>.빌려줄게 100000 20% 3일</b>")
         return True
     his = G.balance(chat, foe)
     lender, borrower = (foe, user) if act == "ask" else (user, foe)
@@ -181,7 +184,7 @@ async def handle(msg, user, cmd) -> bool:
     if no:
         await G.say(msg, no if act == "ask" else f"🚫 {G.mention(borrower)} 님은 연체 중이거나 빚이 너무 많아서 빌려줄 수 없어요.")
         return True
-    rate, sec, now = rate or 0, sec or 86400, time.time()
+    sec, now = sec or 86400, time.time()
     for k, v in G.db.execute("SELECT k, v FROM kv WHERE k LIKE ?", (f"loanq:{chat}:%",)).fetchall():
         d = json.loads(v)
         if now - d["t"] > ASK_WAIT or d["by"] == user.id:  # 지난 것, 내가 새로 신청하면 앞의 것은 취소
@@ -190,11 +193,25 @@ async def handle(msg, user, cmd) -> bool:
     d = {"l": lender.id, "ln": lender.full_name, "u": borrower.id, "un": borrower.full_name, "amt": amt, "rate": rate, "sec": sec, "by": user.id, "to": foe.id, "t": now}
     G.db.execute("INSERT INTO kv(k, v) VALUES(?,?)", (f"loanq:{chat}:{qid}", json.dumps(d, ensure_ascii=False)))
     G.db.commit()
-    head = (f"🙏 {G.mention(user)} 님이 {G.mention(foe)} 님께 <b>빌려 달래요</b>" if act == "ask" else f"💵 {G.mention(user)} 님이 {G.mention(foe)} 님께 <b>빌려준대요</b>")
-    await G.say(msg, f"{head}\n\n💰 빌리는 돈 <b>{short(amt)}</b>\n📈 이자 <b>{rate}%</b> → 갚을 돈 <b>{short(amt * (100 + rate) // 100)}</b>\n⏰ 기간 <b>{_term(sec)}</b>\n\n"
-                     f"{G.mention(foe)} 님만 수락할 수 있어요. <i>({ASK_WAIT // 60}분 안에)</i>",
-                reply_markup=InlineKeyboardMarkup([[_btn("✅ 수락", f"ln:y:{qid}", "success"), _btn("🙅 취소·거절", f"ln:n:{qid}", "danger")]]))
+    text, kb = _card(d, qid)
+    await G.say(msg, text, reply_markup=kb)
     return True
+
+
+def _card(d, qid):
+    """신청 글과 버튼. 이자를 아직 안 골랐으면 고르는 화면, 골랐으면 상대가 수락하는 화면"""
+    by, to = _who(d["by"], d["ln"] if d["by"] == d["l"] else d["un"]), _who(d["to"], d["ln"] if d["to"] == d["l"] else d["un"])
+    head = f"💵 {by} 님이 {to} 님께 <b>빌려준대요</b>" if d["by"] == d["l"] else f"🙏 {by} 님이 {to} 님께 <b>빌려 달래요</b>"
+    money = lambda r: short(d["amt"] * (100 + r) // 100)
+    if d["rate"] is None:
+        text = (f"{head}\n\n💰 빌리는 돈 <b>{short(d['amt'])}</b>\n⏰ 기간 <b>{_term(d['sec'])}</b>\n\n📈 <b>이자를 골라 주세요</b>\n"
+                + "\n".join(f"┗ {r}%: 갚을 돈 <b>{money(r)}</b>" for r in RATES) + f"\n\n{by} 님만 고를 수 있어요. <i>({ASK_WAIT // 60}분 안에)</i>")
+        rates = [_btn(f"이자 {r}%", f"ln:r:{qid}:{r}", "primary") for r in RATES]
+        terms = [_btn(("✅ " if t == d["sec"] else "⏰ ") + _term(t), f"ln:t:{qid}:{t}") for t in TERMS]
+        return text, InlineKeyboardMarkup([rates[:3], rates[3:], terms, [_btn("✖️ 취소", f"ln:n:{qid}", "danger")]])
+    return (f"{head}\n\n💰 빌리는 돈 <b>{short(d['amt'])}</b>\n📈 이자 <b>{d['rate']}%</b> → 갚을 돈 <b>{money(d['rate'])}</b>\n⏰ 기간 <b>{_term(d['sec'])}</b>\n\n"
+            f"{to} 님만 수락할 수 있어요. <i>({ASK_WAIT // 60}분 안에)</i>",
+            InlineKeyboardMarkup([[_btn("✅ 수락", f"ln:y:{qid}", "success"), _btn("🙅 취소·거절", f"ln:n:{qid}", "danger")]]))
 
 
 def _bank_no(chat, uid, amt) -> str:
@@ -262,9 +279,9 @@ def board(chat, user) -> str:
     return "\n".join(out)
 
 
-async def _edit(message, text) -> None:
+async def _edit(message, text, kb=None) -> None:
     try:
-        await message.edit_text(G.prem_fn(text), parse_mode="HTML")
+        await message.edit_text(G.prem_fn(text), parse_mode="HTML", reply_markup=kb)
     except Exception as e:
         log.warning("loan edit failed: %r", e)
 
@@ -297,6 +314,24 @@ async def on_button(update, context) -> None:
     if not d or time.time() - d["t"] > ASK_WAIT:
         await q.answer("이미 끝났거나 시간이 지난 신청이에요")
         await _edit(q.message, "⌛ 시간이 지나거나 새 신청이 있어서 사라진 대출 신청이에요. (포인트는 그대로)") if q.message.reply_markup else None
+        return
+    if act in "rt":  # 이자·기간 고르기: 신청한 사람만, 이자를 고르면 끝 (그 뒤엔 안 바뀜)
+        if uid != d["by"]:
+            await q.answer("신청한 사람만 고를 수 있어요 🙅")
+            return
+        v = int(a[1])
+        if d["rate"] is not None or v not in (RATES if act == "r" else TERMS) or (act == "t" and v == d["sec"]):
+            await q.answer()
+            return
+        d["rate" if act == "r" else "sec"] = v
+        d["t"] = time.time()
+        G.db.execute("UPDATE kv SET v=? WHERE k=?", (json.dumps(d, ensure_ascii=False), k))
+        G.db.commit()
+        await q.answer(f"이자 {v}%" if act == "r" else f"기간 {_term(v)}")
+        await _edit(q.message, *_card(d, a[0]))
+        return
+    if act == "y" and d["rate"] is None:
+        await q.answer("아직 이자를 고르는 중이에요 ⏳")
         return
     if uid != d["to"] and not (act == "n" and uid == d["by"]):
         await q.answer("상대가 수락해야 돼요 ⏳" if uid == d["by"] else "신청받은 사람만 누를 수 있어요 🙅")
