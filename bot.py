@@ -1083,6 +1083,7 @@ def main() -> None:
     work.setup()
     mission.setup()
     comp.setup()
+    app.add_handler(CallbackQueryHandler(comp.on_button, pattern=r"^cp:"))
     store.setup()
     heist.setup()
     delivery.setup(shop.OWNER_ID)
