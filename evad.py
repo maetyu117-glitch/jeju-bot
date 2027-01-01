@@ -9,7 +9,8 @@ import time
 log = logging.getLogger("jejubot")
 EVERY = 2 * 3600
 PHOTO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "event", "newyear.jpg")
-END = dt.datetime(2027, 1, 2, tzinfo=dt.timezone(dt.timedelta(hours=9))).timestamp()  # 1월 1일 밤이 지나면 끝
+WHEN = "밤 8시"
+END = dt.datetime(2027, 1, 1, 20, tzinfo=dt.timezone(dt.timedelta(hours=9))).timestamp()  # 시작하면 자동으로 올리는 것은 끝 (진행 중에 끼어들지 않게)
 kv_get = kv_set = prem = kb = say = None
 OWNER = GROUP = 0
 
@@ -21,9 +22,9 @@ def setup(_get, _set, _prem, _kb, _say, owner, group) -> None:
 
 def text() -> str:
     when = kv_get("evad_when")
-    when = f"{html.escape(when)} 시작" if when else "시작 시간 추후 공지"
+    when = f"{html.escape(when or WHEN)} 시작"
     return ("🎉 <b>새해 첫날, 배민쿠폰 쏟아진다!</b>\n\n🍖 <b>총 20만원</b> · 2만원권 10명까지\n"
-            f"📅 <b>2027.01.01 밤</b> ({when})\n💬 제주유흥도감 소통방에서 누구나 무료 참여!\n\n👑 새해 첫 행운의 주인공이 되어 보세요 🔥")
+            f"⏰ <b>오늘 {when}!</b>\n💬 제주유흥도감 소통방에서 누구나 무료 참여!\n\n👑 새해 첫 행운의 주인공이 되어 보세요 🔥")
 
 
 async def post(bot) -> None:
@@ -46,8 +47,9 @@ async def post(bot) -> None:
 
 async def tick(context) -> None:
     now = time.time()
-    if not GROUP or now >= END or kv_get("evad_off") == "1" or now - float(kv_get("evad_last") or 0) < EVERY:
+    if not GROUP or now >= END or kv_get("evad_off") == "1" or now - float(kv_get("evad_last") or 0) < EVERY and kv_get("evad_told") == WHEN:
         return
+    kv_set("evad_told", WHEN)  # 시간이 정해지면 2시간을 안 기다리고 바로 한 번
     try:
         await post(context.bot)
     except Exception as e:

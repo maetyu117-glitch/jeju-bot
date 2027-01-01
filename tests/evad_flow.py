@@ -12,7 +12,7 @@ E.setup(kv.get, kv.__setitem__, lambda t: t, lambda: None, say, 1, -7)
 ok = lambda c, n: print("OK " if c else "!!!", n)
 async def main():
     c = N(bot=Bot()); E.END = time.time() + 9e5
-    await E.tick(c); await E.tick(c); ok(len(sent) == 1, "처음 한 번만"); ok("추후 공지" in sent[0], "시간은 추후 공지")
+    await E.tick(c); await E.tick(c); ok(len(sent) == 1, "처음 한 번만"); ok("밤 8시 시작" in sent[0], "시간은 밤 8시")
     kv["evad_last"] = str(time.time() - 1.9 * 3600); await E.tick(c); ok(len(sent) == 1, "2시간 전에는 안 올림")
     kv["evad_last"] = str(time.time() - 2.01 * 3600); await E.tick(c); ok(len(sent) == 2 and gone == [1], "2시간 뒤 새로 올리고 예전 것 지움")
     await E.handle(N(), N(id=2), "이벤트공지", c.bot); ok(len(sent) == 2, "멤버는 못 씀")
