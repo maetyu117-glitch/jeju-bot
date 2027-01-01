@@ -26,11 +26,20 @@ def add(chat, user, what, gift) -> None:
     log.info("winner %s %s %s", user.id, what, gift)
 
 
-def _since():
+def got(chat):
+    """오늘 이미 상품을 받은 사람들 (명단을 비웠어도 기억함. 1조 달성은 따로)"""
+    return {r[0] for r in G.db.execute("SELECT DISTINCT user_id FROM winners WHERE chat_id=? AND ts>=? AND what!='1조 달성'", (chat, _noon()))}
+
+
+def _noon():
     """하루는 낮 12시에 바뀜 → 밤 이벤트가 자정을 넘겨도 한 명단."""
     n = dt.datetime.now(KST) - dt.timedelta(hours=12)
+    return n.replace(hour=12, minute=0, second=0, microsecond=0).timestamp()
+
+
+def _since():
     r = G.db.execute("SELECT v FROM kv WHERE k='win_clear'").fetchone()   # 방장이 명단을 비운 때 (기록은 남아서 되살릴 수 있음)
-    return max(n.replace(hour=12, minute=0, second=0, microsecond=0).timestamp(), float(r[0]) if r else 0)
+    return max(_noon(), float(r[0]) if r else 0)
 
 
 def text(chat) -> str:

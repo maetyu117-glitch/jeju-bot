@@ -313,6 +313,11 @@ async def _post_roster(bot, chat, d) -> None:
             pass
 
 
+def _got(chat):
+    import winners
+    return winners.got(chat)
+
+
 async def _join(q) -> None:
     chat, u, d = q.message.chat_id, str(q.from_user.id), _get(q.message.chat_id)
     if not d or str(d["id"]) != q.data[4:] or d["phase"] != "join":
@@ -321,6 +326,8 @@ async def _join(q) -> None:
         await q.answer("문제를 내는 방장은 참가할 수 없어요 🙅", show_alert=True)
     elif u in d["players"]:
         await q.answer("이미 참가하셨어요! 첫 문제를 기다려 주세요 🙌")
+    elif d["gift"] and int(u) in _got(chat):
+        await q.answer("오늘 이미 상품을 받으셨어요 🎁 이번엔 다른 분께 양보해 주세요!", show_alert=True)
     else:
         d["players"][u] = q.from_user.full_name[:20]
         _put(chat, d)
@@ -329,7 +336,9 @@ async def _join(q) -> None:
 
 async def _ask(bot, chat, d) -> None:
     first = not d["started"]
-    if first:   # 첫 문제: 참가 마감, 명단 확정
+    if first:   # 첫 문제: 참가 마감, 명단 확정 (쿠폰이면 오늘 이미 받은 사람은 뺌)
+        got = _got(chat) if d["gift"] else ()
+        d["players"] = {u: n for u, n in d["players"].items() if int(u) not in got} or d["players"]
         d.update(started=True, alive=dict(d["players"]), joined=len(d["players"]))
     d.update(no=d["no"] + 1, phase="ask", ans={}, shown=0, mid=0, ask=ASK, full=0, cur=d["queue"].pop(0), at=time.time() + 25)
     _put(chat, d)
