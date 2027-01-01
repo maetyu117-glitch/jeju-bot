@@ -7,7 +7,7 @@ def ok(c, n): print("OK " if c else "!!!", n); c or bad.append(n)
 G.db = db = __import__("bigdb").connect(":memory:"); bot.db = db
 mine = {"mission_cnt", "mission_done", "rain", "rain_pick", "delivery", "store", "heist", "heist_crew"}
 for n, q in sqlite3.connect(f"file:{bot.BASE}/jeju.db?mode=ro", uri=True).execute("SELECT name, sql FROM sqlite_master WHERE type='table' AND sql NOT NULL AND name NOT LIKE 'sqlite%'"): n in mine or db.execute(q)
-for _ in 1, 2: MI.setup(); R.setup(9); D.setup(9); S.setup(); X.setup()
+for _ in 1, 2: MI.setup(); R.setup(9); D.setup(9); S.setup(); X.setup(); __import__("comp").setup()
 class O:
     def __init__(s, **k): s.__dict__.update(k)
 U = {i: O(id=i, full_name=n, is_bot=False) for i, n in ((2, "가나"), (3, "다라"), (4, "마바"), (9, "방장"))}

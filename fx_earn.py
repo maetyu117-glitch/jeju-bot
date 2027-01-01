@@ -512,3 +512,44 @@ def heist(n, ok, gold, amt) -> bytes:
             _tag(fr, f"은행 털기 · {n}명")
             yield fr
     return encode(spread(frames, int((HEIST_REVEAL + 2.4) * FPS)))
+
+
+# ---------------------------------------------------------------- 콤프 카드
+METAL = (((214, 150, 100), (110, 62, 34)), ((226, 232, 242), (112, 122, 142)), ((255, 226, 130), (176, 116, 20)), ((196, 240, 240), (40, 110, 130)), ((196, 214, 255), (74, 50, 170)))
+
+
+def comp_card(lv, tier, who, pot, pct, p, nxt) -> bytes:
+    """등급 색 회원 카드. p 0~1 = 다음 등급까지"""
+    w, h = 1200, 720
+    a, b = METAL[lv]
+    im = _v((34, 28, 56), (12, 10, 22), w, h)
+    card = _v(a, b, 1100, 500)
+    sh = Image.new("L", (1100, 500))
+    sd = ImageDraw.Draw(sh)
+    for x, q, v in ((180, 150, 70), (420, 50, 50), (820, 210, 46)):
+        sd.polygon(((x, 0), (x + q, 0), (x + q - 260, 500), (x - 260, 500)), fill=v)
+    card.paste((255, 255, 255), (0, 0), sh.filter(ImageFilter.GaussianBlur(8)))
+    m = Image.new("L", (1100, 500))
+    ImageDraw.Draw(m).rounded_rectangle((0, 0, 1099, 499), 44, fill=255)
+    im.paste(card, (50, 40), m)
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle((50, 40, 1149, 539), 44, outline=(255, 250, 230), width=5)
+    dark = (30, 20, 34)
+    d.text((100, 104), "제주유흥도감 콤프", font=fx.ko(34), fill=dark, anchor="lm")
+    d.text((1100, 112), tier, font=fx.ko(66), fill=(255, 255, 255), anchor="rm", stroke_width=5, stroke_fill=dark)
+    d.rounded_rectangle((100, 168, 204, 244), 14, fill=(250, 220, 130), outline=dark, width=4)
+    d.line((100, 206, 204, 206), fill=dark, width=3)
+    d.line((152, 168, 152, 244), fill=dark, width=3)
+    d.text((100, 306), "쌓인 콤프", font=fx.ko(32), fill=dark, anchor="lm")
+    f = fx.ko(92)
+    while d.textlength(pot, font=f) > 980:
+        f = fx.ko(f.size - 4)
+    d.text((98, 384), pot, font=f, fill=(255, 255, 255), anchor="lm", stroke_width=6, stroke_fill=dark)
+    d.text((100, 486), f"{who}님", font=fx.ko(36), fill=dark, anchor="lm")
+    d.text((1100, 486), f"적립 {pct}", font=fx.ko(44), fill=(255, 255, 255), anchor="rm", stroke_width=4, stroke_fill=dark)
+    d.text((60, 590), f"다음 등급 {nxt}" if nxt else "최고 등급 달성!", font=fx.ko(32), fill=(240, 236, 250), anchor="lm")
+    d.text((1140, 590), f"{int(p * 100)}%", font=fx.ko(32), fill=(255, 226, 130), anchor="rm")
+    d.rounded_rectangle((60, 630, 1140, 666), 18, fill=(54, 46, 78))
+    if p > 0:
+        d.rounded_rectangle((60, 630, 60 + max(36, int(1080 * min(1, p))), 666), 18, fill=a)
+    return _jpg(im)

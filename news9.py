@@ -67,6 +67,9 @@ def note(chat, uid, kind, name="", amt=0, other=0, bet=0, shown=False, even=True
         if kind in ("game", "duel"):
             import wins
             wins.add(chat, uid, "대결" if kind == "duel" else name, amt, bet, other, shown, even)
+            if kind == "game":
+                import comp
+                comp.add(chat, uid, bet, amt)
             import mission
             mission.played(chat, uid, "대결" if kind == "duel" else name)
             if kind == "duel":
