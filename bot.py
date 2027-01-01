@@ -966,6 +966,9 @@ async def post_init(app: Application) -> None:
 async def log_update(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     c = update.effective_chat
     log.debug("update chat=%s type=%s", c.id if c else None, c.type if c else None)
+    if update.message and c:
+        import holdem
+        holdem.seen(c.id, update.message.message_id)
 
 
 _answer, _answering = CallbackQuery.answer, set()

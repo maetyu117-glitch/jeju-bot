@@ -28,13 +28,15 @@ LOBBY, TURN, RUN = 120, 45, 4      # 모집 · 한 사람 차례 · 올인 뒤 �
 WORDS = r"(?:텍사스\s*)?홀덤|포커"
 rng = random.SystemRandom()
 _want, _busy = set(), set()
+_seen, _moved = {}, {}            # 방 → 마지막 글 번호 · 마지막으로 아래로 내린 때
+PUSH, GAP = 4, 12                 # 글이 이만큼 쌓이면 테이블을 맨 아래로 (너무 자주는 안 함, 초)
 
 HELP = ("🃏 <b>텍사스 홀덤</b> <i>(게임머니)</i>\n\n"
         "┣ <b>.홀덤 100000</b> 참가비를 정하고 자리 열기 (2~7명)\n"
         "┣ <b>참가하기</b> 버튼 → 모두 앉으면 <b>바로 시작</b>\n"
         "┣ 🂠 <b>내 카드 보기</b> 누르면 <b>나한테만</b> 보여요\n"
         "┣ 내 차례에 <b>폴드 · 체크 · 콜 · 레이즈 · 올인</b>\n"
-        "┗ .홀덤 을 다시 치면 테이블이 맨 아래로 와요\n\n"
+        "┗ 테이블이 채팅에 밀리면 알아서 맨 아래로 내려와요\n\n"
         "🏆 <b>족보 (높은 순서)</b>\n로열 플러시 &gt; 스트레이트 플러시 &gt; 포카드 &gt; 풀하우스 &gt; 플러시 &gt; 스트레이트 &gt; 트리플 &gt; 투페어 &gt; 원페어 &gt; 하이카드\n\n"
         f"<i>내 카드 2장 + 바닥 5장 중 가장 좋은 5장으로 겨뤄요. 차례마다 {TURN}초, 안 누르면 체크나 폴드로 넘어가요.\n"
         "올인 승부가 되면 남은 사람 패를 모두 공개해요. 판이 끝나면 남은 칩은 바로 지갑으로 돌아가요. 떼는 돈은 없어요. 홀덤으로 딴 돈은 1조 이벤트에서 빼고 세요.</i>")
@@ -397,6 +399,23 @@ def touch(bot, gid) -> None:
         asyncio.ensure_future(_paint(bot, gid))
 
 
+def seen(chat, mid) -> None:
+    """방에 올라온 글 번호 (bot.log_update 가 부름)"""
+    if mid > _seen.get(chat, 0):
+        _seen[chat] = mid
+
+
+def pushed(st) -> bool:
+    """채팅에 밀려 올라갔나. 결과는 한 줄만 밀려도 아래에 새로"""
+    up = _seen.get(st["chat"], 0) - st["mid"] if st["mid"] else 0
+    return up >= 1 if st["phase"] == "done" else up >= PUSH and time.time() - _moved.get(st["chat"], 0) > GAP
+
+
+def _down(st) -> None:
+    st["old"], st["mid"], _moved[st["chat"]] = st["mid"], 0, time.time()
+    _save(st)
+
+
 async def _paint(bot, gid) -> None:
     import fx_holdem
     try:
@@ -405,6 +424,8 @@ async def _paint(bot, gid) -> None:
             st = _load(gid)
             if not st:
                 return
+            if pushed(st):
+                _down(st)
             cap, buttons = G.prem_fn(text(st)), kb(st)
             try:
                 img = await asyncio.to_thread(fx_holdem.table, st)
@@ -455,6 +476,8 @@ async def tick(context) -> None:
                 _drop(st["id"])
                 continue
         elif now < st["end"]:
+            if pushed(st):          # 기다리는 동안 밀려 올라갔으면 내림
+                touch(context.bot, st["id"])
             continue
         elif st["phase"] == "lobby":
             if len(st["ps"]) >= 2:
@@ -497,9 +520,8 @@ async def handle(msg, user, cmd) -> bool:
         return False
     chat, st = msg.chat_id, _table(msg.chat_id)
     if st:                       # 이미 열린 자리 → 맨 아래로 다시 올림
-        if time.time() - st.get("moved", 0) > 15 and st["mid"]:
-            st["old"], st["mid"], st["moved"] = st["mid"], 0, time.time()
-            _save(st)
+        if time.time() - _moved.get(chat, 0) > 5 and st["mid"]:
+            _down(st)
             touch(msg.get_bot(), st["id"])
         return True
     buyin = G.parse_amount(m[1], G.balance(chat, user)) if m[1] else BASE

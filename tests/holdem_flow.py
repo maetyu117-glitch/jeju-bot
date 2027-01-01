@@ -81,6 +81,13 @@ async def play():
     st = H._table(A); st["end"] = 0; H._save(st); await H.tick(ctx); await asyncio.sleep(1.5); ok(bal(5) == 10**6 and "돌려" in log_[-1][1] and not H._table(A), "혼자면 닫고 돌려줌")
     H.press(A, U[5], "again", "50000", 0); H.press(A, U[6], "again", "50000", 0); st = H._table(A); ok(len(st["ps"]) == 2, "한 판 더"); st["end"] = 0; H._save(st); await H.tick(ctx); st = H._table(A); ok(st["phase"] == "play", "시간 되면 자동 시작"); st["end"] = 0; H._save(st); H.setup(); ok(H._table(A)["end"] > time.time() + 20, "봇이 다시 켜지면 시간을 더 줌"); st = H._table(A); st["end"] = 0; H._save(st); await H.tick(ctx); await asyncio.sleep(2); ok(not H._table(A) and sum(bal(i) for i in (5, 6)) == 2 * 10**6, "시간이 지나면 폴드")
 asyncio.run(play())
+async def slide():
+    ctx = N(bot=B()); rich(); H._seen.clear(); H._moved.clear(); st = H.new_table(A, 100000); H.sit(st, U[1]); H.sit(st, U[2]); H.begin(st); g = st["id"]; H.touch(ctx.bot, g); await asyncio.sleep(1.2); m = H._load(g)["mid"]
+    async def chat(k):
+        B.n += k; await bot.log_update(N(effective_chat=N(id=A, type="supergroup"), message=N(message_id=B.n)), None); await H.tick(ctx); await asyncio.sleep(1.2)
+    await chat(3); ok(H._load(g)["mid"] == m, "조금 밀린 건 그대로"); await chat(2); m2 = H._load(g)["mid"]; ok(m2 > m and log_[-1] == ("지움", m), "많이 밀리면 맨 아래로, 옛 화면은 지움"); await chat(9); ok(H._load(g)["mid"] == m2, "너무 자주는 안 내림"); H._moved.clear(); await H.tick(ctx); await asyncio.sleep(1.2); ok(H._load(g)["mid"] > m2, "잠시 뒤 내림")
+    B.n += 1; H.seen(A, B.n); st = H._load(g); w = st["ps"][st["turn"]]["id"]; H.press(A, U[w], "f", g, st["n"]); H.touch(ctx.bot, g); await asyncio.sleep(1.2); ok([x[0] for x in log_[-2:]] == ["보냄", "지움"] and "팟" in log_[-2][1] and not H._load(g), "결과는 맨 아래에 새로")
+asyncio.run(slide())
 # 1조 이벤트에서 빼기
 rich(6 * 10**11); st = H.new_table(A, 6 * 10**11); H.sit(st, U[1]); H.sit(st, U[2]); H.begin(st); H.act(st, "a"); H.act(st, "c")
 while st["phase"] == "play": H._street(st)
