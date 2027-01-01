@@ -31,7 +31,11 @@ R._kv("rooms:game", B); R._apply(); bot.GROUP_ID = A; bot.GROUP_URL = "https://t
 k = str(txt(bot.notice_kb())); ok("+x1002" in k and "+x1003" in k and "일터" not in k and "출석" in k, "공지 버튼: 게임방·스포츠방, 막힌 게임 버튼은 뺌"); print(txt(bot.game_kb(A)))
 k = str(txt(bot.game_kb(B))); ok("일터" in k and "+x1002" not in k and "+x1003" in k and "+main" in k, "게임방 메뉴: 게임 그대로 + 스포츠방·소통방"); ok("+x1002" in str(txt(bot.welcome_kb(A))), "환영 글 버튼")
 import sports as Z; Z.links[:] = [("소통방", "https://t.me/+main")]; ok("+x1002" in str(txt(Z._kb())), "스포츠방 글에도 게임방 버튼"); ok(all(P.passes(b[1]) for r in txt(bot.game_kb(A))[1:] for b in r), "소통방 메뉴 버튼은 다 됨")
-go(9, "게임켜기"); ok("일터" in str(txt(bot.game_kb(A))), "다시 켜면 게임 버튼도 돌아옴")
+import mission as Mi, loan as L; sent = []
+async def sm(c, t, **k): sent.append(c)
+Mi.news = lambda d, c: "미션" if c == A and not sent else ""; run(Mi.tick(N(bot=N(send_message=sm), job=N(data=A)))); ok(sent == [B], "미션 알림은 게임방에"); ok(R.where(A, 77) == B and R.play(A) == B and R.play(B) == B, "업적·대출·1조 글도 게임방에")
+said.clear(); db.execute("CREATE TABLE IF NOT EXISTS users(chat_id, user_id)"); ok(P.closed(A) and not P.free("미션") and not P.free("업적"), "소통방에서 .미션 을 치면 게임방 안내")
+go(9, "게임켜기"); ok("일터" in str(txt(bot.game_kb(A))), "다시 켜면 게임 버튼도 돌아옴"); ok(R.play(A) == A, "다시 켜면 미션 알림도 소통방에")
 ic = [(b.text, b.api_kwargs.get("style"), bool(b.api_kwargs.get("icon_custom_emoji_id"))) for kb in (run(R.doors(T())), bot.game_kb(B), Z._kb()) for r in kb.inline_keyboard for b in r if b.url]; ok(all(x[1] and x[2] for x in ic), "방 버튼은 모두 색 + 프리미엄 아이콘"); print(ic)
 async def gc_test():
     import gc

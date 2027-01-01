@@ -53,8 +53,16 @@ def seen(chat, uid) -> None:
     last[uid] = chat
 
 
+def play(chat) -> int:
+    """저절로 나오는 게임 글(미션·대출·업적)을 올릴 방: 게임을 게임방으로 옮겼으면 게임방"""
+    import pause
+    return pause.moved(chat) or chat
+
+
 def where(chat, uid) -> int:
     """이 사람에게 할 말을 올릴 방"""
+    if play(chat) != chat:
+        return play(chat)
     return last.get(uid, chat) if chat == MAIN and ours(last.get(uid, chat)) else chat
 
 

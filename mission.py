@@ -8,6 +8,7 @@ import random
 
 import fast
 import games as G
+import rooms
 
 log = logging.getLogger("jejubot")
 KST = dt.timezone(dt.timedelta(hours=9))
@@ -100,7 +101,7 @@ async def tick(context) -> None:
         text = news(day, context.job.data)
         if text:
             try:
-                await fast.patient(lambda: context.bot.send_message(context.job.data, G.prem_fn(text), parse_mode="HTML", disable_notification=True))
+                await fast.patient(lambda: context.bot.send_message(rooms.play(context.job.data), G.prem_fn(text), parse_mode="HTML", disable_notification=True))
             except Exception as e:
                 log.warning("mission tell failed: %r", e)
 

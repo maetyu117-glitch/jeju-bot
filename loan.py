@@ -15,6 +15,7 @@ import uuid
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
 import games as G
+import rooms
 import salary
 from duel import _User, short
 
@@ -382,6 +383,6 @@ def collect(now=None) -> list:
 async def tick(context) -> None:
     for chat, text in collect():
         try:
-            await context.bot.send_message(chat, G.prem_fn(text), parse_mode="HTML")
+            await context.bot.send_message(rooms.play(chat), G.prem_fn(text), parse_mode="HTML")
         except Exception as e:
             log.warning("loan notice failed: %r", e)
