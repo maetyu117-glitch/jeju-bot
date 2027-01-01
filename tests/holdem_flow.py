@@ -52,7 +52,7 @@ st = table(3); a, b, c = st["ps"]; st["turn"] == 0 or bad.append("셋"); b["stac
 b2 = st["ps"][st["turn"]]; H.act(st, "c"); ok(st["ps"][st["turn"]] is a and H.raises(st, a) != [], "제대로 된 올인이면 다시 올릴 수 있음")
 st = table(3); a, b, c = st["ps"]; b["stack"] = 9500; H.act(st, "r"); H.act(st, "a"); H.act(st, "c"); ok(st["cur"] == 12000 and st["ps"][st["turn"]] is a and H.raises(st, a) == [] and H.need(st, a) == 2000, "모자란 올인 뒤엔 콜이나 폴드만")
 # 버튼
-rich(); st = H.new_table(A, 100000); H.sit(st, U[1]); g = st["id"]; P = lambda i, k, n=0: H.press(A, U[i], k, g, n)
+H._last.clear(); rich(); st = H.new_table(A, 100000); H.sit(st, U[1]); g = st["id"]; P = lambda i, k, n=0: H.press(A, U[i], k, g, n)
 ok("한 명 더" in P(1, "go")[0] and "먼저" in P(2, "go")[0], "혼자는 시작 못 함"); P(2, "join"); P(2, "join"); P(3, "join"); ok(len(H._load(g)["ps"]) == 3 and bal(2) == 900000, "한 번만 앉음"); P(3, "out"); ok(bal(3) == 10**6, "나가면 참가비 돌려줌")
 db.execute("UPDATE wallet SET points=5 WHERE user_id=4"); ok(P(4, "join")[1] and bal(4) == 5, "돈이 모자라면 못 앉음"); P(1, "go"); st = H._load(g); who = st["ps"][st["turn"]]["id"]; other = 3 - who
 s = P(who, "see"); mine = H.seat(st, who)["cards"]; ok(s[1] and all(H.face(x) in s[0] for x in mine) and not all(H.face(x) in s[0] for x in H.seat(st, other)["cards"]) and len(s[0]) <= 200, "내 카드는 나만 (창)"); print(s[0])
@@ -106,4 +106,12 @@ if D:
         while st["phase"] == "play": H._street(st) if st["turn"] < 0 else H.act(st, "c")
         open(f"{D}/hd_{nm}2.jpg", "wb").write(fx_holdem.table(st))
     st = H.new_table(A, 100000); H.sit(st, U[1]); H.sit(st, U[2]); H.sit(st, U[3]); open(f"{D}/hd_l.jpg", "wb").write(fx_holdem.table(st))
+db.execute("DELETE FROM kv WHERE k LIKE 'holdem:%'"); rich(); H._last[A] = ({1, 2}, time.time())
+H.press(A, U[1], "again", "100000", 0); ok(H._table(A)["phase"] == "lobby", "한 명만 누르면 기다림"); H.press(A, U[3], "again", "100000", 0); ok(H._table(A)["phase"] == "lobby", "다른 사람이 섞이면 기다림")
+db.execute("DELETE FROM kv WHERE k LIKE 'holdem:%'"); H.press(A, U[1], "again", "100000", 0); H.press(A, U[2], "again", "100000", 0); st = H._table(A); ok(st["phase"] == "play", "같이 친 사람이 다 누르면 바로 시작")
+p = st["ps"][st["turn"]]; u = next(x for x in U.values() if x.id == p["id"]) if isinstance(U, dict) else next(x for x in U if x and x.id == p["id"]); n0 = st["n"]
+ok("화면이" in H.press(A, u, "c", st["id"], n0 - 1)[0] and H._load(st["id"])["n"] == n0, "늦은 화면의 콜은 안 받음"); ok(H.press(A, u, "f", st["id"], n0 - 1)[0] == "폴드", "늦은 화면의 폴드는 받음")
+for s_ in range(4):
+    ps = [{"id": 1, "fold": False, "cards": [[14, "♠"], [14, "♥"]]}, {"id": 2, "fold": False, "cards": [[7, "♣"], [2, "♦"]]}, {"id": 3, "fold": True, "cards": [[9, "♣"], [9, "♦"]]}]
+    o = H.odds({"id": "x", "street": s_, "ps": ps, "board": [[10, "♠"], [9, "♥"], [3, "♣"], [5, "♦"], [13, "♣"]][:[0, 3, 4, 5][s_]]}); ok((o == {}) if s_ == 3 else (o[1] > 75 and 99 <= o[1] + o[2] <= 101 and 3 not in o), f"이길 확률 {o}")
 print("문제", len(bad), bad)

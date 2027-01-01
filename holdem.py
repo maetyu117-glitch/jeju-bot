@@ -28,6 +28,7 @@ LOBBY, TURN, RUN = 120, 45, 4      # 모집 · 한 사람 차례 · 올인 뒤 �
 WORDS = r"(?:텍사스\s*)?홀덤|포커"
 rng = random.SystemRandom()
 _want, _busy = set(), set()
+_last = {}                        # 방 → 방금 끝난 판의 사람들 (다 다시 앉으면 바로 시작)
 _seen, _moved = {}, {}            # 방 → 마지막 글 번호 · 마지막으로 아래로 내린 때
 PUSH, GAP = 4, 12                 # 글이 이만큼 쌓이면 테이블을 맨 아래로 (너무 자주는 안 함, 초)
 
@@ -36,6 +37,7 @@ HELP = ("🃏 <b>텍사스 홀덤</b> <i>(게임머니)</i>\n\n"
         "┣ <b>참가하기</b> 버튼 → 모두 앉으면 <b>바로 시작</b>\n"
         "┣ 🂠 <b>내 카드 보기</b> 누르면 <b>나한테만</b> 보여요\n"
         "┣ 내 차례에 <b>폴드 · 체크 · 콜 · 레이즈 · 올인</b>\n"
+        "┣ 같이 친 사람이 모두 <b>한 판 더</b>를 누르면 바로 다음 판\n"
         "┗ 테이블이 채팅에 밀리면 알아서 맨 아래로 내려와요\n\n"
         "🏆 <b>족보 (높은 순서)</b>\n로열 플러시 &gt; 스트레이트 플러시 &gt; 포카드 &gt; 풀하우스 &gt; 플러시 &gt; 스트레이트 &gt; 트리플 &gt; 투페어 &gt; 원페어 &gt; 하이카드\n\n"
         f"<i>내 카드 2장 + 바닥 5장 중 가장 좋은 5장으로 겨뤄요. 차례마다 {TURN}초, 안 누르면 체크나 폴드로 넘어가요.\n"
@@ -68,6 +70,31 @@ def five(cs):
 def best(cs):
     """5~7장 중 가장 좋은 5장"""
     return max((five(c) for c in itertools.combinations(cs, 5)))
+
+
+def used(cs):
+    """족보를 만든 5장 (결과 화면에서 금테를 두름)"""
+    return max(itertools.combinations(cs, 5), key=five)
+
+
+def odds(st) -> dict:
+    """올인 승부에서 이길 확률(%) {사람: 숫자}. 모두에게 공개된 카드만 보고 셈 (폴드한 사람 패·남은 덱은 안 씀)"""
+    live = [p for p in st["ps"] if not p["fold"] and p["cards"]]
+    left = 5 - len(st["board"])
+    if len(live) < 2 or not left:
+        return {}
+    known = {tuple(c) for p in live for c in p["cards"]} | {tuple(c) for c in st["board"]}
+    deck = [(r, s) for r in range(2, 15) for s in SUITS if (r, s) not in known]
+    r = random.Random(st["id"] + str(st["street"]))
+    runs = [(c,) for c in deck] if left == 1 else [r.sample(deck, left) for _ in range(360)]
+    got = Counter()
+    for more in runs:
+        sc = {p["id"]: best(p["cards"] + st["board"] + list(more)) for p in live}
+        top = max(sc.values())
+        win = [u for u, v in sc.items() if v == top]
+        for u in win:
+            got[u] += 1 / len(win)
+    return {p["id"]: round(got[p["id"]] * 100 / len(runs)) for p in live}
 
 
 def label(cs) -> str:
@@ -132,6 +159,12 @@ def _refund(st, why) -> None:
         G.add_points(st["chat"], p["id"], st["buyin"])
     st["phase"], st["why"], st["end"] = "cancel", why, time.time()
     _save(st)
+
+
+def ready(st) -> bool:
+    """자리가 꽉 찼거나, 방금 같이 친 사람이 모두 다시 앉았으면 기다리지 않고 시작"""
+    ids, ts = _last.get(st["chat"], (set(), 0))
+    return len(st["ps"]) >= SEATS or (len(ids) > 1 and time.time() - ts < 180 and {p["id"] for p in st["ps"]} == ids)
 
 
 # ---------------------------------------------------------------- 진행
@@ -292,6 +325,7 @@ def _finish(st) -> None:
         except Exception as e:
             log.warning("holdem record failed: %r", e)
     st.update(phase="done", turn=-1, deck=[], end=time.time())
+    _last[st["chat"]] = ({p["id"] for p in ps}, time.time())
     _save(st)
     log.info("holdem end %s pot=%s", st["id"], pot(st))
 
@@ -428,7 +462,9 @@ async def _paint(bot, gid) -> None:
                 _down(st)
             cap, buttons = G.prem_fn(text(st)), kb(st)
             try:
+                t0 = time.time()
                 img = await asyncio.to_thread(fx_holdem.table, st)
+                t1, held = time.time(), 0.0
                 for k in range(4):
                     try:
                         if st["mid"]:
@@ -447,7 +483,11 @@ async def _paint(bot, gid) -> None:
                         break
                     except RetryAfter as e:
                         w = e.retry_after
-                        await asyncio.sleep(float(w.total_seconds() if hasattr(w, "total_seconds") else w) + .5)
+                        w = float(w.total_seconds() if hasattr(w, "total_seconds") else w) + .3
+                        held += w
+                        await asyncio.sleep(w)
+                        if gid in _want:      # 기다리는 사이 판이 바뀌었으면 옛 화면은 건너뛰고 지금 화면을 보냄
+                            break
                     except Exception as e:
                         if "not modified" in str(e):
                             break
@@ -457,12 +497,14 @@ async def _paint(bot, gid) -> None:
                         elif k == 2:
                             raise
                         await asyncio.sleep(1)
+                if time.time() - t0 > 2:
+                    log.info("holdem slow paint %.1f초 (그림 %.1f · 텔레그램 대기 %.1f)", time.time() - t0, t1 - t0, held)
             except Exception as e:
                 log.warning("holdem screen gave up: %r", e)
             if st["phase"] in ("done", "cancel") and gid not in _want:
                 _drop(gid)
                 return
-            await asyncio.sleep(.7)
+            await asyncio.sleep(.3)
     finally:
         _busy.discard(gid)
 
@@ -553,7 +595,7 @@ def press(chat, user, k, gid, n):
             return no, True, None
         st = st or new_table(chat, buyin)
         sit(st, user)
-        if len(st["ps"]) >= SEATS:
+        if ready(st):
             begin(st)
         return "앉았어요! 🃏", False, st["id"]
     st = _load(gid)
@@ -570,7 +612,7 @@ def press(chat, user, k, gid, n):
             if no:
                 return no, True, None
             sit(st, user)
-            if len(st["ps"]) >= SEATS:
+            if ready(st):
                 begin(st)
             return "앉았어요! 🃏", False, gid
         if not p:
@@ -598,7 +640,7 @@ def press(chat, user, k, gid, n):
         return mine(st, p), True, None
     if st["turn"] < 0 or st["ps"][st["turn"]] is not p:
         return "아직 내 차례가 아니에요 ⏳", False, None
-    if n != st["n"]:
+    if n != st["n"] and not (k == "f" or k == "c" and not need(st, p)):   # 폴드·체크는 화면이 늦어도 뜻이 같으니 받음
         return "화면이 바뀌었어요. 다시 눌러 주세요", False, None
     if not act(st, k):
         return "지금은 할 수 없어요", False, None

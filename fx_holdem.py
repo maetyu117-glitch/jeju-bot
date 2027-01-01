@@ -68,6 +68,13 @@ def _back(w, h):
     return C._card_back((w, h)).convert("RGBA")
 
 
+@functools.lru_cache(4)
+def _shade(w, h):
+    m = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(m).rounded_rectangle((0, 0, w - 1, h - 1), 12, fill=120)
+    return m
+
+
 def _text(d, xy, t, size, w, fill, **k):
     f = fx.ko(size)
     while size > 16 and d.textlength(t, font=f) > w:
@@ -101,7 +108,12 @@ def _bubble(d, t):
 def table(st) -> bytes:
     im = _bg().copy()
     d = ImageDraw.Draw(im)
+    import holdem
     lobby, done, run = st["phase"] in ("lobby", "cancel"), st["phase"] == "done", st["phase"] == "play" and st.get("run")
+    wins = [p for p in st["ps"] if done and p["win"] and p["cards"] and len(st["board"]) == 5]
+    gold = {tuple(c) for p in wins for c in holdem.used(p["cards"] + st["board"])}   # 이긴 족보 5장
+    fresh = {1: (0, 1, 2), 2: (3,), 3: (4,)}.get(st["street"], ()) if run or st.get("said") == len(st["board"]) else ()
+    odds = holdem.odds(st) if run else {}
     if lobby:
         _text(d, (600, 370), "텍사스 홀덤", 92, 640, GOLD)
         _text(d, (600, 450), f"참가비 {st['buyin']:,}원", 46, 640, WHITE)
@@ -111,10 +123,17 @@ def table(st) -> bytes:
         for i in range(5):
             x = 282 + i * 128
             if i < len(st["board"]):
-                im.paste(_card(*st["board"][i], 120, 168), (x, 368), _card(*st["board"][i], 120, 168))
+                c, hit = st["board"][i], tuple(st["board"][i]) in gold
+                y = 356 if hit else 368
+                im.paste(_card(*c, 120, 168), (x, y), _card(*c, 120, 168))
+                if hit:
+                    d.rounded_rectangle((x - 4, y - 4, x + 123, y + 171), 14, outline=GOLD, width=7)
+                elif gold:
+                    im.paste((6, 40, 28), (x, y), _shade(120, 168))
+                elif not done and i in fresh:   # 방금 깐 카드
+                    d.rounded_rectangle((x - 4, y - 4, x + 123, y + 171), 14, outline=(120, 226, 255), width=5)
             else:
                 d.rounded_rectangle((x, 368, x + 120, 536), 12, outline=(64, 150, 108), width=3)
-    import holdem
     _bubble(d, holdem.dealer(st))
     for i, (p, s) in enumerate(zip(st["ps"], USE[max(1, len(st["ps"]))])):
         x, y, w = SLOT[s]
@@ -123,6 +142,8 @@ def table(st) -> bytes:
             for k in (0, 1):
                 c = _hole(*p["cards"][k]) if (done or run) and p["cards"] else _back(92, 129)
                 im.paste(c, (int(x - 96 + k * 100), y), c)
+                if done and p["cards"] and tuple(p["cards"][k]) in gold:
+                    d.rounded_rectangle((x - 99 + k * 100, y - 3, x - 2 + k * 100, y + 131), 12, outline=GOLD, width=6)
         top = y + 104
         box = (x - w / 2, top, x + w / 2, top + 96)
         d.rounded_rectangle(box, 22, fill=(92, 66, 8) if win else (16, 20, 30) if not p["fold"] else (34, 36, 42), outline=GOLD if on or win else (84, 92, 108), width=7 if on or win else 3)
@@ -144,6 +165,9 @@ def table(st) -> bytes:
                 t = f"{t} {p['bet']:,}".strip()
         if run and not p["fold"]:
             t, c = holdem.label(p["cards"] + st["board"]), (176, 40, 60)
+            if p["id"] in odds:
+                t = f"{t} · {odds[p['id']]}%"
+                c = (24, 130, 80) if odds[p["id"]] == max(odds.values()) else (120, 50, 62)
         if t:
             _pill(d, x, py, t, c, top=w)
     out = io.BytesIO()
