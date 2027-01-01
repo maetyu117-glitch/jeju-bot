@@ -9,7 +9,7 @@ import games as G
 log = logging.getLogger("jejubot")
 MARK = "season:2"
 COPY = ("wallet", "holdings", "loans", "party", "fight_bet", "work", "work_gear", "assets", "daylog")
-OLD_KV = ("clip:", "duel:", "loanq:", "bj:", "hilo:", "pearlpot:", "event_pot:", "stock:")  # 옛 금액이 들어 있는 것
+OLD_KV = ("clip:", "duel:", "loanq:", "bj:", "hilo:", "holdem:", "pearlpot:", "event_pot:", "stock:")  # 옛 금액이 들어 있는 것
 
 
 def start() -> bool:

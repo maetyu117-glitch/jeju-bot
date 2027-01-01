@@ -42,6 +42,7 @@ GAME_HELP = ("🎰 <b>제주유흥도감 포인트 게임</b>\n"
              "🎱 .8 플 1000 · .8 뱅 1000 · .8 타이 · .8 플페어 · .8 뱅페어  (8바카라: 뱅커 첫 장이 항상 8 · x2.48 / x1.62 / x10 / x12 / x11)\n"
              "🐉 .드래곤 10000 · .타이거 10000 · .드타 타이 10000  (x2 / 타이 x12)\n"
              "🎴 .하이로우 10000  (다음 카드 높을까 낮을까, 맞힐수록 배수가 쌓임)\n"
+             "🃏 .홀덤 100000  (여러 명이 같이 치는 텍사스 홀덤 · .홀덤방법)\n"
              "🎡 .룰렛 빨강 10000 · .룰렛 검정 · .룰렛 7  (x2 / 숫자 x36)\n"
              "🎰 .슬롯 10000  (최대 x50)\n"
              "🌊 .해녀 100000  (해녀 대박 슬롯: 당첨 길 최대 7,776개 · 연쇄 · 배수 해녀 최대 x50 · 진주 5개면 진주 모으기)\n"
@@ -1179,6 +1180,9 @@ async def handle(msg, user, text=None) -> bool:
         return True
     import hilo
     if await hilo.handle(msg, user, text):
+        return True
+    import holdem
+    if await holdem.handle(msg, user, text):
         return True
     if "".join(t) in ("잭팟", "공동잭팟", "해녀잭팟"):
         import pearl

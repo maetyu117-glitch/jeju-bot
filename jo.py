@@ -122,7 +122,7 @@ async def _post(bot, uid, name) -> None:
             log.warning("jo text failed: %r", e2)
     u = G.db.execute("SELECT SUM(CASE WHEN user_id=? THEN amt ELSE -amt END), COUNT(*) FROM daylog WHERE chat_id=? AND kind='duel' AND (user_id=? OR other=?)", (uid, MAIN, uid, uid)).fetchone()
     loans = G.db.execute("SELECT COUNT(*) FROM loans WHERE chat_id=? AND user_id=?", (MAIN, uid)).fetchone()[0]
-    got = G.db.execute("SELECT COUNT(*) FROM jo_gift WHERE taker=?", (uid,)).fetchone()[0]
+    got = G.db.execute("SELECT COUNT(*) FROM jo_gift WHERE taker=? AND giver!=0", (uid,)).fetchone()[0]
     memo = (f"🎁 <b>1조 달성 · 쿠폰 보낼 분</b>\n{who} ({no}번째, 남은 자리 {left}명)\n<b>{GIFT}</b>\n\n🔎 <b>확인하실 것</b>\n"
             f"┣ 받은 선물 <b>{got}번</b> · 보낸 것 빼고 {G.fmt(given(uid))} <i>(1조에서 이미 뺌)</i>\n┣ 빌린 적 <b>{loans}번</b> · 안 갚은 빚 {G.fmt(debt(uid))} <i>(이미 뺌)</i>\n"
             f"┗ 최근 8일 1:1 대결 <b>{u[1]}판</b> · 딴 돈 {G.fmt(u[0] or 0)}\n\n<i>부계정이면 그분 글에 답장으로 .1조취소 → 자리가 다시 열려요.</i>")
