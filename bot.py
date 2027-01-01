@@ -308,18 +308,18 @@ def room_row(chat=0) -> list:
     row = []
     g = rooms.url("game") if chat != rooms.game() else ""
     if g:
-        row.append(btn("🎰 게임방", g, "🎰", style="danger"))
+        row.append(rooms.button("게임방 입장", g, "🎮", "danger"))
     if rooms.url("sports"):
-        row.append(btn("⚽ 스포츠방", rooms.url("sports"), "⚽", style="success"))
+        row.append(rooms.button("스포츠방 입장", rooms.url("sports"), "⚽", "success"))
     if chat and chat == rooms.game() and GROUP_URL:
-        row.append(btn("💬 소통방", GROUP_URL, "💬"))
+        row.append(rooms.button("소통방 가기", GROUP_URL, "💬", "primary"))
     return [row] if row else []
 
 
 def game_rows(chat=0) -> list:
     if pause.moved(chat or GROUP_ID) and chat != rooms.game():   # 게임을 게임방으로 옮겼으면 소통방에서 되는 것만
-        return [[cbtn("📅 출석", "g:출석", "📅", "success"), cbtn("🔮 운세", "g:운세", "🔮", "primary"), cbtn("📰 뉴스", "g:뉴스", "📰", "primary")],
-                [cbtn("👤 내정보", "g:내정보", "👤"), cbtn("🏆 랭킹", "g:랭킹", "🏆", "danger"), cbtn("💰 지갑", "g:지갑", "💰")]] + room_row(chat)
+        return room_row(chat) + [[cbtn("✅ 출석", "g:출석", "✅", "success"), cbtn("🔮 운세", "g:운세", "🔮", "primary"), cbtn("📰 뉴스", "g:뉴스", "📰", "primary")],
+                                 [cbtn("👤 내정보", "g:내정보", "👤", "primary"), cbtn("🏆 랭킹", "g:랭킹", "🏆", "danger"), cbtn("💰 지갑", "g:지갑", "💰", "success")]]
     return [[cbtn("📅 출석", "g:출석", "📅", "success"), cbtn("🔮 운세", "g:운세", "🔮", "primary"),
              cbtn("📰 뉴스", "g:뉴스", "📰", "primary")],
             [cbtn("👤 내정보", "g:내정보", "👤"), cbtn("🏆 랭킹", "g:랭킹", "🏆", "danger")],

@@ -72,6 +72,13 @@ async def link(bot, chat) -> str:
     return _kv(f"rooms:link:{chat}", u)
 
 
+def button(text, u, emoji, style):
+    """색 버튼 + 프리미엄 이모지 아이콘 (등록된 이모지가 아니면 그냥 글자로)"""
+    from telegram import InlineKeyboardButton
+    m = re.search(r'emoji-id="(\d+)"', G.prem_fn(emoji) if G.prem_fn else "")
+    return InlineKeyboardButton(text if m else f"{emoji} {text}", url=u, api_kwargs=dict({"style": style}, **({"icon_custom_emoji_id": m[1]} if m else {})))
+
+
 def url(which) -> str:
     """적어 둔 들어가는 주소 (기다림 없음). which = 'game' | 'sports'"""
     chat = game() if which == "game" else int(_kv("sports:room") or 0)
@@ -87,13 +94,13 @@ async def links(bot) -> None:
 
 async def doors(bot, only=None):
     """방 들어가기 버튼 (연결된 방만)"""
-    from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup as K
+    from telegram import InlineKeyboardMarkup as K
     got = []
-    for name, chat in (("🎰 게임방 들어가기", game()), ("⚽ 스포츠방 들어가기", int(_kv("sports:room") or 0))):
+    for name, chat in ((("게임방 들어가기", "🎮", "danger"), game()), (("스포츠방 들어가기", "⚽", "success"), int(_kv("sports:room") or 0))):
         if chat and (only is None or chat == only):
             u = await link(bot, chat)
             if u:
-                got.append([B(name, url=u)])
+                got.append([button(name[0], u, *name[1:])])
     return K(got) if got else None
 
 

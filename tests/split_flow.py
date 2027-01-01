@@ -6,7 +6,7 @@ import bot, bigdb, games as G, rooms as R, pause as P, holdem
 from telegram.ext import ApplicationHandlerStop
 bad, said, made = [], [], []
 def ok(c, n): print("OK " if c else "!!!", n); c or bad.append(n)
-G.db = db = bigdb.connect(":memory:"); bot.db = db; db.execute("CREATE TABLE kv(k TEXT PRIMARY KEY, v TEXT)")
+G.db = db = bigdb.connect(":memory:"); bot.db = db; G.prem_fn = bot.prem; db.execute("CREATE TABLE kv(k TEXT PRIMARY KEY, v TEXT)")
 A, B, S = -1001, -1002, -1003; R.setup(A, 9); P.setup(9); P.SHOW = 0; holdem._table = lambda c: None; run = asyncio.run
 async def say(m, t, **k): said.append((m.chat_id, t, k.get("reply_markup"))); return N(delete=lambda: asyncio.sleep(0))
 G.say = say
@@ -30,8 +30,9 @@ go(9, "게임끄기"); ok(P.closed(A) and not P.moved(A), "이벤트 때 끄기�
 R._kv("rooms:game", B); R._apply(); bot.GROUP_ID = A; bot.GROUP_URL = "https://t.me/+main"; run(R.links(T())); txt = lambda kb: [[(b.text, b.url or b.callback_data) for b in r] for r in kb.inline_keyboard]
 k = str(txt(bot.notice_kb())); ok("+x1002" in k and "+x1003" in k and "일터" not in k and "출석" in k, "공지 버튼: 게임방·스포츠방, 막힌 게임 버튼은 뺌"); print(txt(bot.game_kb(A)))
 k = str(txt(bot.game_kb(B))); ok("일터" in k and "+x1002" not in k and "+x1003" in k and "+main" in k, "게임방 메뉴: 게임 그대로 + 스포츠방·소통방"); ok("+x1002" in str(txt(bot.welcome_kb(A))), "환영 글 버튼")
-import sports as Z; Z.links[:] = [("소통방", "https://t.me/+main")]; ok("+x1002" in str(txt(Z._kb())), "스포츠방 글에도 게임방 버튼"); ok(all(P.passes(b[1]) for r in txt(bot.game_kb(A))[:2] for b in r), "소통방 메뉴 버튼은 다 됨")
+import sports as Z; Z.links[:] = [("소통방", "https://t.me/+main")]; ok("+x1002" in str(txt(Z._kb())), "스포츠방 글에도 게임방 버튼"); ok(all(P.passes(b[1]) for r in txt(bot.game_kb(A))[1:] for b in r), "소통방 메뉴 버튼은 다 됨")
 go(9, "게임켜기"); ok("일터" in str(txt(bot.game_kb(A))), "다시 켜면 게임 버튼도 돌아옴")
+ic = [(b.text, b.api_kwargs.get("style"), bool(b.api_kwargs.get("icon_custom_emoji_id"))) for kb in (run(R.doors(T())), bot.game_kb(B), Z._kb()) for r in kb.inline_keyboard for b in r if b.url]; ok(all(x[1] and x[2] for x in ic), "방 버튼은 모두 색 + 프리미엄 아이콘"); print(ic)
 async def gc_test():
     import gc
     asyncio.get_running_loop().set_task_factory(bot._keep); hit = []
