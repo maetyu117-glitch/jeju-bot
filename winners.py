@@ -1,4 +1,4 @@
-"""진짜 상품(쿠폰) 받을 사람 명단. 퀴즈·숫자·한라산·OX 는 저절로 들어오고, 방장이 직접 하는 이벤트는 정답자 글에 답장으로 .정답자 상품"""
+"""진짜 상품(쿠폰) 받을 사람 명단. 퀴즈·숫자·한라산·OX 는 저절로 들어오고, 방장이 직접 하는 이벤트는 정답자 글에 답장으로 .정답 (상품을 바꿀 때만 .정답 배민쿠폰 1만원)"""
 import datetime as dt
 import html
 import logging
@@ -9,6 +9,7 @@ import games as G
 log = logging.getLogger("jejubot")
 KST = dt.timezone(dt.timedelta(hours=9))
 OWNER = 0
+GIFT = "배민쿠폰 2만원"   # .정답 만 쳤을 때 상품 (한 번 적으면 그다음부터 그것으로)
 
 
 def setup(owner) -> None:
@@ -56,9 +57,40 @@ async def won(bot, chat, user, what, gift, show=True) -> None:
                 log.warning("winner note failed: %r", e)
 
 
+async def quick(msg, who, rest, bot) -> None:
+    """방장이 맞힌 글에 답장으로 .정답 → 바로 등록. 오늘 이미 받은 사람은 안 넣음"""
+    chat = msg.chat_id
+    old = G.db.execute("SELECT what FROM winners WHERE chat_id=? AND user_id=? AND ts>=? AND what!='1조 달성' ORDER BY id DESC LIMIT 1", (chat, who.id, _since())).fetchone()
+    if old:
+        await G.say(msg, f"🙅 {G.mention(who)} 님은 이미 <b>{html.escape(old[0])}</b>에서 당첨됐어요. 한 사람당 한 번이라 <b>다음 분께 기회</b>가 가요!")
+        return
+    p = [x.strip() for x in rest.split(",", 1)]
+    what, gift = (p[0] or "인물맞추기", p[1]) if len(p) > 1 else ("인물맞추기", p[0])
+    if gift:
+        G.db.execute("INSERT OR REPLACE INTO kv(k, v) VALUES('win_gift', ?)", (gift[:30],))
+    else:
+        r = G.db.execute("SELECT v FROM kv WHERE k='win_gift'").fetchone()
+        gift = r[0] if r else GIFT
+    add(chat, who, what[:20], gift[:30])
+    await G.say(msg, f"🎉 <b>정답!</b> {G.mention(who)} 님 축하해요!\n🎁 <b>{html.escape(gift[:30])}</b>\n\n" + text(chat))
+    at = f" @{who.username}" if getattr(who, "username", None) else ""
+    e = G.db.execute("SELECT id FROM event WHERE chat_id=? ORDER BY id DESC LIMIT 1", (chat,)).fetchone()
+    listed = e and G.db.execute("SELECT 1 FROM event_join WHERE event_id=? AND user_id=?", (e[0], who.id)).fetchone()
+    try:
+        await bot.send_message(OWNER, G.prem_fn(f"🎁 <b>상품 보낼 분</b>\n{html.escape(what[:20])} · {G.mention(who)}{at}\n<b>{html.escape(gift[:30])}</b>"
+                                                + ("" if listed or not e else "\n\n⚠️ <b>참여 명단에 없는 분</b>이에요. 빼려면 그분 글에 답장으로 <b>.정답자취소</b>")), parse_mode="HTML")
+    except Exception as x:
+        log.warning("winner note failed: %r", x)
+
+
 async def handle(msg, user, cmd, bot) -> bool:
     t = cmd.split(None, 1)
     w = t[0] if t else ""
+    if w in ("정답", "정답자") and user.id == OWNER and msg.reply_to_message:
+        r = msg.reply_to_message
+        if r.from_user and not r.from_user.is_bot and not getattr(r, "sender_chat", None):
+            await quick(msg, r.from_user, t[1] if len(t) > 1 else "", bot)
+            return True
     if w in ("정답자명단", "당첨명단", "당첨자명단", "당첨자") or cmd in ("정답자 명단", "당첨 명단", "당첨자 명단"):
         await G.say(msg, text(msg.chat_id))
         return True
