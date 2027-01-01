@@ -16,7 +16,7 @@ import games as G
 log = logging.getLogger("jejubot")
 OWNER = GROUP = 0
 PRIZE = 10 * 10**4
-ASK, GAP, IDLE = 180, 7, 24 * 3600   # 고르는 시간, 다음 문제까지, 문제가 없으면 저절로 끝나는 시간 (초)
+ASK, GAP, IDLE = 60, 7, 24 * 3600   # 고르는 시간, 다음 문제까지, 문제가 없으면 저절로 끝나는 시간 (초)
 TIME = f"{ASK // 60}분" if ASK % 60 == 0 else f"{ASK}초"
 # 방장이 1:1 에서 '랜덤' 이라고 보내면 나가는 문제
 # 어려운 정도 | 정답 | 문제 | 풀이
@@ -331,7 +331,7 @@ async def _ask(bot, chat, d) -> None:
     first = not d["started"]
     if first:   # 첫 문제: 참가 마감, 명단 확정
         d.update(started=True, alive=dict(d["players"]), joined=len(d["players"]))
-    d.update(no=d["no"] + 1, phase="ask", ans={}, shown=0, mid=0, cur=d["queue"].pop(0), at=time.time() + 25)
+    d.update(no=d["no"] + 1, phase="ask", ans={}, shown=0, mid=0, ask=ASK, full=0, cur=d["queue"].pop(0), at=time.time() + 25)
     _put(chat, d)
     q = d["cur"]
     log.info("ox ask %s alive=%s", d["no"], len(d["alive"]))
@@ -340,11 +340,16 @@ async def _ask(bot, chat, d) -> None:
         await _show_roster(bot, chat, d)
     m = await _photo(bot, chat, (f"OX 퀴즈  {d['no']}번 문제", q[0]),
                      f"⭕❌ <b>서바이벌 OX 퀴즈</b> · {d['no']}번\n\n<b>{html.escape(q[0])}</b>\n\n{who}\n🎁 최후의 1인에게 <b>{_gift(d)}</b>\n"
-                     f"⏰ <b>{TIME}</b> · 틀리거나 안 누르면 탈락!", reply_markup=_kb(d))
+                     f"⏰ <b>{TIME}</b> · 모두 고르면 바로 정답 공개\n💀 틀리거나 안 누르면 탈락!", reply_markup=_kb(d))
     now = _get(chat)   # 글이 올라간 때부터 시간을 잼
     if now and now["id"] == d["id"] and now["no"] == d["no"] and now["phase"] == "ask":
         now.update(at=time.time(), mid=m.message_id)
         _put(chat, now)
+
+
+def _span(d):
+    """이 문제를 고르는 시간 (적혀 있지 않은 것은 3분이던 때 나간 문제)"""
+    return d.get("ask", 180)
 
 
 def judge(d):
@@ -430,9 +435,12 @@ async def tick(context) -> None:
         elif t >= IDLE:
             _put(chat, None)
             await _tell(bot, "⌛ 문제가 오래 없어서 OX 퀴즈를 닫았어요. (상품은 나가지 않았어요)")
-    elif t >= ASK:
+    elif t >= _span(d) or (d.get("full") and time.time() - d["full"] >= 3):
         await _close(bot, chat, d)
-    elif d["mid"] and len(d["ans"]) != d["shown"] and t < ASK - 3:
+    elif not d.get("full") and d["mid"] and all(u in d["ans"] for u in d["alive"]):   # 모두 골랐으면 3초만 더 기다림
+        d["full"] = time.time()
+        _put(chat, d)
+    elif d["mid"] and len(d["ans"]) != d["shown"] and t < _span(d) - 3:
         d["shown"] = len(d["ans"])
         _put(chat, d)
         try:
@@ -452,7 +460,7 @@ async def on_button(update, context) -> None:
     _, gid, no, a = q.data.split(":")
     chat, u = q.message.chat_id, str(q.from_user.id)
     d = _get(chat)
-    if not d or d["id"] != int(gid) or d["no"] != int(no) or d["phase"] != "ask" or time.time() - d["at"] >= ASK:
+    if not d or d["id"] != int(gid) or d["no"] != int(no) or d["phase"] != "ask" or time.time() - d["at"] >= _span(d):
         await q.answer("이미 마감된 문제예요 ⏰")
         return
     if a == "n":
@@ -544,11 +552,34 @@ async def _on_draft(q) -> None:
         log.warning("ox draft edit failed: %r", e)
 
 
+async def resume(msg, bot) -> None:
+    """방금 마감한 OX 를 되돌림: 그때 한꺼번에 당첨 처리된 사람들을 생존자로 놓고 다음 문제부터"""
+    if _get(GROUP):
+        await G.say(msg, "⏳ 지금 하는 OX 퀴즈가 있어요.")
+        return
+    last = G.db.execute("SELECT MAX(ts) FROM winners WHERE chat_id=? AND what='OX 퀴즈'", (GROUP,)).fetchone()[0] or 0
+    rows = G.db.execute("SELECT id, user_id, name, gift FROM winners WHERE chat_id=? AND what='OX 퀴즈' AND ts>=? ORDER BY id", (GROUP, last - 5)).fetchall()
+    if len(rows) < 2 or time.time() - last > 3 * 3600:
+        await G.say(msg, "🤔 이어서 할 OX 퀴즈가 없어요. <b>.OX</b> 로 새로 시작해 주세요.")
+        return
+    alive = {str(u): n for _, u, n, _ in rows}
+    for i, *_ in rows:
+        G.db.execute("DELETE FROM winners WHERE id=?", (i,))
+    _put(GROUP, {"id": int(time.time()), "prize": 0, "gift": rows[0][3], "no": 1, "queue": [], "cur": None, "alive": alive, "joined": len(alive), "started": True,
+                 "players": dict(alive), "shown": 0, "rid": 0, "phase": "wait", "at": time.time(), "mid": 0, "ans": {}})   # _put 이 같이 저장
+    log.info("ox resume alive=%s", len(alive))
+    await bot.send_message(GROUP, G.prem_fn(f"⭕❌ <b>OX 퀴즈, 이어서 할게요!</b>\n\n앞의 마감은 취소됐고 아직 우승자는 없어요.\n🙋 <b>생존자 {len(alive)}명</b>\n{_names(alive, 60)}\n\n🎁 최후의 1인에게 <b>{html.escape(rows[0][3])}</b>\n<i>곧 다음 문제가 나가요!</i>"), parse_mode="HTML")
+    await _tell(bot, f"✅ 생존자 <b>{len(alive)}명</b>으로 이어가요. 당첨 기록은 취소했어요.\n" + NEXT)
+
+
 async def handle(msg, user, cmd, bot) -> bool:
     d, t = _get(GROUP), cmd.split()
     c = "".join(t).lower()
     if d and c in ("퀴즈그만", "퀴즈중지", "퀴즈끝"):
         c = "ox그만"
+    if re.fullmatch(r"(?:ox|오엑스)(?:퀴즈)?(?:이어하기|이어서|이어가기|재개|마감취소)", c) and user.id == OWNER:
+        await resume(msg, bot)
+        return True
     m = re.fullmatch(r"(?:ox|오엑스)(?:퀴즈)?(그만|중지|취소|마감|끝|상품)?", c)
     rest = ""
     if not m:
@@ -583,6 +614,10 @@ async def handle(msg, user, cmd, bot) -> bool:
             await G.say(msg, "⏳ 지금 나온 문제가 끝난 뒤에 마감해 주세요.")
         elif not d["alive"]:
             await G.say(msg, "🙋 아직 참가자가 없어요. 멈추려면 <b>.OX그만</b>")
+        elif len(d["alive"]) > 3 and time.time() - d.get("sure", 0) > 30:   # 실수로 여러 명이 한꺼번에 당첨되지 않게
+            d["sure"] = time.time()
+            _put(GROUP, d)
+            await G.say(msg, f"⚠️ 아직 <b>{len(d['alive'])}명</b>이 남아 있어요. 지금 마감하면 <b>모두 당첨</b>돼요!\n정말 끝내려면 30초 안에 <b>.OX마감</b> 을 한 번 더, 계속하려면 1:1로 다음 문제를 보내 주세요.")
         else:
             win = _award(GROUP, d)
             _put(GROUP, None)
