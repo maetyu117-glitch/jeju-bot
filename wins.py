@@ -58,7 +58,8 @@ def _pay(chat, uid, g, tier, day, amt, shown) -> bool:
     if not G.db.execute("INSERT OR IGNORE INTO feats(chat_id, user_id, game, tier, day, ts, amt) VALUES(?,?,?,?,?,?,?)", (chat, uid, g, tier, day, time.time(), amt)).rowcount:
         return False
     G.add_points(chat, uid, amt)
-    _seen.setdefault((chat, uid, g, tier), (_reveals(chat, uid), None, shown))
+    import rooms
+    _seen.setdefault((rooms.MAIN if chat == rooms.game() else chat, uid, g, tier), (_reveals(chat, uid), None, shown))
     log.info("feat %s %s %d %s +%d", uid, g, tier, day or "medal", amt)
     return True
 
@@ -170,7 +171,8 @@ def ready(key, now, ts) -> bool:
     old, mid, shown = _seen.get(key, (set(), None, False))
     if shown or now - ts > LOST and not mid or now - ts > LOST * 3:
         return True
-    have = _reveals(key[0], key[1])
+    import rooms
+    have = _reveals(rooms.where(key[0], key[1]), key[1])
     if mid:
         return mid not in have
     new = have - old
@@ -219,6 +221,8 @@ async def _post(bot, chat, uid, g, t, parts) -> None:
     r = G.db.execute("SELECT name FROM wallet WHERE chat_id=? AND user_id=?", (chat, uid)).fetchone()
     name = (r and r[0]) or "회원"
     text = G.prem_fn(cheer(uid, name, g, t, parts, POT_SEED))
+    import rooms
+    chat = rooms.where(chat, uid)  # 게임한 방에 올림
     try:
         async with _gate:
             vid = await asyncio.to_thread(fx_medal.video, clean(name) or "회원", g, t, _title(t, parts) if g != "잭팟" else "전부 가져갑니다", _short(sum(a for _, a in parts)))

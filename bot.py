@@ -31,6 +31,7 @@ import heist
 import mission
 import rain
 import store
+import rooms
 import sports
 import number
 import winners
@@ -228,7 +229,7 @@ async def is_admin(context: ContextTypes.DEFAULT_TYPE, chat_id: int, user_id: in
 
 def in_group(update: Update) -> bool:
     c = update.effective_chat
-    return c is not None and c.type in ("group", "supergroup") and (not GROUP_ID or c.id == GROUP_ID)
+    return c is not None and c.type in ("group", "supergroup") and (not GROUP_ID or c.id == GROUP_ID or rooms.ours(c.id))
 
 
 async def banner_file_id(context: ContextTypes.DEFAULT_TYPE, chat_id: int) -> Optional[str]:
@@ -339,6 +340,9 @@ async def on_join(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     except Exception:
         pass
     for user in msg.new_chat_members:
+        if msg.chat_id == rooms.game() and not user.is_bot:  # 게임방은 짧게 (선물은 본방에서)
+            await context.bot.send_message(msg.chat_id, prem(f"🎰 {mention(user)} 님, 전국 게임방에 오신 걸 환영해요!\n┣ <b>.게임</b> 게임 목록 · <b>.지갑</b> 내 지갑\n┗ 처음이면 <b>{games.fmt(games.START_POINTS)}</b>으로 시작해요"), parse_mode=ParseMode.HTML)
+            continue
         await welcome(context, msg.chat_id, user)
 
 
@@ -804,10 +808,11 @@ async def do_menu(msg: Message, user) -> None:
 async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     q = update.callback_query
     name = (q.data or "")[2:]
-    if not q.message or (GROUP_ID and q.message.chat.id != GROUP_ID) or name not in KEYWORDS:
+    if not q.message or (GROUP_ID and not rooms.ours(q.message.chat.id)) or name not in KEYWORDS:
         await q.answer()
         return
     await q.answer(f"{name} 확인 중…")
+    rooms.seen(q.message.chat.id, q.from_user.id)
     await KEYWORDS[name](q.message, q.from_user)
 
 
@@ -830,6 +835,7 @@ async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 async def run_command(msg, user, cmd, context) -> bool:
     """명령 하나를 실행. 아는 명령이면 True."""
+    rooms.seen(msg.chat_id, user.id)
     if await boss.handle(msg, user, cmd, context.bot) or await give.handle(msg, user, cmd, context.bot) or await leave.handle(msg, user, cmd, context.bot) or await evad.handle(msg, user, cmd, context.bot) or await event.handle(msg, user, cmd, context.bot) or await volcano.handle(msg, user, cmd) or await fight.handle(msg, user, cmd, context.bot) or await news9.handle(msg, user, cmd) or await clips.handle(msg, user, cmd) or await subin.handle(msg, user, cmd) or await loan.handle(msg, user, cmd) or await party.handle(msg, user, cmd) or await salary.handle(msg, user, cmd) or await attend.handle(msg, user, cmd, do_attend) or await box.handle(msg, user, cmd) or await newbok.handle(msg, user, cmd) or await wins.handle(msg, user, cmd) or await work.handle(msg, user, cmd) or await talk.handle(msg, user, cmd) or await ox.handle(msg, user, cmd, context.bot) or await number.handle(msg, user, cmd, context.bot) or await winners.handle(msg, user, cmd, context.bot) or await quiz.handle(msg, user, cmd, context.bot):
         return True
     for m in (mission, comp, store, delivery, heist, rain, sports):  # 돈벌이
@@ -846,7 +852,7 @@ async def run_command(msg, user, cmd, context) -> bool:
 
 
 async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if await sports.outside(update, context):
+    if await rooms.outside(update) or await sports.outside(update, context):
         return
     if not in_group(update) or update.message is None:
         return
@@ -879,7 +885,8 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         await quiz.on_chat(msg, user)  # 초성 퀴즈 정답
         if not await clips.play(msg, text, True):  # 등록한 단어면 영상
             context.application.create_task(subin.on_chat(msg, user, text))  # 수빈이 수다
-        context.application.create_task(volcano.on_chat(msg, user))  # 한라산 용암
+        if msg.chat_id != rooms.game():
+            context.application.create_task(volcano.on_chat(msg, user))  # 한라산 용암
     row = get_user(msg.chat_id, user)  # 채팅 경험치: 1분에 한 번 +2
     if time.time() - (row["last_msg"] or 0) > 60:
         db.execute("UPDATE users SET last_msg=? WHERE chat_id=? AND user_id=?", (time.time(), msg.chat_id, user.id))
@@ -1084,6 +1091,7 @@ def main() -> None:
     if GROUP_ID:
         app.job_queue.run_repeating(attend.tick, interval=2, first=9, data=GROUP_ID)  # 출석 0시 안내
     work.setup()
+    rooms.setup(GROUP_ID, shop.OWNER_ID)
     sports.setup(shop.OWNER_ID, GROUP_ID, [("📢 공식 채널", CHANNEL_URL), ("💬 소통방 가기", GROUP_URL)])
     app.job_queue.run_repeating(sports.tick, interval=20, first=22, job_kwargs={"misfire_grace_time": 30})  # 스포츠방 골 소식
     mission.setup()

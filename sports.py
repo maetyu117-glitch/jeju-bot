@@ -14,6 +14,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
 import fast
 import games as G
+import rooms
 from sports_names import korean, player, team
 
 log = logging.getLogger("jejubot")
@@ -502,7 +503,7 @@ async def handle(msg, user, cmd) -> bool:
 async def outside(update, context) -> bool:
     """본방이 아닌 방에서 온 글. 스포츠방이면 스포츠 명령만, 방장의 연결 명령은 어느 방에서나."""
     msg, user = update.message, update.effective_user
-    if msg is None or user is None or not MAIN or msg.chat_id == MAIN or msg.chat.type not in ("group", "supergroup"):
+    if msg is None or user is None or not MAIN or msg.chat_id in (MAIN, rooms.game()) or msg.chat.type not in ("group", "supergroup"):
         return False
     text = (msg.text or "").strip()
     if text[:1] not in (".", "/"):

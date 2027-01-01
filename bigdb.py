@@ -4,6 +4,7 @@ SQLite 는 글자를 정수보다 크게 치고 길이가 같으니 ORDER BY 도
 import sqlite3
 
 LIMIT, MARK, WIDTH = 2**63 - 1, "\x01", 40
+alias = (0, None)  # (게임방 번호, 바꾸는 함수) · rooms.py 가 정함
 
 
 def pack(v):
@@ -21,9 +22,13 @@ def unpack(b):
 
 class Connection(sqlite3.Connection):
     def execute(self, sql, params=()):
+        if alias[0] and params and not isinstance(params, dict):
+            params = alias[1](sql, params)
         return super().execute(sql, params if isinstance(params, dict) else tuple(pack(v) for v in params))
 
     def executemany(self, sql, rows):
+        if alias[0]:
+            rows = [alias[1](sql, r) for r in rows]
         return super().executemany(sql, [tuple(pack(v) for v in r) for r in rows])
 
 
