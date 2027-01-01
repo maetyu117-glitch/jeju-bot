@@ -85,6 +85,9 @@ asyncio.run(play())
 rich(6 * 10**11); st = H.new_table(A, 6 * 10**11); H.sit(st, U[1]); H.sit(st, U[2]); H.begin(st); H.act(st, "a"); H.act(st, "c")
 while st["phase"] == "play": H._street(st)
 w = next((p for p in st["ps"] if p["win"]), None); ok(not w or (bal(w["id"]) == 12 * 10**11 and not jo.rows()), "몰아준 돈으로는 1조 달성 안 됨")
+# 수빈이 멘트
+st = table(3); ok(any(H.dealer(st) == x for x in H.LINES["0"]), "시작 멘트"); nm = st["ps"][st["turn"]]["name"]; H.act(st, "r"); ok(nm in H.dealer(st) and H.dealer(st) in [x.format(n=nm, h="") for x in H.LINES["레이즈"]], "레이즈한 사람 이름 부름"); H.act(st, "c"); H.act(st, "c"); ok(H.dealer(st) in H.LINES["1"], "플랍 멘트"); ok(H.dealer(st) == H.dealer(st), "다시 그려도 같은 말")
+H.act(st, "c"); ok("님" in H.dealer(st), "체크 멘트"); [v.format(n="a", h="b") for l in H.LINES.values() for v in l]
 # 그림
 D = os.environ.get("OUT")
 if D:

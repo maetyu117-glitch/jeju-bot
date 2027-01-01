@@ -2,6 +2,7 @@
 import functools
 import io
 import os
+import re
 
 from PIL import Image, ImageDraw
 
@@ -85,14 +86,26 @@ def _pill(d, x, y, t, fill, size=32, fg=WHITE, top=290):
     d.text((x, y), t, font=f, fill=fg, anchor="mm")
 
 
+def _bubble(d, t):
+    """수빈이 말풍선 (바닥 카드 아래)"""
+    t = re.sub(r"[^가-힣ㄱ-ㅎㅏ-ㅣA-Za-z0-9 .,_+\-()!?~]", "", t).strip()   # 글꼴에 없는 이모지는 뺌
+    f, size = fx.ko(34), 34
+    while d.textlength(t, font=f) > 590 and size > 22:
+        size -= 2
+        f = fx.ko(size)
+    w = d.textlength(t, font=f) / 2 + 30
+    d.rounded_rectangle((600 - w, 550, 600 + w, 606), 28, fill=(255, 250, 240), outline=(236, 130, 160), width=3)
+    d.text((600, 578), t, font=f, fill=(150, 24, 66), anchor="mm")
+
+
 def table(st) -> bytes:
     im = _bg().copy()
     d = ImageDraw.Draw(im)
     lobby, done, run = st["phase"] in ("lobby", "cancel"), st["phase"] == "done", st["phase"] == "play" and st.get("run")
     if lobby:
-        _text(d, (600, 400), "텍사스 홀덤", 92, 640, GOLD)
-        _text(d, (600, 492), f"참가비 {st['buyin']:,}원", 46, 640, WHITE)
-        _text(d, (600, 556), "자리를 닫았어요" if st["phase"] == "cancel" else f"{len(st['ps'])}명 앉음 · 최대 7명", 36, 640, (176, 222, 196))
+        _text(d, (600, 370), "텍사스 홀덤", 92, 640, GOLD)
+        _text(d, (600, 450), f"참가비 {st['buyin']:,}원", 46, 640, WHITE)
+        _text(d, (600, 508), "자리를 닫았어요" if st["phase"] == "cancel" else f"{len(st['ps'])}명 앉음 · 최대 7명", 36, 640, (176, 222, 196))
     else:
         _text(d, (600, 326), f"팟 {sum(p['put'] for p in st['ps']):,}원", 46, 620, GOLD)
         for i in range(5):
@@ -101,6 +114,8 @@ def table(st) -> bytes:
                 im.paste(_card(*st["board"][i], 120, 168), (x, 368), _card(*st["board"][i], 120, 168))
             else:
                 d.rounded_rectangle((x, 368, x + 120, 536), 12, outline=(64, 150, 108), width=3)
+    import holdem
+    _bubble(d, holdem.dealer(st))
     for i, (p, s) in enumerate(zip(st["ps"], USE[max(1, len(st["ps"]))])):
         x, y, w = SLOT[s]
         on, win = st.get("turn", -1) == i, done and p["win"]
@@ -128,7 +143,6 @@ def table(st) -> bytes:
             if p["bet"] and t != "폴드":
                 t = f"{t} {p['bet']:,}".strip()
         if run and not p["fold"]:
-            import holdem
             t, c = holdem.label(p["cards"] + st["board"]), (176, 40, 60)
         if t:
             _pill(d, x, py, t, c, top=w)

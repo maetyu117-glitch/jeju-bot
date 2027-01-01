@@ -196,7 +196,7 @@ def _street(st) -> None:
         p["bet"], p["acted"] = 0, False
         if not p["fold"] and p["stack"]:
             p["last"] = ""
-    st["cur"], st["minr"] = 0, st["bb"]
+    st["cur"], st["minr"], st["said"] = 0, st["bb"], len(st["board"])   # said: 이번 말은 새 카드 얘기
     _next(st, st["btn"])
 
 
@@ -239,7 +239,7 @@ def act(st, k) -> bool:
         st["cur"] = to
         p["last"] = "올인" if not p["stack"] else "베팅" if first else "레이즈"
         say = f"{p['last']} {G.fmt(to)}"
-    p["acted"] = True
+    p["acted"], st["said"] = True, -1
     st["log"] = (st["log"] + [[p["name"], say]])[-4:]
     _next(st, i)
     return True
@@ -300,23 +300,49 @@ def _who(p) -> str:
     return f'<a href="tg://user?id={p["id"]}">{html.escape(p["name"])}</a>'
 
 
+LINES = {
+    "lobby": ["어서 와요~ 자리 비워 뒀어요 😉", "얼른 앉으세요~ 카드 예쁘게 섞어 둘게요 💕", "오늘 운 좋은 사람 누구예요? 🍀", "{n}님도 앉았어요! 또 누구 없어요? 🙋‍♀️"],
+    "0": ["살짝만 보세요, 옆에서 다 봐요 🤫", "패 좋아도 표정 관리하기예요 😏", "자, 시작할게요~ 🃏", "좋은 패 드렸어요. 진짜예요 😘"],
+    "1": ["플랍 세 장 깔았어요 👀", "바닥 세 장! 맞았어요? 😆", "어머, 바닥이 심상치 않은데요? 😳"],
+    "2": ["턴 카드 나왔어요. 이제부터 진짜예요 🔥", "한 장 더! 슬슬 쫄리죠? 😏", "한 장 남았어요. 버틸 거예요? 👀"],
+    "3": ["마지막 리버예요. 후회 없이 가요 💋", "리버까지 왔네요. 누가 뻥카예요? 🤨", "이제 더 깔 카드 없어요~ 결정하세요 😉"],
+    "폴드": ["{n}님 도망갔어요~ 😝", "{n}님, 벌써 가요? 아쉽다 🥺", "{n}님 폴드! 참는 것도 실력이에요 👍"],
+    "체크": ["{n}님 체크~ 뭘 숨기고 있죠? 🤨", "{n}님은 조용히 지나가네요 😌", "{n}님 체크! 다음 분~ 💁‍♀️"],
+    "콜": ["{n}님 따라왔어요! 자신 있나 봐요 😏", "{n}님 콜! 안 물러서네요 🔥", "{n}님, 그 콜 후회 안 하죠? 😉"],
+    "베팅": ["{n}님이 먼저 질렀어요! 💸", "{n}님 베팅! 뭐 들었길래요? 👀"],
+    "레이즈": ["{n}님 레이즈! 세게 나오네요 😳", "{n}님이 판 키웠어요 💸", "{n}님, 뻥카면 혼나요? 😝"],
+    "올인": ["{n}님 올인!!! 받을 사람 있어요? 😱", "{n}님 다 걸었어요! 심장 떨려요 💓", "{n}님 올인! 저 지금 소름 돋았어요 🫣"],
+    "run0": ["어머, 올인 승부! 패 다 깔게요 😱", "패 공개~ 이제 하늘에 맡겨요 🙏"],
+    "run1": ["세 장 깔았어요! 아직 몰라요 👀", "두 장 남았어요. 숨 참아요 😮‍💨"],
+    "run2": ["마지막 한 장 남았어요!!! 💓", "한 장에 다 달렸어요 🙏"],
+    "run3": ["다 깔았어요! 누가 이겼을까요? 🥁"],
+    "win": ["{n}님 축하해요~ 오늘의 주인공 💕", "{n}님 {h}! 너무 잘 치는데요? 😘", "{n}님이 다 쓸어 갔어요 💰", "{n}님 승! 저 밥 사 주실 거죠? 😉"],
+    "big": ["{n}님 {h}!!! 저 이거 처음 봐요 😱", "{h}라니요! {n}님 오늘 로또 사세요 🍀"],
+    "fold": ["다들 무서웠나 봐요. {n}님이 그냥 가져가요 😝", "{n}님, 뻥카였어요? 저만 알려 줘요 🤫"],
+    "draw": ["비겼어요! 사이좋게 나눠 가져요 🤝"],
+    "cancel": ["아쉽다~ 다음에 또 불러요 🥺"]}
+
+
 def dealer(st) -> str:
-    """딜러 수빈이 한마디 (다시 그려도 같은 말이 나오게 판 번호로 고름)"""
-    k = st["phase"] if st["phase"] != "play" else "run" if st["turn"] < 0 else st["street"]
-    if k == "done":
-        k = "fold" if not st["show"] else "draw" if not any(p["win"] for p in st["ps"]) else "done"
-    say = {"lobby": ["어서 와요~ 자리 비워 뒀어요 😉", "얼른 앉으세요~ 카드 예쁘게 섞어 둘게요 💕", "오늘 운 좋은 사람 누구예요? 🍀"],
-           0: ["카드 두 장씩 나눠 드렸어요. 살짝만 보세요 🤫", "패 좋아도 표정 관리하기예요 😏", "자, 시작할게요~ 🃏"],
-           1: ["플랍 세 장 깔았어요 👀", "바닥 세 장 나왔어요. 맞았어요? 😆"], 2: ["턴 카드 나왔어요. 이제부터가 진짜예요 🔥", "한 장 더! 슬슬 쫄리죠? 😏"],
-           3: ["마지막 리버예요. 후회 없이 가요 💋", "리버까지 왔네요. 누가 뻥카예요? 🤨"], "run": ["어머, 올인이에요?! 패 다 깔게요 😱", "올인 나왔다! 심장 떨려요 💓"],
-           "done": ["축하해요~ 오늘은 그쪽이 주인공 💕", "와, 잘 치시네요! 한 판 더? 😘"], "fold": ["다들 무서웠나 봐요 😝 그냥 가져가세요~", "뻥카였을까요? 비밀이에요 🤫"],
-           "draw": ["비겼어요! 사이좋게 나눠 가져요 🤝"], "cancel": ["아쉽다~ 다음에 또 불러요 🥺"]}[k]
-    return f"💁‍♀️ <b>수빈</b> <i>{say[int(st['id'], 16) % len(say)]}</i>"
+    """딜러 수빈이 한마디 (다시 그려도 같은 말이 나오게 판 번호·차례로 고름). 안 보이는 패는 절대 알려 주지 않음"""
+    k, n, h = st["phase"], "", ""
+    if k == "lobby":
+        n = st["ps"][-1]["name"] if st["ps"] else "손"
+    elif k == "play":
+        k = f"run{st['street']}" if st["turn"] < 0 else str(st["street"])
+        if st["turn"] >= 0 and st["log"] and st.get("said") != len(st["board"]):   # 새 카드를 막 깔았으면 카드 얘기, 아니면 방금 행동한 사람 얘기
+            n, k = st["log"][-1][0], st["log"][-1][1].split()[0]
+    elif k == "done":
+        w = max(st["ps"], key=lambda p: p["net"])
+        n, h = w["name"], w["hand"]
+        k = "draw" if w["net"] <= 0 else "fold" if not st["show"] else "big" if h in NAMES[6:] else "win"
+    say = LINES.get(k) or LINES["0"]
+    return say[(int(st["id"], 16) + st["n"] + len(st["ps"])) % len(say)].format(n=n, h=h)
 
 
 def text(st) -> str:
     import html
-    head = f"🃏 <b>텍사스 홀덤</b> · 참가비 <b>{G.fmt(st['buyin'])}</b>\n{dealer(st)}\n"
+    head = f"🃏 <b>텍사스 홀덤</b> · 참가비 <b>{G.fmt(st['buyin'])}</b>\n💁‍♀️ <b>수빈</b> <i>{html.escape(dealer(st))}</i>\n"
     if st["phase"] == "lobby":
         return (head + f"블라인드 {G.fmt(st['sb'])} / {G.fmt(st['bb'])}\n\n🙋 <b>{len(st['ps'])}/{SEATS}명</b> " + ", ".join(_who(p) for p in st["ps"])
                 + f"\n\n<b>참가하기</b>를 눌러 앉으세요! 2명부터 시작할 수 있고, {LOBBY // 60}분 뒤엔 자동으로 시작해요.\n<i>방법과 족보는 .홀덤방법</i>")
